@@ -1,4 +1,10 @@
-import { FurnitureDefinition, MissionDefinition, RecipeDefinition } from '../types/DomainModels';
+import {
+  AvatarItemDefinition,
+  FurnitureDefinition,
+  MissionDefinition,
+  RecipeDefinition,
+  RoomExpansionTier,
+} from '../types/DomainModels';
 
 export interface IRecipeRepository {
   getAll(): readonly RecipeDefinition[];
@@ -13,4 +19,15 @@ export interface IFurnitureRepository {
 
 export interface IMissionRepository {
   getAll(): readonly MissionDefinition[];
+}
+
+export interface IAvatarRepository {
+  getAll(): readonly AvatarItemDefinition[];
+  getBySlot(slot: AvatarItemDefinition['slot']): readonly AvatarItemDefinition[];
+  getById(id: string): AvatarItemDefinition | undefined;
+}
+
+export interface IExpansionRepository {
+  getAll(): readonly RoomExpansionTier[];
+  getByTier(tier: number): RoomExpansionTier | undefined;
 }

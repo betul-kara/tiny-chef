@@ -1,4 +1,6 @@
 import { GridPoint } from '../core/types/GridPoint';
+import { AvatarRepository } from '../data/AvatarRepository';
+import { ExpansionRepository } from '../data/ExpansionRepository';
 import { FurnitureRepository } from '../data/FurnitureRepository';
 import { MissionRepository } from '../data/MissionRepository';
 import { RecipeRepository } from '../data/RecipeRepository';
@@ -12,22 +14,33 @@ import enLocale from '../locales/en.json';
 import trLocale from '../locales/tr.json';
 import { CafeSceneRenderer } from '../rendering/CafeSceneRenderer';
 import { CharacterRenderer } from '../rendering/CharacterRenderer';
+import { ExteriorRenderer } from '../rendering/ExteriorRenderer';
 import { FurnitureRenderer } from '../rendering/FurnitureRenderer';
 import { IsoTileRenderer } from '../rendering/IsoTileRenderer';
 import { ParticleSystem } from '../rendering/ParticleSystem';
+import { AvatarService } from '../services/AvatarService';
+import { BoosterService } from '../services/BoosterService';
 import { BuildService } from '../services/BuildService';
 import { CookingService } from '../services/CookingService';
+import { CrazyGamesPlatformService } from '../services/CrazyGamesPlatformService';
 import { CustomerService } from '../services/CustomerService';
 import { EconomyService } from '../services/EconomyService';
+import { ExpansionService } from '../services/ExpansionService';
 import { GameStateCoordinator } from '../services/GameStateCoordinator';
 import { LocalSaveService } from '../services/LocalSaveService';
 import { LocalizationService } from '../services/LocalizationService';
 import { MissionService } from '../services/MissionService';
+import { RecipeMasteryService } from '../services/RecipeMasteryService';
+import { RetentionService } from '../services/RetentionService';
+import { RushHourService } from '../services/RushHourService';
 import { StaffService } from '../services/StaffService';
 import { WebAudioService } from '../services/WebAudioService';
+import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
 import { BuildBarPresenter } from '../ui/BuildBarPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
 import { RecipeModalPresenter } from '../ui/RecipeModalPresenter';
+import { RetentionModalPresenter } from '../ui/RetentionModalPresenter';
+import { StaffModalPresenter } from '../ui/StaffModalPresenter';
 import { ToastPresenter } from '../ui/ToastPresenter';
 
 const INITIAL_GRID_SIZE = 6;
@@ -39,31 +52,63 @@ const ENTRANCE_TILE = new GridPoint(2, 5);
  */
 export class GameBootstrap {
   public static start(canvas: HTMLCanvasElement): GameLoop {
-    // 1. Core infrastructure & repositories
+    // 1. Core infrastructure & platform adapter (CrazyGames SDK v3 + local fallback)
     const eventBus = new EventBus();
     const audio = new WebAudioService();
-    const saveService = new LocalSaveService();
+    const platform = new CrazyGamesPlatformService(audio);
+    void platform.init().then(() => platform.gameplayStart());
+
+    const saveService = new LocalSaveService(platform);
     const i18n = new LocalizationService({ en: enLocale, tr: trLocale }, eventBus, 'en');
 
+    // 2. Data-driven repositories
     const recipeRepo = new RecipeRepository();
     const furnitureRepo = new FurnitureRepository();
     const missionRepo = new MissionRepository();
+    const avatarRepo = new AvatarRepository();
+    const expansionRepo = new ExpansionRepository();
 
-    // 2. Spatial grid & pathfinding
+    // 3. Spatial grid & pathfinding
     const gridMap = new GridMap(INITIAL_GRID_SIZE, INITIAL_GRID_SIZE, ENTRANCE_TILE, furnitureRepo);
     const pathfinder = new AStarPathfinder(gridMap);
     const projector = new IsometricProjector(96, 48);
 
-    // 3. Domain services (constructor-injected interfaces)
+    // 4. Domain services (constructor-injected interfaces)
     const economy = new EconomyService(eventBus);
+    const mastery = new RecipeMasteryService(recipeRepo, eventBus, i18n);
+    const rushHour = new RushHourService(eventBus, audio, i18n, platform);
+    const boosters = new BoosterService(platform, eventBus, audio, i18n);
     const missions = new MissionService(missionRepo, economy, eventBus, audio, i18n);
-    const cooking = new CookingService(gridMap, recipeRepo, economy, eventBus, audio, i18n);
+    const avatar = new AvatarService(avatarRepo, economy, eventBus, audio, i18n);
+    const expansion = new ExpansionService(
+      gridMap,
+      expansionRepo,
+      economy,
+      eventBus,
+      audio,
+      i18n,
+      platform,
+    );
+
+    const cooking = new CookingService(
+      gridMap,
+      recipeRepo,
+      economy,
+      mastery,
+      boosters,
+      eventBus,
+      audio,
+      i18n,
+    );
     const customers = new CustomerService(
       gridMap,
       pathfinder,
       cooking,
       recipeRepo,
       economy,
+      mastery,
+      rushHour,
+      boosters,
       eventBus,
       audio,
       i18n,
@@ -73,11 +118,14 @@ export class GameBootstrap {
       pathfinder,
       cooking,
       customers,
+      recipeRepo,
       economy,
+      boosters,
       eventBus,
       audio,
       i18n,
     );
+    const retention = new RetentionService(economy, staff, platform, eventBus, audio, i18n);
     const buildService = new BuildService(
       gridMap,
       pathfinder,
@@ -90,7 +138,7 @@ export class GameBootstrap {
       i18n,
     );
 
-    // 4. Persistence & starter world seeding
+    // 5. Persistence & starter world seeding
     const stateCoordinator = new GameStateCoordinator(
       gridMap,
       economy,
@@ -98,16 +146,21 @@ export class GameBootstrap {
       cooking,
       customers,
       staff,
+      mastery,
+      expansion,
+      avatar,
+      retention,
       saveService,
       eventBus,
     );
     stateCoordinator.initializeWorld();
 
-    // 5. Rendering pipeline
+    // 6. Rendering pipeline
     const particles = new ParticleSystem(projector, eventBus);
-    const tileRenderer = new IsoTileRenderer(gridMap, projector, buildService);
+    const exteriorRenderer = new ExteriorRenderer(gridMap, projector);
+    const tileRenderer = new IsoTileRenderer(gridMap, projector, buildService, rushHour, i18n);
     const furnitureRenderer = new FurnitureRenderer(projector, cooking, customers, recipeRepo);
-    const characterRenderer = new CharacterRenderer(projector, recipeRepo);
+    const characterRenderer = new CharacterRenderer(projector, recipeRepo, avatar, avatarRepo);
     const sceneRenderer = new CafeSceneRenderer(
       canvas,
       gridMap,
@@ -116,13 +169,14 @@ export class GameBootstrap {
       buildService,
       customers,
       staff,
+      exteriorRenderer,
       tileRenderer,
       furnitureRenderer,
       characterRenderer,
       particles,
     );
 
-    // 6. Input & UI Presenters
+    // 7. Input & UI Presenters
     const input = new InputController(
       canvas,
       projector,
@@ -141,6 +195,9 @@ export class GameBootstrap {
       cooking,
       customers,
       buildService,
+      rushHour,
+      boosters,
+      platform,
       audio,
       i18n,
       eventBus,
@@ -148,17 +205,18 @@ export class GameBootstrap {
     );
     hud.init();
 
-    const recipeModal = new RecipeModalPresenter(recipeRepo, cooking, economy, i18n, eventBus);
-    recipeModal.init();
+    new RecipeModalPresenter(recipeRepo, cooking, mastery, economy, platform, i18n, eventBus).init();
+    new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
+    new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus).init();
+    new RetentionModalPresenter(retention, platform, i18n, eventBus).init();
+    new BuildBarPresenter(buildService, expansion, furnitureRepo, economy, i18n, eventBus).init();
+    new ToastPresenter(eventBus).init();
 
-    const buildBar = new BuildBarPresenter(buildService, furnitureRepo, economy, i18n, eventBus);
-    buildBar.init();
-
-    const toasts = new ToastPresenter(eventBus);
-    toasts.init();
-
-    // 7. Start simulation loop
-    const loop = new GameLoop([cooking, customers, staff, particles, hud], () => sceneRenderer.render());
+    // 8. Start simulation loop
+    const loop = new GameLoop(
+      [cooking, customers, staff, rushHour, boosters, particles, hud],
+      () => sceneRenderer.render(),
+    );
     loop.start();
     return loop;
   }

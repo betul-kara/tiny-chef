@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Tiny Chef</title>
+    <!-- CrazyGames SDK v3 (loads asynchronously; gracefully falls back locally) -->
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
   </head>
   <body>
     <canvas id="game-canvas" aria-label="Tiny Chef Cafe Canvas"></canvas>
@@ -37,19 +39,44 @@
       </div>
     </header>
 
-    <!-- Left Active Micro-Mission Card -->
-    <aside class="mission-card" aria-label="Active Mission">
-      <div class="mission-header">
-        <span class="mission-badge">📋</span>
-        <span id="mission-title" class="mission-title">Cook 1 dish</span>
-      </div>
-      <div class="mission-progress-row">
-        <div class="mission-track">
-          <div id="mission-progress-fill" class="mission-fill"></div>
+    <!-- Left Stack: Active Micro-Mission + Rush Hour Meter -->
+    <aside class="left-stack">
+      <section class="mission-card" aria-label="Active Mission">
+        <div class="mission-header">
+          <span class="mission-badge">📋</span>
+          <span id="mission-title" class="mission-title">Cook 1 dish</span>
         </div>
-        <span id="mission-count" class="mission-count">0/1</span>
-      </div>
-      <button id="mission-claim-btn" type="button" class="claim-btn" hidden>CLAIM</button>
+        <div class="mission-progress-row">
+          <div class="mission-track">
+            <div id="mission-progress-fill" class="mission-fill"></div>
+          </div>
+          <span id="mission-count" class="mission-count">0/1</span>
+        </div>
+        <button id="mission-claim-btn" type="button" class="claim-btn" hidden>CLAIM</button>
+      </section>
+
+      <section id="rush-card" class="rush-card" aria-label="Rush Hour Meter">
+        <div id="rush-label" class="rush-label">🔥 Rush Hour</div>
+        <div class="rush-track">
+          <div id="rush-fill" class="rush-fill"></div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Stack: Optional Rewarded Boosters + Chef Wardrobe + Daily Gift -->
+    <aside class="right-stack">
+      <button id="btn-boost-cash" type="button" class="side-action-btn boost-cash-btn">
+        <span>🎬💰</span><small>x2 Cash</small>
+      </button>
+      <button id="btn-boost-speed" type="button" class="side-action-btn boost-speed-btn">
+        <span>🎬⚡</span><small>Speed</small>
+      </button>
+      <button id="btn-avatar" type="button" class="side-action-btn avatar-btn">
+        <span>🎩</span><small>Chef Style</small>
+      </button>
+      <button id="btn-daily" type="button" class="side-action-btn daily-btn">
+        <span>🎁</span><small>Daily</small>
+      </button>
     </aside>
 
     <!-- Dynamic First-30s Onboarding Hint -->
@@ -62,27 +89,78 @@
     <footer class="bottom-dock">
       <div id="build-panel" class="build-panel" hidden>
         <div class="build-toolbar">
-          <button id="btn-build-rotate" type="button" class="mini-btn">🔄 Rotate (R)</button>
-          <button id="btn-build-cancel" type="button" class="mini-btn">✖ Cancel</button>
+          <button id="btn-build-expand" type="button" class="mini-btn expand-mini-btn">📐 Expand 8x8</button>
+          <div class="build-toolbar-right">
+            <button id="btn-build-rotate" type="button" class="mini-btn">🔄 Rotate (R)</button>
+            <button id="btn-build-cancel" type="button" class="mini-btn">✖ Cancel</button>
+          </div>
         </div>
         <div id="build-catalog" class="build-catalog"></div>
       </div>
 
       <div class="dock-actions">
-        <button id="btn-waiter" type="button" class="dock-btn waiter-btn">🤵 Hire Waiter</button>
+        <button id="btn-staff-open" type="button" class="dock-btn waiter-btn">👥 Staff Team (0)</button>
         <button id="btn-build-toggle" type="button" class="dock-btn build-btn">🛠️ Decorate & Build</button>
       </div>
     </footer>
 
-    <!-- Native Accessible Recipe Selection Modal -->
-    <dialog id="recipe-dialog" class="recipe-dialog" closedby="any" aria-labelledby="recipe-dialog-title">
+    <!-- Recipe Book & Mastery Modal -->
+    <dialog id="recipe-dialog" class="game-dialog" closedby="any" aria-labelledby="recipe-dialog-title">
       <div class="dialog-header">
-        <h1 id="recipe-dialog-title">Choose a Recipe to Cook</h1>
+        <h1 id="recipe-dialog-title">Recipe Book & Mastery</h1>
         <form method="dialog">
           <button id="recipe-close-btn" type="submit" class="dialog-close-btn">Close</button>
         </form>
       </div>
       <div id="recipe-list" class="recipe-grid"></div>
+    </dialog>
+
+    <!-- Staff Team Modal (Waiter, Sous-Chef, Busboy) -->
+    <dialog id="staff-dialog" class="game-dialog" closedby="any" aria-labelledby="staff-dialog-title">
+      <div class="dialog-header">
+        <h1 id="staff-dialog-title">Cafe Staff Team</h1>
+        <form method="dialog">
+          <button id="staff-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div id="staff-list" class="staff-list"></div>
+      <button id="btn-staff-upgrade" type="button" class="staff-upgrade-btn">⚡ Upgrade Team Speed</button>
+    </dialog>
+
+    <!-- Chef Avatar Wardrobe Modal -->
+    <dialog id="avatar-dialog" class="game-dialog" closedby="any" aria-labelledby="avatar-dialog-title">
+      <div class="dialog-header">
+        <h1 id="avatar-dialog-title">Tiny Chef Wardrobe</h1>
+        <form method="dialog">
+          <button id="avatar-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div id="avatar-content" class="avatar-content"></div>
+    </dialog>
+
+    <!-- 7-Day Daily Rewards Modal -->
+    <dialog id="daily-dialog" class="game-dialog" closedby="any" aria-labelledby="daily-dialog-title">
+      <div class="dialog-header">
+        <h1 id="daily-dialog-title">7-Day Daily Rewards</h1>
+        <form method="dialog">
+          <button id="daily-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div id="daily-grid" class="daily-grid"></div>
+      <button id="btn-daily-claim" type="button" class="daily-claim-btn">Claim Today's Gift</button>
+    </dialog>
+
+    <!-- Offline Earnings Welcome Back Modal -->
+    <dialog id="offline-dialog" class="game-dialog offline-dialog" closedby="any" aria-labelledby="offline-dialog-title">
+      <div class="dialog-header">
+        <h1 id="offline-dialog-title">Welcome Back, Chef!</h1>
+      </div>
+      <p id="offline-summary" class="offline-summary"></p>
+      <div id="offline-amount" class="offline-amount"></div>
+      <div class="offline-actions">
+        <button id="btn-offline-claim" type="button" class="dock-btn build-btn">Collect</button>
+        <button id="btn-offline-double" type="button" class="dock-btn waiter-btn">Watch Ad x2</button>
+      </div>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

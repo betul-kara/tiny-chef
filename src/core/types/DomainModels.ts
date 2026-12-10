@@ -19,6 +19,7 @@ export interface FurnitureDefinition {
   readonly nameKey: string;
   readonly category: FurnitureCategory;
   readonly cost: number;
+  readonly gemCost?: number;
   readonly walkable: boolean;
   readonly icon: string;
   readonly accentColor: string;
@@ -32,6 +33,29 @@ export interface MissionDefinition {
   readonly cashReward: number;
   readonly gemReward: number;
   readonly xpReward: number;
+}
+
+export interface AvatarItemDefinition {
+  readonly id: string;
+  readonly slot: 'hair' | 'hat' | 'apron';
+  readonly nameKey: string;
+  readonly color: string;
+  readonly style: string;
+  readonly cashCost: number;
+  readonly gemCost: number;
+}
+
+export interface AvatarLoadout {
+  hairId: string;
+  hatId: string;
+  apronId: string;
+}
+
+export interface RoomExpansionTier {
+  readonly tier: number;
+  readonly size: number;
+  readonly cashCost: number;
+  readonly requiredLevel: number;
 }
 
 export interface PlacedFurniture {
@@ -67,22 +91,42 @@ export interface FloatingTextPayload {
   readonly color: string;
 }
 
+export interface BurstEffectPayload {
+  readonly col: number;
+  readonly row: number;
+  readonly kind: 'sparkle' | 'confetti' | 'steam';
+}
+
+export interface OfflineEarningsPayload {
+  readonly awayMinutes: number;
+  readonly cashEarned: number;
+}
+
 export interface GameEventMap {
   'economy:changed': void;
   'economy:levelUp': { level: number };
   'cooking:started': { stoveId: string; recipeId: string };
   'cooking:ready': { stoveId: string; recipeId: string };
   'cooking:collected': { stoveId: string; counterId: string; recipeId: string; isFresh: boolean };
+  'mastery:upgraded': { recipeId: string; stars: number };
   'customer:served': { tableId: string; recipeId: string; revenue: number; wasFresh: boolean };
   'table:cleaned': { tableId: string };
+  'staff:changed': void;
   'staff:hired': { count: number };
   'staff:upgraded': { level: number };
   'build:modeChanged': { active: boolean };
   'build:itemPlaced': { definitionId: string; isNewPurchase: boolean };
+  'room:expanded': { size: number; tier: number };
+  'avatar:changed': void;
+  'rushHour:changed': { active: boolean; remainingSec: number; chargeRatio: number };
+  'booster:changed': void;
   'mission:updated': void;
   'mission:claimed': { missionId: string; cashReward: number; gemReward: number };
+  'retention:offlineReady': OfflineEarningsPayload;
+  'retention:dailyUpdated': void;
   'ui:openRecipeModal': { stoveId: string };
   'ui:toast': ToastPayload;
   'vfx:floatingText': FloatingTextPayload;
+  'vfx:burst': BurstEffectPayload;
   'locale:changed': { locale: string };
 }

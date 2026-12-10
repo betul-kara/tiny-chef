@@ -1,4 +1,9 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
+import {
+  IBoosterService,
+  IRecipeMasteryService,
+  IRushHourService,
+} from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IPathfinder } from '../core/interfaces/IPathfinder';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
@@ -8,8 +13,9 @@ import { CustomerState } from '../core/types/GameEnums';
 import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
 import { TableEntity } from '../entities/TableEntity';
 
-const SPAWN_INTERVAL_SECONDS = 3.2;
+const SPAWN_INTERVAL_SECONDS = 3.1;
 const FRESH_TIP_MULTIPLIER = 1.25;
+const EXACT_MATCH_BONUS = 2;
 
 const APPEARANCES: readonly CharacterAppearance[] = [
   { skinColor: '#f6c8a8', hairColor: '#4a2c1d', shirtColor: '#e76f51' },
@@ -17,19 +23,24 @@ const APPEARANCES: readonly CharacterAppearance[] = [
   { skinColor: '#fbd8be', hairColor: '#d99b26', shirtColor: '#457b9d' },
   { skinColor: '#c98e68', hairColor: '#231917', shirtColor: '#e9c46a' },
   { skinColor: '#f3c1a0', hairColor: '#8d3b2d', shirtColor: '#7b5ea7' },
+  { skinColor: '#fde2cf', hairColor: '#b45309', shirtColor: '#ec4899' },
 ];
 
 export class CustomerService implements ICustomerService {
   private readonly tables = new Map<string, TableEntity>();
   private readonly customers = new Map<string, CustomerEntity>();
-  private spawnTimer = 1.2;
+  private spawnTimer = 1.1;
   private customerSeq = 1;
+  private lastPickedRecipeId: string | null = null;
 
   private readonly gridMap: IGridMap;
   private readonly pathfinder: IPathfinder;
   private readonly counterStorage: ICounterStorage;
   private readonly recipeRepo: IRecipeRepository;
   private readonly economy: IEconomyService;
+  private readonly mastery: IRecipeMasteryService;
+  private readonly rushHour: IRushHourService;
+  private readonly boosters: IBoosterService;
   private readonly eventBus: IEventBus;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
@@ -40,6 +51,9 @@ export class CustomerService implements ICustomerService {
     counterStorage: ICounterStorage,
     recipeRepo: IRecipeRepository,
     economy: IEconomyService,
+    mastery: IRecipeMasteryService,
+    rushHour: IRushHourService,
+    boosters: IBoosterService,
     eventBus: IEventBus,
     audio: IAudioService,
     i18n: ILocalizationService,
@@ -49,6 +63,9 @@ export class CustomerService implements ICustomerService {
     this.counterStorage = counterStorage;
     this.recipeRepo = recipeRepo;
     this.economy = economy;
+    this.mastery = mastery;
+    this.rushHour = rushHour;
+    this.boosters = boosters;
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
@@ -130,15 +147,19 @@ export class CustomerService implements ICustomerService {
     const recipe = this.recipeRepo.getById(recipeId);
     if (!table || !customer || !recipe) return false;
 
+    const masteryPrice = recipe.sellPrice * this.mastery.getSellPriceMultiplier(recipe.id);
     const patienceBonus = customer.patienceRatio > 0.55 ? 2 : 0;
-    const baseRevenue = recipe.sellPrice + patienceBonus;
-    const revenue = isFresh ? Math.round(baseRevenue * FRESH_TIP_MULTIPLIER) : baseRevenue;
+    const matchBonus = customer.desiredRecipeId === recipe.id ? EXACT_MATCH_BONUS : 0;
+    const freshFactor = isFresh ? FRESH_TIP_MULTIPLIER : 1;
+    const globalMultiplier = this.rushHour.getCashMultiplier() * this.boosters.getCashMultiplier();
+    const revenue = Math.round((masteryPrice + patienceBonus + matchBonus) * freshFactor * globalMultiplier);
 
     table.serveDish(recipe.id);
     customer.startEating();
 
     this.economy.addCash(revenue, true);
     this.economy.addXp(recipe.xpReward);
+    this.rushHour.registerCustomerServed();
     this.audio.playCash();
 
     this.emitServeFeedback(tableId, revenue, isFresh);
@@ -161,6 +182,11 @@ export class CustomerService implements ICustomerService {
         text: '✨ +3 XP',
         color: '#10b981',
       });
+      this.eventBus.emit('vfx:burst', {
+        col: furniture.position.col,
+        row: furniture.position.row,
+        kind: 'sparkle',
+      });
     }
     this.eventBus.emit('table:cleaned', { tableId });
     return true;
@@ -174,7 +200,7 @@ export class CustomerService implements ICustomerService {
   }
 
   private updateSpawning(deltaSeconds: number): void {
-    this.spawnTimer -= deltaSeconds;
+    this.spawnTimer -= deltaSeconds * this.rushHour.getSpawnSpeedMultiplier();
     if (this.spawnTimer > 0) return;
 
     this.spawnTimer = SPAWN_INTERVAL_SECONDS;
@@ -251,13 +277,20 @@ export class CustomerService implements ICustomerService {
   private emitServeFeedback(tableId: string, revenue: number, isFresh: boolean): void {
     const furniture = this.gridMap.getFurnitureById(tableId);
     if (!furniture) return;
-    const label = isFresh ? `+$${revenue} 🔥` : `+$${revenue}`;
+    const suffix = this.rushHour.isActive ? ' 🔥⚡' : isFresh ? ' 🔥' : '';
     this.eventBus.emit('vfx:floatingText', {
       col: furniture.position.col,
       row: furniture.position.row,
-      text: label,
-      color: isFresh ? '#f59e0b' : '#16a34a',
+      text: `+$${revenue}${suffix}`,
+      color: isFresh || this.rushHour.isActive ? '#f59e0b' : '#16a34a',
     });
+    if (isFresh || this.rushHour.isActive) {
+      this.eventBus.emit('vfx:burst', {
+        col: furniture.position.col,
+        row: furniture.position.row,
+        kind: 'sparkle',
+      });
+    }
   }
 
   private findAvailableTable(): TableEntity | undefined {
@@ -267,11 +300,28 @@ export class CustomerService implements ICustomerService {
     return undefined;
   }
 
+  /**
+   * Balanced order picker: rotates evenly across ALL distinct stocked recipes
+   * plus occasional craving for other unlocked menu dishes so guests never fixate on one item.
+   */
   private pickDesiredRecipeId(): string {
-    const stocked = this.counterStorage.findCounterWithFood();
-    if (stocked?.stock) return stocked.stock.recipeId;
     const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
-    const chosen = unlocked[Math.floor(Math.random() * unlocked.length)];
-    return chosen ? chosen.id : 'espresso';
+    const stockedIds = this.counterStorage.getStockedRecipeIds();
+
+    let pool: string[];
+    if (stockedIds.length > 0 && Math.random() < 0.78) {
+      pool = stockedIds;
+    } else {
+      pool = unlocked.map((r) => r.id);
+    }
+
+    if (pool.length > 1 && this.lastPickedRecipeId) {
+      const varied = pool.filter((id) => id !== this.lastPickedRecipeId);
+      if (varied.length > 0) pool = varied;
+    }
+
+    const picked = pool[Math.floor(Math.random() * pool.length)] ?? 'espresso';
+    this.lastPickedRecipeId = picked;
+    return picked;
   }
 }

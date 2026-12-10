@@ -1,10 +1,12 @@
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
-import { IBuildService, IIsometricProjector } from '../core/interfaces/IServices';
+import { IBuildService } from '../core/interfaces/IServices';
 import { ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { GridPoint } from '../core/types/GridPoint';
+import { IsometricProjector } from '../engine/IsometricProjector';
 import { CharacterRenderer } from './CharacterRenderer';
+import { ExteriorRenderer } from './ExteriorRenderer';
 import { FurnitureRenderer } from './FurnitureRenderer';
 import { IsoTileRenderer } from './IsoTileRenderer';
 import { ParticleSystem } from './ParticleSystem';
@@ -15,17 +17,18 @@ interface DepthRenderable {
 }
 
 /**
- * Coordinates full-frame isometric scene rendering with proper painter's algorithm depth sorting.
+ * Coordinates full-frame isometric scene rendering with responsive scaling for room expansions.
  */
 export class CafeSceneRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly gridMap: IGridMap;
-  private readonly projector: IIsometricProjector;
+  private readonly projector: IsometricProjector;
   private readonly furnitureRepo: IFurnitureRepository;
   private readonly buildService: IBuildService;
   private readonly customerService: ICustomerService;
   private readonly staffService: IStaffService;
+  private readonly exteriorRenderer: ExteriorRenderer;
   private readonly tileRenderer: IsoTileRenderer;
   private readonly furnitureRenderer: FurnitureRenderer;
   private readonly characterRenderer: CharacterRenderer;
@@ -37,11 +40,12 @@ export class CafeSceneRenderer {
   constructor(
     canvas: HTMLCanvasElement,
     gridMap: IGridMap,
-    projector: IIsometricProjector,
+    projector: IsometricProjector,
     furnitureRepo: IFurnitureRepository,
     buildService: IBuildService,
     customerService: ICustomerService,
     staffService: IStaffService,
+    exteriorRenderer: ExteriorRenderer,
     tileRenderer: IsoTileRenderer,
     furnitureRenderer: FurnitureRenderer,
     characterRenderer: CharacterRenderer,
@@ -58,6 +62,7 @@ export class CafeSceneRenderer {
     this.buildService = buildService;
     this.customerService = customerService;
     this.staffService = staffService;
+    this.exteriorRenderer = exteriorRenderer;
     this.tileRenderer = tileRenderer;
     this.furnitureRenderer = furnitureRenderer;
     this.characterRenderer = characterRenderer;
@@ -79,18 +84,16 @@ export class CafeSceneRenderer {
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const gridPixelHeight = (this.gridMap.cols + this.gridMap.rows) * (this.projector.tileHeight * 0.5);
-    this.projector.setOrigin(width * 0.5, Math.max(135, (height - gridPixelHeight) * 0.5 + 32));
+    this.updateCameraScaleAndOrigin(width, height);
   }
 
   public render(): void {
     this.elapsedSec = performance.now() / 1000;
     const width = window.innerWidth;
     const height = window.innerHeight;
-    this.updateCameraOrigin(width, height);
+    this.updateCameraScaleAndOrigin(width, height);
 
-    this.drawOutdoorBackdrop(width, height);
+    this.exteriorRenderer.render(this.ctx, width, height, this.elapsedSec);
     this.tileRenderer.renderRoomShell(this.ctx, this.hoveredTile);
     this.renderWalkableFloorDecor();
     this.renderDepthSortedWorld();
@@ -98,19 +101,17 @@ export class CafeSceneRenderer {
     this.particles.render(this.ctx);
   }
 
-  private updateCameraOrigin(width: number, height: number): void {
-    const gridPixelHeight = (this.gridMap.cols + this.gridMap.rows) * (this.projector.tileHeight * 0.5);
-    const buildOffset = this.buildService.isBuildMode ? -44 : 18;
-    const originY = Math.max(115, (height - gridPixelHeight) * 0.5 + buildOffset);
-    this.projector.setOrigin(width * 0.5, originY);
-  }
+  private updateCameraScaleAndOrigin(width: number, height: number): void {
+    const span = this.gridMap.cols + this.gridMap.rows;
+    const maxTileW = Math.min(96, Math.floor((width * 0.82) / (span * 0.5)));
+    const maxTileH = Math.min(48, Math.floor(((height - 230) * 0.88) / (span * 0.5)));
+    const tileW = Math.max(54, Math.min(maxTileW, maxTileH * 2));
+    this.projector.setTileSize(tileW, tileW * 0.5);
 
-  private drawOutdoorBackdrop(width: number, height: number): void {
-    const grad = this.ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, '#a3d977');
-    grad.addColorStop(1, '#7bc058');
-    this.ctx.fillStyle = grad;
-    this.ctx.fillRect(0, 0, width, height);
+    const gridPixelHeight = span * (this.projector.tileHeight * 0.5);
+    const buildOffset = this.buildService.isBuildMode ? -42 : 16;
+    const originY = Math.max(120, (height - gridPixelHeight) * 0.5 + buildOffset);
+    this.projector.setOrigin(width * 0.5, originY);
   }
 
   private renderWalkableFloorDecor(): void {
@@ -141,6 +142,23 @@ export class CafeSceneRenderer {
       depth: 1.15 + 1.15,
       draw: (c) => this.characterRenderer.renderChef(c, 1.1, 1.1, this.elapsedSec),
     });
+
+    // Visual Sous-Chef & Busboy NPCs when hired
+    for (let i = 0; i < this.staffService.sousChefCount; i += 1) {
+      const row = 2.0 + i * 0.9;
+      queue.push({
+        depth: 0.9 + row,
+        draw: (c) => this.characterRenderer.renderHelperNpc(c, 0.9, row, this.elapsedSec, 'sousChef'),
+      });
+    }
+    for (let i = 0; i < this.staffService.busboyCount; i += 1) {
+      const col = this.gridMap.cols - 1.2;
+      const row = 1.2 + i * 1.1;
+      queue.push({
+        depth: col + row,
+        draw: (c) => this.characterRenderer.renderHelperNpc(c, col, row, this.elapsedSec, 'busboy'),
+      });
+    }
 
     for (const customer of this.customerService.getCustomers()) {
       queue.push({

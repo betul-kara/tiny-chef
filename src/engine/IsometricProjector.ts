@@ -5,14 +5,27 @@ import { GridPoint, ScreenPoint } from '../core/types/GridPoint';
  * Converts between logical isometric grid coordinates and 2D screen pixels.
  */
 export class IsometricProjector implements IIsometricProjector {
-  public readonly tileWidth: number;
-  public readonly tileHeight: number;
+  private _tileWidth: number;
+  private _tileHeight: number;
   private originX = 0;
   private originY = 0;
 
   constructor(tileWidth = 96, tileHeight = 48) {
-    this.tileWidth = tileWidth;
-    this.tileHeight = tileHeight;
+    this._tileWidth = tileWidth;
+    this._tileHeight = tileHeight;
+  }
+
+  public get tileWidth(): number {
+    return this._tileWidth;
+  }
+
+  public get tileHeight(): number {
+    return this._tileHeight;
+  }
+
+  public setTileSize(tileWidth: number, tileHeight: number): void {
+    this._tileWidth = tileWidth;
+    this._tileHeight = tileHeight;
   }
 
   public setOrigin(x: number, y: number): void {
@@ -21,8 +34,8 @@ export class IsometricProjector implements IIsometricProjector {
   }
 
   public gridToScreen(col: number, row: number): ScreenPoint {
-    const halfW = this.tileWidth * 0.5;
-    const halfH = this.tileHeight * 0.5;
+    const halfW = this._tileWidth * 0.5;
+    const halfH = this._tileHeight * 0.5;
     return {
       x: this.originX + (col - row) * halfW,
       y: this.originY + (col + row) * halfH,
@@ -30,8 +43,8 @@ export class IsometricProjector implements IIsometricProjector {
   }
 
   public screenToGrid(x: number, y: number): GridPoint {
-    const halfW = this.tileWidth * 0.5;
-    const halfH = this.tileHeight * 0.5;
+    const halfW = this._tileWidth * 0.5;
+    const halfH = this._tileHeight * 0.5;
     const dx = x - this.originX;
     const dy = y - this.originY;
     const col = Math.floor((dx / halfW + dy / halfH) * 0.5);

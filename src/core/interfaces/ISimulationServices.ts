@@ -4,22 +4,26 @@ import { StoveEntity } from '../../entities/StoveEntity';
 import { TableEntity } from '../../entities/TableEntity';
 import { WaiterEntity } from '../../entities/WaiterEntity';
 import { PlacedFurniture } from '../types/DomainModels';
+import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
 import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
 
 /**
- * Interface Segregation: exposes only counter stock operations for serving.
+ * Interface Segregation: exposes only counter stock operations for serving & ordering.
  */
 export interface ICounterStorage {
   getCounters(): readonly CounterEntity[];
+  getStockedRecipeIds(): string[];
   findCounterWithFood(preferredRecipeId?: string): CounterEntity | undefined;
   takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null;
 }
 
 export interface ICookingService extends IUpdatable, ICounterStorage {
+  readonly lastCookedRecipeId: string;
   registerStove(furnitureId: string): void;
   registerCounter(furnitureId: string): void;
   getStoves(): readonly StoveEntity[];
   getStove(furnitureId: string): StoveEntity | undefined;
+  findIdleStove(): StoveEntity | undefined;
   handleStoveClick(furnitureId: string): void;
   startCooking(stoveId: string, recipeId: string): boolean;
   collectFromStove(stoveId: string): boolean;
@@ -38,20 +42,27 @@ export interface ICustomerService extends IUpdatable {
   cleanTable(tableId: string): boolean;
 }
 
+export type StaffType = 'waiter' | 'sousChef' | 'busboy';
+
 export interface IStaffService extends IUpdatable {
   readonly waiterLevel: number;
+  readonly sousChefCount: number;
+  readonly busboyCount: number;
   getWaiters(): readonly WaiterEntity[];
-  getHireCost(): number;
+  getCount(type: StaffType): number;
+  getHireCost(type: StaffType): number;
   getUpgradeCost(): number;
-  canHireMore(): boolean;
-  hireWaiter(): boolean;
-  upgradeWaiters(): boolean;
+  canHireMore(type: StaffType): boolean;
+  hireStaff(type: StaffType): boolean;
+  upgradeStaff(): boolean;
   serialize(): StaffSaveData;
   hydrate(data: StaffSaveData): void;
 }
 
 export interface StaffSaveData {
   waiterCount: number;
+  sousChefCount: number;
+  busboyCount: number;
   waiterLevel: number;
 }
 
@@ -61,6 +72,10 @@ export interface GameSaveSnapshot {
   missions: MissionSaveData;
   staff: StaffSaveData;
   furniture: PlacedFurniture[];
+  mastery?: Record<string, number>;
+  expansionTier?: number;
+  avatar?: AvatarSaveData;
+  retention?: RetentionSaveData;
 }
 
 export interface ISaveService {

@@ -12,22 +12,40 @@ const CARDINAL_OFFSETS: readonly [number, number][] = [
 ];
 
 export class GridMap implements IGridMap {
-  public readonly cols: number;
-  public readonly rows: number;
-  public readonly entranceTile: GridPoint;
+  private _cols: number;
+  private _rows: number;
+  private _entranceTile: GridPoint;
 
   private readonly furnitureById = new Map<string, PlacedFurniture>();
   private readonly furnitureRepo: IFurnitureRepository;
 
   constructor(cols: number, rows: number, entranceTile: GridPoint, furnitureRepo: IFurnitureRepository) {
-    this.cols = cols;
-    this.rows = rows;
-    this.entranceTile = entranceTile;
+    this._cols = cols;
+    this._rows = rows;
+    this._entranceTile = entranceTile;
     this.furnitureRepo = furnitureRepo;
   }
 
+  public get cols(): number {
+    return this._cols;
+  }
+
+  public get rows(): number {
+    return this._rows;
+  }
+
+  public get entranceTile(): GridPoint {
+    return this._entranceTile;
+  }
+
+  public expand(newCols: number, newRows: number): void {
+    this._cols = Math.max(this._cols, newCols);
+    this._rows = Math.max(this._rows, newRows);
+    this._entranceTile = new GridPoint(Math.floor(this._cols * 0.4), this._rows - 1);
+  }
+
   public isInsideBounds(point: GridPoint): boolean {
-    return point.col >= 0 && point.col < this.cols && point.row >= 0 && point.row < this.rows;
+    return point.col >= 0 && point.col < this._cols && point.row >= 0 && point.row < this._rows;
   }
 
   public isWalkable(point: GridPoint): boolean {
@@ -46,7 +64,6 @@ export class GridMap implements IGridMap {
   }
 
   public getFurnitureAt(point: GridPoint): PlacedFurniture | undefined {
-    // Prefer non-walkable furniture over floor rugs when picking a tile.
     let rugMatch: PlacedFurniture | undefined;
     for (const item of this.furnitureById.values()) {
       if (!item.position.equals(point)) continue;

@@ -1,4 +1,5 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
+import { IBoosterService, IRecipeMasteryService } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
@@ -10,10 +11,14 @@ import { StoveEntity } from '../entities/StoveEntity';
 export class CookingService implements ICookingService {
   private readonly stoves = new Map<string, StoveEntity>();
   private readonly counters = new Map<string, CounterEntity>();
+  private _lastCookedRecipeId = 'espresso';
+  private steamEmitTimer = 0;
 
   private readonly gridMap: IGridMap;
   private readonly recipeRepo: IRecipeRepository;
   private readonly economy: IEconomyService;
+  private readonly mastery: IRecipeMasteryService;
+  private readonly boosters: IBoosterService;
   private readonly eventBus: IEventBus;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
@@ -22,6 +27,8 @@ export class CookingService implements ICookingService {
     gridMap: IGridMap,
     recipeRepo: IRecipeRepository,
     economy: IEconomyService,
+    mastery: IRecipeMasteryService,
+    boosters: IBoosterService,
     eventBus: IEventBus,
     audio: IAudioService,
     i18n: ILocalizationService,
@@ -29,9 +36,15 @@ export class CookingService implements ICookingService {
     this.gridMap = gridMap;
     this.recipeRepo = recipeRepo;
     this.economy = economy;
+    this.mastery = mastery;
+    this.boosters = boosters;
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
+  }
+
+  public get lastCookedRecipeId(): string {
+    return this._lastCookedRecipeId;
   }
 
   public registerStove(furnitureId: string): void {
@@ -54,20 +67,38 @@ export class CookingService implements ICookingService {
     return this.stoves.get(furnitureId);
   }
 
+  public findIdleStove(): StoveEntity | undefined {
+    for (const stove of this.stoves.values()) {
+      if (stove.state === StoveState.Idle) return stove;
+    }
+    return undefined;
+  }
+
   public getCounters(): readonly CounterEntity[] {
     return Array.from(this.counters.values());
   }
 
+  public getStockedRecipeIds(): string[] {
+    const distinct = new Set<string>();
+    for (const counter of this.counters.values()) {
+      if (!counter.isEmpty && counter.stock) {
+        distinct.add(counter.stock.recipeId);
+      }
+    }
+    return Array.from(distinct);
+  }
+
   public findCounterWithFood(preferredRecipeId?: string): CounterEntity | undefined {
-    let fallback: CounterEntity | undefined;
+    const nonEmpty: CounterEntity[] = [];
     for (const counter of this.counters.values()) {
       if (counter.isEmpty || !counter.stock) continue;
       if (preferredRecipeId && counter.stock.recipeId === preferredRecipeId) {
         return counter;
       }
-      if (!fallback) fallback = counter;
+      nonEmpty.push(counter);
     }
-    return fallback;
+    if (nonEmpty.length === 0) return undefined;
+    return nonEmpty[Math.floor(Math.random() * nonEmpty.length)];
   }
 
   public takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null {
@@ -101,7 +132,9 @@ export class CookingService implements ICookingService {
       return false;
     }
 
-    stove.startCooking(recipe.id, recipe.cookSeconds);
+    const effectiveTime = Math.max(2, recipe.cookSeconds * this.mastery.getCookTimeMultiplier(recipe.id));
+    stove.startCooking(recipe.id, effectiveTime);
+    this._lastCookedRecipeId = recipe.id;
     this.audio.playCookStart();
     this.eventBus.emit('cooking:started', { stoveId, recipeId: recipe.id });
     return true;
@@ -125,6 +158,7 @@ export class CookingService implements ICookingService {
     targetCounter.placeStock(recipe.id, recipe.portions, isFresh);
     stove.clear();
 
+    this.mastery.recordBatchCooked(recipe.id);
     this.audio.playClick();
     this.emitCollectionFeedback(targetCounter.furnitureId, isFresh);
     this.eventBus.emit('cooking:collected', {
@@ -137,16 +171,34 @@ export class CookingService implements ICookingService {
   }
 
   public update(deltaSeconds: number): void {
+    const cookSpeed = this.boosters.getSpeedMultiplier();
+    this.steamEmitTimer -= deltaSeconds;
+    const shouldEmitSteam = this.steamEmitTimer <= 0;
+    if (shouldEmitSteam) this.steamEmitTimer = 0.65;
+
     for (const stove of this.stoves.values()) {
-      const becameReady = stove.tick(deltaSeconds);
+      const scaledDelta = stove.state === StoveState.Cooking ? deltaSeconds * cookSpeed : deltaSeconds;
+      const becameReady = stove.tick(scaledDelta);
       if (becameReady && stove.activeRecipeId) {
         this.handleDishReady(stove);
+      } else if (shouldEmitSteam && stove.state === StoveState.Cooking) {
+        this.emitStoveSteam(stove.furnitureId);
       }
     }
   }
 
+  private emitStoveSteam(stoveId: string): void {
+    const item = this.gridMap.getFurnitureById(stoveId);
+    if (!item) return;
+    this.eventBus.emit('vfx:burst', { col: item.position.col, row: item.position.row, kind: 'steam' });
+  }
+
   private handleDishReady(stove: StoveEntity): void {
     this.audio.playDishReady();
+    const item = this.gridMap.getFurnitureById(stove.furnitureId);
+    if (item) {
+      this.eventBus.emit('vfx:burst', { col: item.position.col, row: item.position.row, kind: 'sparkle' });
+    }
     const recipe = stove.activeRecipeId ? this.recipeRepo.getById(stove.activeRecipeId) : undefined;
     const recipeLabel = recipe ? this.i18n.t(recipe.nameKey) : '';
     this.eventBus.emit('cooking:ready', {
@@ -168,6 +220,7 @@ export class CookingService implements ICookingService {
       text: 'FRESH! ✨',
       color: '#f59e0b',
     });
+    this.eventBus.emit('vfx:burst', { col: item.position.col, row: item.position.row, kind: 'sparkle' });
   }
 
   private findEmptyCounter(): CounterEntity | undefined {

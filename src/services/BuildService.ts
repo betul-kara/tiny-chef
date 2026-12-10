@@ -164,9 +164,9 @@ export class BuildService implements IBuildService {
     const def = this.furnitureRepo.getById(definitionId);
     if (!def) return false;
 
-    if (!this.economy.spend(def.cost)) {
+    if (!this.economy.spend(def.cost, def.gemCost ?? 0)) {
       this.audio.playError();
-      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCurrency'), tone: 'warning' });
       return false;
     }
 
@@ -181,6 +181,7 @@ export class BuildService implements IBuildService {
     this.gridMap.placeFurniture(newItem);
     this.registerFunctionalEntity(newItem);
     this.audio.playCash();
+    this.eventBus.emit('vfx:burst', { col: tile.col, row: tile.row, kind: 'sparkle' });
     this.eventBus.emit('build:itemPlaced', { definitionId: def.id, isNewPurchase: true });
     return true;
   }

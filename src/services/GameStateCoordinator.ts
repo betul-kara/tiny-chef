@@ -1,4 +1,10 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
+import {
+  IAvatarService,
+  IExpansionService,
+  IRecipeMasteryService,
+  IRetentionService,
+} from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IEconomyService, IMissionService } from '../core/interfaces/IServices';
 import {
@@ -21,6 +27,10 @@ export class GameStateCoordinator {
   private readonly cooking: ICookingService;
   private readonly customers: ICustomerService;
   private readonly staff: IStaffService;
+  private readonly mastery: IRecipeMasteryService;
+  private readonly expansion: IExpansionService;
+  private readonly avatar: IAvatarService;
+  private readonly retention: IRetentionService;
   private readonly saveService: ISaveService;
   private readonly eventBus: IEventBus;
 
@@ -31,6 +41,10 @@ export class GameStateCoordinator {
     cooking: ICookingService,
     customers: ICustomerService,
     staff: IStaffService,
+    mastery: IRecipeMasteryService,
+    expansion: IExpansionService,
+    avatar: IAvatarService,
+    retention: IRetentionService,
     saveService: ISaveService,
     eventBus: IEventBus,
   ) {
@@ -40,6 +54,10 @@ export class GameStateCoordinator {
     this.cooking = cooking;
     this.customers = customers;
     this.staff = staff;
+    this.mastery = mastery;
+    this.expansion = expansion;
+    this.avatar = avatar;
+    this.retention = retention;
     this.saveService = saveService;
     this.eventBus = eventBus;
   }
@@ -65,6 +83,10 @@ export class GameStateCoordinator {
       economy: this.economy.serialize(),
       missions: this.missions.serialize(),
       staff: this.staff.serialize(),
+      mastery: this.mastery.serialize(),
+      expansionTier: this.expansion.serialize(),
+      avatar: this.avatar.serialize(),
+      retention: this.retention.serialize(),
       furniture: this.gridMap.getAllFurniture().map((item) => ({
         ...item,
         position: new GridPoint(item.position.col, item.position.row),
@@ -88,6 +110,9 @@ export class GameStateCoordinator {
   }
 
   private restoreSnapshot(saved: NonNullable<ReturnType<ISaveService['load']>>): void {
+    if (saved.expansionTier !== undefined) {
+      this.expansion.hydrate(saved.expansionTier);
+    }
     for (const raw of saved.furniture) {
       const hydrated: PlacedFurniture = {
         ...raw,
@@ -98,6 +123,9 @@ export class GameStateCoordinator {
     this.economy.hydrate(saved.economy);
     this.missions.hydrate(saved.missions);
     this.staff.hydrate(saved.staff);
+    if (saved.mastery) this.mastery.hydrate(saved.mastery);
+    if (saved.avatar) this.avatar.hydrate(saved.avatar);
+    if (saved.retention) this.retention.hydrate(saved.retention);
   }
 
   private registerPlacedItem(item: PlacedFurniture): void {
@@ -131,7 +159,10 @@ export class GameStateCoordinator {
     this.eventBus.on('economy:changed', () => this.saveNow());
     this.eventBus.on('build:itemPlaced', () => this.saveNow());
     this.eventBus.on('mission:claimed', () => this.saveNow());
-    this.eventBus.on('staff:hired', () => this.saveNow());
-    this.eventBus.on('staff:upgraded', () => this.saveNow());
+    this.eventBus.on('staff:changed', () => this.saveNow());
+    this.eventBus.on('room:expanded', () => this.saveNow());
+    this.eventBus.on('avatar:changed', () => this.saveNow());
+    this.eventBus.on('retention:dailyUpdated', () => this.saveNow());
+    window.addEventListener('beforeunload', () => this.saveNow());
   }
 }

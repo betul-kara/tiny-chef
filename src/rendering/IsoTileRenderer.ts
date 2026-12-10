@@ -1,29 +1,42 @@
+import { IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
-import { IBuildService, IIsometricProjector } from '../core/interfaces/IServices';
+import { IBuildService, IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
 import { GridPoint } from '../core/types/GridPoint';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 
 const WALL_HEIGHT = 96;
 
 /**
- * Responsible solely for rendering the cafe exterior backdrop, walls, windows,
- * entrance door, isometric wooden floor tiles, and build-mode placement guides.
+ * Renders cafe walls, windows, wooden floor tiles, ambient occlusion shadows,
+ * warm window sunbeams, Rush Hour atmosphere, and build-mode placement highlights.
  */
 export class IsoTileRenderer {
   private readonly gridMap: IGridMap;
   private readonly projector: IIsometricProjector;
   private readonly buildService: IBuildService;
+  private readonly rushHour: IRushHourService;
+  private readonly i18n: ILocalizationService;
 
-  constructor(gridMap: IGridMap, projector: IIsometricProjector, buildService: IBuildService) {
+  constructor(
+    gridMap: IGridMap,
+    projector: IIsometricProjector,
+    buildService: IBuildService,
+    rushHour: IRushHourService,
+    i18n: ILocalizationService,
+  ) {
     this.gridMap = gridMap;
     this.projector = projector;
     this.buildService = buildService;
+    this.rushHour = rushHour;
+    this.i18n = i18n;
   }
 
   public renderRoomShell(ctx: CanvasRenderingContext2D, hoveredTile: GridPoint | null): void {
     this.drawFloorSlab(ctx);
     this.drawBackWalls(ctx);
     this.drawFloorTiles(ctx, hoveredTile);
+    this.drawWallAmbientShadows(ctx);
+    this.drawWindowSunbeams(ctx);
     this.drawEntranceMat(ctx);
   }
 
@@ -34,20 +47,19 @@ export class IsoTileRenderer {
     const bottom = this.projector.gridToScreen(cols, rows);
     const left = this.projector.gridToScreen(0, rows);
 
-    // Warm drop shadow under cafe room
+    // Deep soft drop shadow beneath entire cafe foundation
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(top.x, top.y + 12);
-    ctx.lineTo(right.x + 8, right.y + 16);
-    ctx.lineTo(bottom.x, bottom.y + 24);
-    ctx.lineTo(left.x - 8, left.y + 16);
+    ctx.moveTo(top.x, top.y + 14);
+    ctx.lineTo(right.x + 12, right.y + 20);
+    ctx.lineTo(bottom.x, bottom.y + 30);
+    ctx.lineTo(left.x - 12, left.y + 20);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(42, 34, 24, 0.18)';
+    ctx.fillStyle = 'rgba(28, 22, 16, 0.24)';
     ctx.fill();
     ctx.restore();
 
-    // Outer wooden foundation edges
-    const thickness = 14;
+    const thickness = 15;
     ctx.fillStyle = '#8b5e3c';
     ctx.beginPath();
     ctx.moveTo(left.x, left.y);
@@ -73,16 +85,27 @@ export class IsoTileRenderer {
     const leftEnd = this.projector.gridToScreen(0, rows);
     const rightEnd = this.projector.gridToScreen(cols, 0);
 
-    // Left wall (row axis)
-    this.drawWallQuad(ctx, corner, leftEnd, '#6fa8c9', '#568dad');
-    // Right wall (col axis)
-    this.drawWallQuad(ctx, corner, rightEnd, '#82bad9', '#679dbd');
+    const wallTintL = this.rushHour.isActive ? '#7aa4c9' : '#6fa8c9';
+    const wallTintR = this.rushHour.isActive ? '#8fbce0' : '#82bad9';
 
-    // Cozy windows along right wall
+    this.drawWallQuad(ctx, corner, leftEnd, wallTintL, '#568dad');
+    this.drawWallQuad(ctx, corner, rightEnd, wallTintR, '#679dbd');
+
+    // Inner corner depth shadow
+    ctx.strokeStyle = 'rgba(30, 50, 68, 0.35)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(corner.x, corner.y);
+    ctx.lineTo(corner.x, corner.y - WALL_HEIGHT);
+    ctx.stroke();
+
+    // Windows scale neatly with room width
     this.drawWindowOnRightWall(ctx, 1.3);
-    this.drawWindowOnRightWall(ctx, 3.6);
-    // Cafe sign / menu board on left wall
-    this.drawWallMenuBoard(ctx, 2.2);
+    this.drawWindowOnRightWall(ctx, Math.min(cols - 1.7, 3.6));
+    if (cols >= 8) {
+      this.drawWindowOnRightWall(ctx, cols - 2.1);
+    }
+    this.drawWallMenuBoard(ctx, 2.1);
   }
 
   private drawWallQuad(
@@ -104,7 +127,6 @@ export class IsoTileRenderer {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Cream wainscoting / baseboard
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
     ctx.lineTo(end.x, end.y);
@@ -114,7 +136,6 @@ export class IsoTileRenderer {
     ctx.fillStyle = '#f5ebe0';
     ctx.fill();
 
-    // Top wall crown
     ctx.beginPath();
     ctx.moveTo(start.x, start.y - WALL_HEIGHT);
     ctx.lineTo(end.x, end.y - WALL_HEIGHT);
@@ -137,13 +158,12 @@ export class IsoTileRenderer {
     ctx.lineTo(b.x, b.y - topOffset);
     ctx.lineTo(a.x, a.y - topOffset);
     ctx.closePath();
-    ctx.fillStyle = '#d9f2ff';
+    ctx.fillStyle = '#e0f5ff';
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
-    // Window mullion
     const midX = (a.x + b.x) * 0.5;
     const midY = (a.y + b.y) * 0.5;
     ctx.beginPath();
@@ -161,7 +181,7 @@ export class IsoTileRenderer {
     ctx.lineTo(b.x, b.y - 76);
     ctx.lineTo(a.x, a.y - 76);
     ctx.closePath();
-    ctx.fillStyle = '#32383e';
+    ctx.fillStyle = '#2f353b';
     ctx.fill();
     ctx.strokeStyle = '#b07d4f';
     ctx.lineWidth = 3.5;
@@ -176,8 +196,8 @@ export class IsoTileRenderer {
       for (let col = 0; col < cols; col += 1) {
         const center = this.projector.gridToScreen(col + 0.5, row + 0.5);
         const isEven = (col + row) % 2 === 0;
-        const fill = isEven ? '#f2d0a4' : '#e6be8a';
-        const stroke = buildMode ? 'rgba(92, 61, 46, 0.35)' : 'rgba(139, 94, 60, 0.22)';
+        const fill = isEven ? '#f3d2a7' : '#e6be8a';
+        const stroke = buildMode ? 'rgba(92, 61, 46, 0.38)' : 'rgba(139, 94, 60, 0.22)';
         IsoDrawHelpers.drawDiamond(ctx, center, this.projector.tileWidth, this.projector.tileHeight, fill, stroke, 1);
 
         if (hoveredTile && hoveredTile.col === col && hoveredTile.row === row) {
@@ -187,6 +207,59 @@ export class IsoTileRenderer {
     }
   }
 
+  private drawWallAmbientShadows(ctx: CanvasRenderingContext2D): void {
+    const { cols, rows } = this.gridMap;
+    const corner = this.projector.gridToScreen(0, 0);
+    const leftEnd = this.projector.gridToScreen(0, rows);
+    const leftInner = this.projector.gridToScreen(0.45, rows);
+    const cornerInner = this.projector.gridToScreen(0.45, 0.45);
+    const rightEnd = this.projector.gridToScreen(cols, 0);
+    const rightInner = this.projector.gridToScreen(cols, 0.45);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(74, 46, 27, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(corner.x, corner.y);
+    ctx.lineTo(leftEnd.x, leftEnd.y);
+    ctx.lineTo(leftInner.x, leftInner.y);
+    ctx.lineTo(cornerInner.x, cornerInner.y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(74, 46, 27, 0.10)';
+    ctx.beginPath();
+    ctx.moveTo(corner.x, corner.y);
+    ctx.lineTo(rightEnd.x, rightEnd.y);
+    ctx.lineTo(rightInner.x, rightInner.y);
+    ctx.lineTo(cornerInner.x, cornerInner.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawWindowSunbeams(ctx: CanvasRenderingContext2D): void {
+    const { cols } = this.gridMap;
+    const beamCols = cols >= 8 ? [1.3, 3.6, cols - 2.1] : [1.3, 3.6];
+    const alpha = this.rushHour.isActive ? 0.2 : 0.13;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 244, 196, ${alpha})`;
+    for (const c of beamCols) {
+      const a = this.projector.gridToScreen(c, 0);
+      const b = this.projector.gridToScreen(c + 1.15, 0);
+      const d = this.projector.gridToScreen(c + 0.4, 2.2);
+      const e = this.projector.gridToScreen(c + 1.55, 2.2);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(e.x, e.y);
+      ctx.lineTo(d.x, d.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private drawTileHoverOverlay(
     ctx: CanvasRenderingContext2D,
     center: { x: number; y: number },
@@ -194,7 +267,7 @@ export class IsoTileRenderer {
   ): void {
     if (this.buildService.isBuildMode && (this.buildService.selectedCatalogId || this.buildService.movingInstanceId)) {
       const check = this.buildService.canPlaceAt(tile);
-      const fill = check.valid ? 'rgba(34, 197, 94, 0.42)' : 'rgba(239, 68, 68, 0.45)';
+      const fill = check.valid ? 'rgba(34, 197, 94, 0.44)' : 'rgba(239, 68, 68, 0.46)';
       const stroke = check.valid ? '#16a34a' : '#dc2626';
       IsoDrawHelpers.drawDiamond(ctx, center, this.projector.tileWidth - 4, this.projector.tileHeight - 2, fill, stroke, 2.5);
       return;
@@ -206,7 +279,7 @@ export class IsoTileRenderer {
       this.projector.tileWidth - 4,
       this.projector.tileHeight - 2,
       'rgba(255, 255, 255, 0.22)',
-      'rgba(255, 255, 255, 0.7)',
+      'rgba(255, 255, 255, 0.72)',
       1.5,
     );
   }
@@ -214,11 +287,12 @@ export class IsoTileRenderer {
   private drawEntranceMat(ctx: CanvasRenderingContext2D): void {
     const tile = this.gridMap.entranceTile;
     const center = this.projector.gridToScreen(tile.col + 0.5, tile.row + 0.5);
-    IsoDrawHelpers.drawDiamond(ctx, center, 62, 31, '#c8553d', '#8c3422', 2);
+    const scale = this.projector.tileWidth / 96;
+    IsoDrawHelpers.drawDiamond(ctx, center, 62 * scale, 31 * scale, '#c8553d', '#8c3422', 2);
     ctx.fillStyle = '#fff5eb';
-    ctx.font = '700 10px system-ui, sans-serif';
+    ctx.font = `700 ${Math.max(8, Math.round(10 * scale))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('OPEN', center.x, center.y);
+    ctx.fillText(this.i18n.t('world.openMat'), center.x, center.y);
   }
 }

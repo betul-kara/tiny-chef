@@ -1,4 +1,5 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
+import { IBoosterService, IPlatformService, IRushHourService } from '../core/interfaces/IFeatureServices';
 import {
   IAudioService,
   IBuildService,
@@ -11,7 +12,7 @@ import { ICookingService, ICustomerService, IStaffService } from '../core/interf
 import { StoveState } from '../core/types/GameEnums';
 
 /**
- * Manages top HUD counters, active mission card, waiter action button, and guided onboarding hint.
+ * Manages top HUD counters, mission card, Rush Hour meter, optional rewarded boosters, and onboarding hints.
  */
 export class HudPresenter implements IUpdatable {
   private readonly economy: IEconomyService;
@@ -20,6 +21,9 @@ export class HudPresenter implements IUpdatable {
   private readonly cooking: ICookingService;
   private readonly customers: ICustomerService;
   private readonly buildService: IBuildService;
+  private readonly rushHour: IRushHourService;
+  private readonly boosters: IBoosterService;
+  private readonly platform: IPlatformService;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
   private readonly eventBus: IEventBus;
@@ -33,7 +37,14 @@ export class HudPresenter implements IUpdatable {
   private readonly missionFillEl: HTMLElement;
   private readonly missionCountEl: HTMLElement;
   private readonly missionClaimBtn: HTMLButtonElement;
-  private readonly waiterBtn: HTMLButtonElement;
+  private readonly rushCardEl: HTMLElement;
+  private readonly rushLabelEl: HTMLElement;
+  private readonly rushFillEl: HTMLElement;
+  private readonly boostCashBtn: HTMLButtonElement;
+  private readonly boostSpeedBtn: HTMLButtonElement;
+  private readonly staffOpenBtn: HTMLButtonElement;
+  private readonly avatarOpenBtn: HTMLButtonElement;
+  private readonly dailyOpenBtn: HTMLButtonElement;
   private readonly soundBtn: HTMLButtonElement;
   private readonly langBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
@@ -48,6 +59,9 @@ export class HudPresenter implements IUpdatable {
     cooking: ICookingService,
     customers: ICustomerService,
     buildService: IBuildService,
+    rushHour: IRushHourService,
+    boosters: IBoosterService,
+    platform: IPlatformService,
     audio: IAudioService,
     i18n: ILocalizationService,
     eventBus: IEventBus,
@@ -59,6 +73,9 @@ export class HudPresenter implements IUpdatable {
     this.cooking = cooking;
     this.customers = customers;
     this.buildService = buildService;
+    this.rushHour = rushHour;
+    this.boosters = boosters;
+    this.platform = platform;
     this.audio = audio;
     this.i18n = i18n;
     this.eventBus = eventBus;
@@ -72,7 +89,14 @@ export class HudPresenter implements IUpdatable {
     this.missionFillEl = this.requireElement('mission-progress-fill');
     this.missionCountEl = this.requireElement('mission-count');
     this.missionClaimBtn = this.requireElement('mission-claim-btn') as HTMLButtonElement;
-    this.waiterBtn = this.requireElement('btn-waiter') as HTMLButtonElement;
+    this.rushCardEl = this.requireElement('rush-card');
+    this.rushLabelEl = this.requireElement('rush-label');
+    this.rushFillEl = this.requireElement('rush-fill');
+    this.boostCashBtn = this.requireElement('btn-boost-cash') as HTMLButtonElement;
+    this.boostSpeedBtn = this.requireElement('btn-boost-speed') as HTMLButtonElement;
+    this.staffOpenBtn = this.requireElement('btn-staff-open') as HTMLButtonElement;
+    this.avatarOpenBtn = this.requireElement('btn-avatar') as HTMLButtonElement;
+    this.dailyOpenBtn = this.requireElement('btn-daily') as HTMLButtonElement;
     this.soundBtn = this.requireElement('btn-sound') as HTMLButtonElement;
     this.langBtn = this.requireElement('btn-lang') as HTMLButtonElement;
     this.resetBtn = this.requireElement('btn-reset') as HTMLButtonElement;
@@ -94,15 +118,13 @@ export class HudPresenter implements IUpdatable {
   }
 
   private bindControls(): void {
-    this.missionClaimBtn.addEventListener('click', () => this.missions.claimActiveMission());
-    this.waiterBtn.addEventListener('click', () => {
-      if (this.staff.canHireMore()) {
-        this.staff.hireWaiter();
-      } else {
-        this.staff.upgradeWaiters();
+    this.missionClaimBtn.addEventListener('click', () => {
+      if (this.missions.claimActiveMission()) {
+        this.platform.happytime();
       }
-      this.renderWaiterButton();
     });
+    this.boostCashBtn.addEventListener('click', () => void this.boosters.activateViaAd('cash2x'));
+    this.boostSpeedBtn.addEventListener('click', () => void this.boosters.activateViaAd('speed'));
     this.soundBtn.addEventListener('click', () => {
       this.audio.toggleMute();
       this.renderUtilityButtons();
@@ -115,26 +137,27 @@ export class HudPresenter implements IUpdatable {
   }
 
   private subscribeEvents(): void {
-    this.eventBus.on('economy:changed', () => {
-      this.renderEconomy();
-      this.renderWaiterButton();
-    });
+    this.eventBus.on('economy:changed', () => this.renderEconomy());
     this.eventBus.on('economy:levelUp', ({ level }) => {
+      this.platform.happytime();
       this.eventBus.emit('ui:toast', {
         message: this.i18n.t('toast.levelUp', { level }),
         tone: 'success',
       });
     });
     this.eventBus.on('mission:updated', () => this.renderMission());
-    this.eventBus.on('staff:hired', () => this.renderWaiterButton());
-    this.eventBus.on('staff:upgraded', () => this.renderWaiterButton());
+    this.eventBus.on('rushHour:changed', () => this.renderRushHour());
+    this.eventBus.on('booster:changed', () => this.renderBoosters());
+    this.eventBus.on('staff:changed', () => this.renderDockLabels());
     this.eventBus.on('locale:changed', () => this.renderAll());
   }
 
   private renderAll(): void {
     this.renderEconomy();
     this.renderMission();
-    this.renderWaiterButton();
+    this.renderRushHour();
+    this.renderBoosters();
+    this.renderDockLabels();
     this.renderUtilityButtons();
     this.renderOnboardingHint();
   }
@@ -166,19 +189,36 @@ export class HudPresenter implements IUpdatable {
     this.missionClaimBtn.textContent = `${this.i18n.t('hud.claim')} +$${definition.cashReward}`;
   }
 
-  private renderWaiterButton(): void {
-    if (this.staff.canHireMore()) {
-      const cost = this.staff.getHireCost();
-      this.waiterBtn.textContent = `🤵 ${this.i18n.t('hud.hireWaiter', { cost })}`;
-      this.waiterBtn.disabled = !this.economy.canAfford(cost);
-    } else {
-      const cost = this.staff.getUpgradeCost();
-      this.waiterBtn.textContent = `⚡ ${this.i18n.t('hud.upgradeWaiter', {
-        level: this.staff.waiterLevel + 1,
-        cost,
-      })}`;
-      this.waiterBtn.disabled = !this.economy.canAfford(cost);
-    }
+  private renderRushHour(): void {
+    this.rushCardEl.classList.toggle('is-active', this.rushHour.isActive);
+    this.rushLabelEl.textContent = this.rushHour.isActive
+      ? `🔥 ${this.i18n.t('hud.rushActive', { sec: Math.ceil(this.rushHour.remainingSeconds) })}`
+      : `🔥 ${this.i18n.t('hud.rushCharging')}`;
+    this.rushFillEl.style.width = `${Math.round(this.rushHour.chargeRatio * 100)}%`;
+  }
+
+  private renderBoosters(): void {
+    const cashSec = this.boosters.getRemainingSeconds('cash2x');
+    this.boostCashBtn.classList.toggle('is-active', cashSec > 0);
+    this.boostCashBtn.innerHTML =
+      cashSec > 0
+        ? `<span>💰</span><small>${this.formatSec(cashSec)}</small>`
+        : `<span>🎬💰</span><small>${this.i18n.t('hud.boostCash')}</small>`;
+
+    const speedSec = this.boosters.getRemainingSeconds('speed');
+    this.boostSpeedBtn.classList.toggle('is-active', speedSec > 0);
+    this.boostSpeedBtn.innerHTML =
+      speedSec > 0
+        ? `<span>⚡</span><small>${this.formatSec(speedSec)}</small>`
+        : `<span>🎬⚡</span><small>${this.i18n.t('hud.boostSpeed')}</small>`;
+  }
+
+  private renderDockLabels(): void {
+    const totalStaff =
+      this.staff.getCount('waiter') + this.staff.getCount('sousChef') + this.staff.getCount('busboy');
+    this.staffOpenBtn.textContent = `👥 ${this.i18n.t('hud.staffBtn')} (${totalStaff})`;
+    this.avatarOpenBtn.innerHTML = `<span>🎩</span><small>${this.i18n.t('hud.avatarBtn')}</small>`;
+    this.dailyOpenBtn.innerHTML = `<span>🎁</span><small>${this.i18n.t('hud.dailyBtn')}</small>`;
   }
 
   private renderUtilityButtons(): void {
@@ -210,10 +250,18 @@ export class HudPresenter implements IUpdatable {
 
     const hasFood = Boolean(this.cooking.findCounterWithFood());
     if (hasFood && this.customers.findWaitingCustomer()) return 'hint.serveCustomer';
-    if (this.customers.findDirtyTable() && this.staff.getWaiters().length === 0) return 'hint.cleanTable';
+    if (this.customers.findDirtyTable() && this.staff.getWaiters().length === 0 && this.staff.busboyCount === 0) {
+      return 'hint.cleanTable';
+    }
     if (!hasFood && stoves.every((s) => s.state === StoveState.Idle)) return 'hint.clickStove';
 
     return null;
+  }
+
+  private formatSec(totalSec: number): string {
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
   }
 
   private requireElement(id: string): HTMLElement {

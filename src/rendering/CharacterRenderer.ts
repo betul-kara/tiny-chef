@@ -1,4 +1,5 @@
-import { IRecipeRepository } from '../core/interfaces/IRepositories';
+import { IAvatarService } from '../core/interfaces/IFeatureServices';
+import { IAvatarRepository, IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IIsometricProjector } from '../core/interfaces/IServices';
 import { CustomerState } from '../core/types/GameEnums';
 import { ScreenPoint } from '../core/types/GridPoint';
@@ -7,105 +8,215 @@ import { WaiterEntity } from '../entities/WaiterEntity';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 
 /**
- * Renders expressive 2D cartoon characters (Tiny Chef avatar, Customers, and Waiters).
+ * Renders expressive 2D cartoon characters: customizable Tiny Chef avatar,
+ * Sous-Chef & Busboy helpers, Customers, and Waiters.
  */
 export class CharacterRenderer {
   private readonly projector: IIsometricProjector;
   private readonly recipeRepo: IRecipeRepository;
+  private readonly avatarService: IAvatarService;
+  private readonly avatarRepo: IAvatarRepository;
 
-  constructor(projector: IIsometricProjector, recipeRepo: IRecipeRepository) {
+  constructor(
+    projector: IIsometricProjector,
+    recipeRepo: IRecipeRepository,
+    avatarService: IAvatarService,
+    avatarRepo: IAvatarRepository,
+  ) {
     this.projector = projector;
     this.recipeRepo = recipeRepo;
+    this.avatarService = avatarService;
+    this.avatarRepo = avatarRepo;
   }
 
   public renderChef(ctx: CanvasRenderingContext2D, col: number, row: number, timeSec: number): void {
     const pos = this.projector.gridToScreen(col + 0.5, row + 0.5);
+    const scale = this.projector.tileWidth / 96;
     const bob = Math.sin(timeSec * 3.5) * 2;
-    this.drawCartoonBody(ctx, { x: pos.x, y: pos.y + bob }, {
+    const loadout = this.avatarService.getLoadout();
+
+    const hair = this.avatarRepo.getById(loadout.hairId);
+    const hat = this.avatarRepo.getById(loadout.hatId);
+    const apron = this.avatarRepo.getById(loadout.apronId);
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y + bob);
+    ctx.scale(scale, scale);
+
+    this.drawCartoonBody(ctx, { x: 0, y: 0 }, {
       skinColor: '#fbd8be',
-      hairColor: '#5c3317',
-      shirtColor: '#ffffff',
+      hairColor: hair?.color ?? '#5c3317',
+      shirtColor: apron?.color ?? '#ffffff',
     });
 
     // Red neckerchief
     ctx.fillStyle = '#e63946';
     ctx.beginPath();
-    ctx.moveTo(pos.x - 6, pos.y - 22 + bob);
-    ctx.lineTo(pos.x + 6, pos.y - 22 + bob);
-    ctx.lineTo(pos.x, pos.y - 14 + bob);
+    ctx.moveTo(-6, -22);
+    ctx.lineTo(6, -22);
+    ctx.lineTo(0, -14);
     ctx.closePath();
     ctx.fill();
 
-    // Tall puffy chef toque hat
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#3a2a22';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(pos.x - 6, pos.y - 48 + bob, 7, 0, Math.PI * 2);
-    ctx.arc(pos.x + 6, pos.y - 48 + bob, 7, 0, Math.PI * 2);
-    ctx.arc(pos.x, pos.y - 52 + bob, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    this.drawHat(ctx, hat?.style ?? 'toque', hat?.color ?? '#ffffff');
+    ctx.restore();
+  }
 
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(pos.x - 9, pos.y - 46 + bob, 18, 9);
-    ctx.strokeRect(pos.x - 9, pos.y - 46 + bob, 18, 9);
+  public renderHelperNpc(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    timeSec: number,
+    role: 'sousChef' | 'busboy',
+  ): void {
+    const pos = this.projector.gridToScreen(col + 0.5, row + 0.5);
+    const scale = this.projector.tileWidth / 96;
+    const bob = Math.sin(timeSec * 4.5 + col) * 2;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y + bob);
+    ctx.scale(scale, scale);
+
+    this.drawCartoonBody(ctx, { x: 0, y: 0 }, {
+      skinColor: role === 'sousChef' ? '#f3c1a0' : '#e9b38c',
+      hairColor: role === 'sousChef' ? '#3b2416' : '#1f2937',
+      shirtColor: role === 'sousChef' ? '#f97316' : '#10b981',
+    });
+
+    if (role === 'sousChef') {
+      this.drawHat(ctx, 'toque', '#fff7ed');
+    } else {
+      this.drawHat(ctx, 'cap', '#059669');
+    }
+
+    ctx.restore();
   }
 
   public renderCustomer(ctx: CanvasRenderingContext2D, customer: CustomerEntity, timeSec: number): void {
     const pos = this.projector.gridToScreen(customer.mover.position.col + 0.5, customer.mover.position.row + 0.5);
+    const scale = this.projector.tileWidth / 96;
     const bob = customer.mover.isMoving ? Math.abs(Math.sin(timeSec * 12)) * -4 : 0;
 
-    this.drawCartoonBody(ctx, { x: pos.x, y: pos.y + bob }, customer.appearance);
+    ctx.save();
+    ctx.translate(pos.x, pos.y + bob);
+    ctx.scale(scale, scale);
+
+    this.drawCartoonBody(ctx, { x: 0, y: 0 }, customer.appearance);
 
     if (customer.state === CustomerState.WaitingForFood) {
-      this.drawOrderBubble(ctx, pos.x, pos.y - 62, customer);
+      this.drawOrderBubble(ctx, 0, -62, customer);
     } else if (customer.state === CustomerState.Eating) {
       const heartBob = Math.sin(timeSec * 6) * 3;
       ctx.font = '14px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('😋', pos.x, pos.y - 54 + heartBob);
+      ctx.fillText('😋', 0, -54 + heartBob);
     }
+    ctx.restore();
   }
 
   public renderWaiter(ctx: CanvasRenderingContext2D, waiter: WaiterEntity, timeSec: number): void {
     const pos = this.projector.gridToScreen(waiter.mover.position.col + 0.5, waiter.mover.position.row + 0.5);
+    const scale = this.projector.tileWidth / 96;
     const bob = waiter.mover.isMoving ? Math.abs(Math.sin(timeSec * 14)) * -4 : 0;
 
-    this.drawCartoonBody(ctx, { x: pos.x, y: pos.y + bob }, {
+    ctx.save();
+    ctx.translate(pos.x, pos.y + bob);
+    ctx.scale(scale, scale);
+
+    this.drawCartoonBody(ctx, { x: 0, y: 0 }, {
       skinColor: '#f3c1a0',
       hairColor: '#2b2d42',
       shirtColor: '#1d3557',
     });
 
-    // Bow tie
     ctx.fillStyle = '#ef4444';
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y - 21 + bob, 3, 0, Math.PI * 2);
+    ctx.arc(0, -21, 3, 0, Math.PI * 2);
     ctx.fill();
 
-    // Carrying tray with food icon
     if (waiter.carrying) {
       const recipe = this.recipeRepo.getById(waiter.carrying.recipeId);
       ctx.fillStyle = '#cbd5e1';
       ctx.beginPath();
-      ctx.ellipse(pos.x + 14, pos.y - 26 + bob, 11, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(14, -26, 11, 5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.font = '15px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(recipe?.icon ?? '🍽️', pos.x + 14, pos.y - 34 + bob);
+      ctx.fillText(recipe?.icon ?? '🍽️', 14, -34);
     }
+
+    ctx.restore();
+  }
+
+  private drawHat(ctx: CanvasRenderingContext2D, style: string, color: string): void {
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 1.6;
+    ctx.fillStyle = color;
+
+    if (style === 'beret') {
+      ctx.beginPath();
+      ctx.ellipse(2, -45, 13, 6, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
+    if (style === 'cap') {
+      ctx.beginPath();
+      ctx.arc(0, -41, 12, Math.PI, 0);
+      ctx.lineTo(17, -41);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
+    if (style === 'cat') {
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(side * 4, -43);
+        ctx.lineTo(side * 11, -55);
+        ctx.lineTo(side * 12, -41);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      return;
+    }
+
+    if (style === 'crown') {
+      ctx.beginPath();
+      ctx.moveTo(-10, -42);
+      ctx.lineTo(-10, -53);
+      ctx.lineTo(-4, -47);
+      ctx.lineTo(0, -55);
+      ctx.lineTo(4, -47);
+      ctx.lineTo(10, -53);
+      ctx.lineTo(10, -42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
+    // Classic Chef Toque
+    ctx.beginPath();
+    ctx.arc(-6, -48, 7, 0, Math.PI * 2);
+    ctx.arc(6, -48, 7, 0, Math.PI * 2);
+    ctx.arc(0, -52, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(-9, -46, 18, 9);
+    ctx.strokeRect(-9, -46, 18, 9);
   }
 
   private drawCartoonBody(ctx: CanvasRenderingContext2D, base: ScreenPoint, look: CharacterAppearance): void {
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
     ctx.beginPath();
     ctx.ellipse(base.x, base.y + 2, 13, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Torso
     ctx.fillStyle = look.shirtColor;
     ctx.strokeStyle = '#3a2a22';
     ctx.lineWidth = 1.8;
@@ -114,21 +225,18 @@ export class CharacterRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Head (Goodgame Cafe big-head chibi proportions)
     ctx.fillStyle = look.skinColor;
     ctx.beginPath();
     ctx.arc(base.x, base.y - 33, 12, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Hair cap
     ctx.fillStyle = look.hairColor;
     ctx.beginPath();
     ctx.arc(base.x, base.y - 36, 12, Math.PI * 1.05, Math.PI * 1.95);
     ctx.closePath();
     ctx.fill();
 
-    // Cute eyes
     ctx.fillStyle = '#241914';
     ctx.beginPath();
     ctx.arc(base.x - 4, base.y - 32, 1.7, 0, Math.PI * 2);
@@ -145,7 +253,6 @@ export class CharacterRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(recipe?.icon ?? '🍽️', x, y - 3);
 
-    // Soft patience bar inside bubble bottom
     const barW = 28;
     const barX = x - barW * 0.5;
     const barY = y + 9;
