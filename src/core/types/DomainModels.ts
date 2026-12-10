@@ -118,6 +118,7 @@ export interface GameEventMap {
   'build:itemPlaced': { definitionId: string; isNewPurchase: boolean };
   'room:expanded': { size: number; tier: number };
   'avatar:changed': void;
+  'theme:changed': void;
   'rushHour:changed': { active: boolean; remainingSec: number; chargeRatio: number };
   'booster:changed': void;
   'mission:updated': void;
@@ -128,5 +129,6 @@ export interface GameEventMap {
   'ui:toast': ToastPayload;
   'vfx:floatingText': FloatingTextPayload;
   'vfx:burst': BurstEffectPayload;
+  'vfx:bounce': { instanceId: string };
   'locale:changed': { locale: string };
 }

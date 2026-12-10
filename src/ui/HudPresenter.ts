@@ -1,5 +1,6 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IBoosterService, IPlatformService, IRushHourService } from '../core/interfaces/IFeatureServices';
+import { IMusicService } from '../core/interfaces/IThemeAndMusic';
 import {
   IAudioService,
   IBuildService,
@@ -25,6 +26,7 @@ export class HudPresenter implements IUpdatable {
   private readonly boosters: IBoosterService;
   private readonly platform: IPlatformService;
   private readonly audio: IAudioService;
+  private readonly music: IMusicService;
   private readonly i18n: ILocalizationService;
   private readonly eventBus: IEventBus;
   private readonly onReset: () => void;
@@ -46,6 +48,7 @@ export class HudPresenter implements IUpdatable {
   private readonly avatarOpenBtn: HTMLButtonElement;
   private readonly dailyOpenBtn: HTMLButtonElement;
   private readonly soundBtn: HTMLButtonElement;
+  private readonly musicBtn: HTMLButtonElement;
   private readonly langBtn: HTMLButtonElement;
   private readonly resetBtn: HTMLButtonElement;
   private readonly hintBannerEl: HTMLElement;
@@ -63,6 +66,7 @@ export class HudPresenter implements IUpdatable {
     boosters: IBoosterService,
     platform: IPlatformService,
     audio: IAudioService,
+    music: IMusicService,
     i18n: ILocalizationService,
     eventBus: IEventBus,
     onReset: () => void,
@@ -77,6 +81,7 @@ export class HudPresenter implements IUpdatable {
     this.boosters = boosters;
     this.platform = platform;
     this.audio = audio;
+    this.music = music;
     this.i18n = i18n;
     this.eventBus = eventBus;
     this.onReset = onReset;
@@ -98,6 +103,7 @@ export class HudPresenter implements IUpdatable {
     this.avatarOpenBtn = this.requireElement('btn-avatar') as HTMLButtonElement;
     this.dailyOpenBtn = this.requireElement('btn-daily') as HTMLButtonElement;
     this.soundBtn = this.requireElement('btn-sound') as HTMLButtonElement;
+    this.musicBtn = this.requireElement('btn-music') as HTMLButtonElement;
     this.langBtn = this.requireElement('btn-lang') as HTMLButtonElement;
     this.resetBtn = this.requireElement('btn-reset') as HTMLButtonElement;
     this.hintBannerEl = this.requireElement('onboarding-hint');
@@ -129,6 +135,12 @@ export class HudPresenter implements IUpdatable {
       this.audio.toggleMute();
       this.renderUtilityButtons();
     });
+    this.musicBtn.addEventListener('click', () => {
+      this.music.toggle();
+      this.renderUtilityButtons();
+    });
+    // Start cozy café background music softly upon the first user click (browser autoplay compliant)
+    window.addEventListener('pointerdown', () => this.music.startIfAllowed(), { once: true });
     this.langBtn.addEventListener('click', () => {
       const next = this.i18n.getLocale() === 'en' ? 'tr' : 'en';
       this.i18n.setLocale(next);
@@ -224,6 +236,8 @@ export class HudPresenter implements IUpdatable {
   private renderUtilityButtons(): void {
     this.soundBtn.textContent = this.audio.isMuted() ? '🔇' : '🔊';
     this.soundBtn.title = this.i18n.t(this.audio.isMuted() ? 'hud.soundOff' : 'hud.soundOn');
+    this.musicBtn.textContent = this.music.isEnabled() ? '🎵' : '🎵✕';
+    this.musicBtn.title = this.i18n.t(this.music.isEnabled() ? 'hud.musicOn' : 'hud.musicOff');
     this.langBtn.textContent = this.i18n.getLocale().toUpperCase();
     this.resetBtn.textContent = this.i18n.t('hud.resetSave');
   }

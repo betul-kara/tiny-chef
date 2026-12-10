@@ -33,6 +33,7 @@
       </div>
 
       <div class="hud-utility-group">
+        <button id="btn-music" type="button" class="util-btn" aria-label="Toggle Music">🎵</button>
         <button id="btn-sound" type="button" class="util-btn" aria-label="Toggle Sound">🔊</button>
         <button id="btn-lang" type="button" class="util-btn" aria-label="Toggle Language">EN</button>
         <button id="btn-reset" type="button" class="util-btn util-danger">Reset</button>
@@ -89,8 +90,13 @@
     <footer class="bottom-dock">
       <div id="build-panel" class="build-panel" hidden>
         <div class="build-toolbar">
-          <button id="btn-build-expand" type="button" class="mini-btn expand-mini-btn">📐 Expand 8x8</button>
+          <div class="build-tabs">
+            <button id="tab-build-furniture" type="button" class="mini-btn tab-btn is-active">🪑 Furniture</button>
+            <button id="tab-build-wall" type="button" class="mini-btn tab-btn">🎨 Walls</button>
+            <button id="tab-build-floor" type="button" class="mini-btn tab-btn">🟫 Floors</button>
+          </div>
           <div class="build-toolbar-right">
+            <button id="btn-build-expand" type="button" class="mini-btn expand-mini-btn">📐 Expand 8x8</button>
             <button id="btn-build-rotate" type="button" class="mini-btn">🔄 Rotate (R)</button>
             <button id="btn-build-cancel" type="button" class="mini-btn">✖ Cancel</button>
           </div>

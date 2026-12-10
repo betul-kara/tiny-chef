@@ -1,4 +1,5 @@
 import { IPlatformService } from '../core/interfaces/IFeatureServices';
+import { IMusicService } from '../core/interfaces/IThemeAndMusic';
 import { IAudioService } from '../core/interfaces/IServices';
 
 interface CrazyGamesSdkV3 {
@@ -32,11 +33,13 @@ declare global {
  */
 export class CrazyGamesPlatformService implements IPlatformService {
   private readonly audio: IAudioService;
+  private readonly music: IMusicService;
   private sdk: CrazyGamesSdkV3 | null = null;
   private _isCrazyGames = false;
 
-  constructor(audio: IAudioService) {
+  constructor(audio: IAudioService, music: IMusicService) {
     this.audio = audio;
+    this.music = music;
   }
 
   public get isCrazyGames(): boolean {
@@ -93,15 +96,18 @@ export class CrazyGamesPlatformService implements IPlatformService {
       this.sdk?.ad?.requestAd?.('rewarded', {
         adStarted: () => {
           this.gameplayStop();
+          this.music.setPausedForAd(true);
           if (!wasMuted) this.audio.toggleMute();
         },
         adFinished: () => {
           if (!wasMuted && this.audio.isMuted()) this.audio.toggleMute();
+          this.music.setPausedForAd(false);
           this.gameplayStart();
           resolve(true);
         },
         adError: () => {
           if (!wasMuted && this.audio.isMuted()) this.audio.toggleMute();
+          this.music.setPausedForAd(false);
           this.gameplayStart();
           resolve(false);
         },

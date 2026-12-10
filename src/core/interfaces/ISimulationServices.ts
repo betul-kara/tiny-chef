@@ -5,6 +5,7 @@ import { TableEntity } from '../../entities/TableEntity';
 import { WaiterEntity } from '../../entities/WaiterEntity';
 import { PlacedFurniture } from '../types/DomainModels';
 import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
+import { RoomThemeSaveData } from './IThemeAndMusic';
 import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
 
 /**
@@ -24,9 +25,11 @@ export interface ICookingService extends IUpdatable, ICounterStorage {
   getStoves(): readonly StoveEntity[];
   getStove(furnitureId: string): StoveEntity | undefined;
   findIdleStove(): StoveEntity | undefined;
+  hasEmptyCounter(): boolean;
+  hasActiveCooking(): boolean;
   handleStoveClick(furnitureId: string): void;
   startCooking(stoveId: string, recipeId: string): boolean;
-  collectFromStove(stoveId: string): boolean;
+  collectFromStove(stoveId: string, silent?: boolean): boolean;
 }
 
 export interface ICustomerService extends IUpdatable {
@@ -75,6 +78,7 @@ export interface GameSaveSnapshot {
   mastery?: Record<string, number>;
   expansionTier?: number;
   avatar?: AvatarSaveData;
+  theme?: RoomThemeSaveData;
   retention?: RetentionSaveData;
 }
 

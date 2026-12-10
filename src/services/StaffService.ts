@@ -195,18 +195,21 @@ export class StaffService implements IStaffService {
 
   private updateSousChefs(deltaSeconds: number): void {
     if (this._sousChefCount <= 0) return;
+    // Pause auto-production cleanly whenever all serving counters are full (zero error spam).
+    if (!this.cooking.hasEmptyCounter()) return;
+
     this.sousChefTimer -= deltaSeconds * (1 + (this._waiterLevel - 1) * 0.25) * this.boosters.getSpeedMultiplier();
     if (this.sousChefTimer > 0) return;
     this.sousChefTimer = Math.max(1.2, 3.2 - this._sousChefCount * 0.7);
 
-    // 1. Auto-collect ready dishes if a counter is open
+    // 1. Auto-collect ready dishes silently if a counter is open
     for (const stove of this.cooking.getStoves()) {
-      if (stove.isReady && this.cooking.collectFromStove(stove.furnitureId)) {
+      if (stove.isReady && this.cooking.collectFromStove(stove.furnitureId, true)) {
         return;
       }
     }
 
-    // 2. Auto-start cooking on an idle stove
+    // 2. Auto-start cooking on an idle stove only while counter capacity exists
     const idleStove = this.cooking.findIdleStove();
     if (!idleStove) return;
 

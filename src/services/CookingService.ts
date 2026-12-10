@@ -74,6 +74,17 @@ export class CookingService implements ICookingService {
     return undefined;
   }
 
+  public hasEmptyCounter(): boolean {
+    return this.findEmptyCounter() !== undefined;
+  }
+
+  public hasActiveCooking(): boolean {
+    for (const stove of this.stoves.values()) {
+      if (stove.state === StoveState.Cooking) return true;
+    }
+    return false;
+  }
+
   public getCounters(): readonly CounterEntity[] {
     return Array.from(this.counters.values());
   }
@@ -136,18 +147,21 @@ export class CookingService implements ICookingService {
     stove.startCooking(recipe.id, effectiveTime);
     this._lastCookedRecipeId = recipe.id;
     this.audio.playCookStart();
+    this.eventBus.emit('vfx:bounce', { instanceId: stoveId });
     this.eventBus.emit('cooking:started', { stoveId, recipeId: recipe.id });
     return true;
   }
 
-  public collectFromStove(stoveId: string): boolean {
+  public collectFromStove(stoveId: string, silent = false): boolean {
     const stove = this.stoves.get(stoveId);
     if (!stove || !stove.isReady || !stove.activeRecipeId) return false;
 
     const targetCounter = this.findEmptyCounter();
     if (!targetCounter) {
-      this.audio.playError();
-      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.noCounterSpace'), tone: 'warning' });
+      if (!silent) {
+        this.audio.playError();
+        this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.noCounterSpace'), tone: 'warning' });
+      }
       return false;
     }
 
@@ -160,6 +174,8 @@ export class CookingService implements ICookingService {
 
     this.mastery.recordBatchCooked(recipe.id);
     this.audio.playClick();
+    this.eventBus.emit('vfx:bounce', { instanceId: stoveId });
+    this.eventBus.emit('vfx:bounce', { instanceId: targetCounter.furnitureId });
     this.emitCollectionFeedback(targetCounter.furnitureId, isFresh);
     this.eventBus.emit('cooking:collected', {
       stoveId,

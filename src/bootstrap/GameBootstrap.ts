@@ -4,6 +4,7 @@ import { ExpansionRepository } from '../data/ExpansionRepository';
 import { FurnitureRepository } from '../data/FurnitureRepository';
 import { MissionRepository } from '../data/MissionRepository';
 import { RecipeRepository } from '../data/RecipeRepository';
+import { ThemeRepository } from '../data/ThemeRepository';
 import { AStarPathfinder } from '../engine/AStarPathfinder';
 import { EventBus } from '../engine/EventBus';
 import { GameLoop } from '../engine/GameLoop';
@@ -21,6 +22,7 @@ import { ParticleSystem } from '../rendering/ParticleSystem';
 import { AvatarService } from '../services/AvatarService';
 import { BoosterService } from '../services/BoosterService';
 import { BuildService } from '../services/BuildService';
+import { CafeMusicService } from '../services/CafeMusicService';
 import { CookingService } from '../services/CookingService';
 import { CrazyGamesPlatformService } from '../services/CrazyGamesPlatformService';
 import { CustomerService } from '../services/CustomerService';
@@ -34,6 +36,7 @@ import { RecipeMasteryService } from '../services/RecipeMasteryService';
 import { RetentionService } from '../services/RetentionService';
 import { RushHourService } from '../services/RushHourService';
 import { StaffService } from '../services/StaffService';
+import { ThemeService } from '../services/ThemeService';
 import { WebAudioService } from '../services/WebAudioService';
 import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
 import { BuildBarPresenter } from '../ui/BuildBarPresenter';
@@ -55,7 +58,8 @@ export class GameBootstrap {
     // 1. Core infrastructure & platform adapter (CrazyGames SDK v3 + local fallback)
     const eventBus = new EventBus();
     const audio = new WebAudioService();
-    const platform = new CrazyGamesPlatformService(audio);
+    const music = new CafeMusicService();
+    const platform = new CrazyGamesPlatformService(audio, music);
     void platform.init().then(() => platform.gameplayStart());
 
     const saveService = new LocalSaveService(platform);
@@ -67,6 +71,7 @@ export class GameBootstrap {
     const missionRepo = new MissionRepository();
     const avatarRepo = new AvatarRepository();
     const expansionRepo = new ExpansionRepository();
+    const themeRepo = new ThemeRepository();
 
     // 3. Spatial grid & pathfinding
     const gridMap = new GridMap(INITIAL_GRID_SIZE, INITIAL_GRID_SIZE, ENTRANCE_TILE, furnitureRepo);
@@ -80,6 +85,7 @@ export class GameBootstrap {
     const boosters = new BoosterService(platform, eventBus, audio, i18n);
     const missions = new MissionService(missionRepo, economy, eventBus, audio, i18n);
     const avatar = new AvatarService(avatarRepo, economy, eventBus, audio, i18n);
+    const theme = new ThemeService(themeRepo, economy, eventBus, audio, i18n);
     const expansion = new ExpansionService(
       gridMap,
       expansionRepo,
@@ -149,6 +155,7 @@ export class GameBootstrap {
       mastery,
       expansion,
       avatar,
+      theme,
       retention,
       saveService,
       eventBus,
@@ -158,9 +165,9 @@ export class GameBootstrap {
     // 6. Rendering pipeline
     const particles = new ParticleSystem(projector, eventBus);
     const exteriorRenderer = new ExteriorRenderer(gridMap, projector);
-    const tileRenderer = new IsoTileRenderer(gridMap, projector, buildService, rushHour, i18n);
-    const furnitureRenderer = new FurnitureRenderer(projector, cooking, customers, recipeRepo);
-    const characterRenderer = new CharacterRenderer(projector, recipeRepo, avatar, avatarRepo);
+    const tileRenderer = new IsoTileRenderer(gridMap, projector, buildService, rushHour, theme, i18n);
+    const furnitureRenderer = new FurnitureRenderer(projector, cooking, customers, recipeRepo, eventBus);
+    const characterRenderer = new CharacterRenderer(projector, recipeRepo, avatar, avatarRepo, cooking, rushHour);
     const sceneRenderer = new CafeSceneRenderer(
       canvas,
       gridMap,
@@ -199,6 +206,7 @@ export class GameBootstrap {
       boosters,
       platform,
       audio,
+      music,
       i18n,
       eventBus,
       () => stateCoordinator.resetProgress(),
@@ -209,7 +217,7 @@ export class GameBootstrap {
     new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
     new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus).init();
     new RetentionModalPresenter(retention, platform, i18n, eventBus).init();
-    new BuildBarPresenter(buildService, expansion, furnitureRepo, economy, i18n, eventBus).init();
+    new BuildBarPresenter(buildService, expansion, furnitureRepo, themeRepo, theme, economy, i18n, eventBus).init();
     new ToastPresenter(eventBus).init();
 
     // 8. Start simulation loop

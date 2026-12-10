@@ -2,10 +2,14 @@ import { IEventBus } from '../core/interfaces/IEventBus';
 import { IExpansionService } from '../core/interfaces/IFeatureServices';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
+import { IThemeRepository, IThemeService, RoomThemeDefinition } from '../core/interfaces/IThemeAndMusic';
 import { FurnitureDefinition } from '../core/types/DomainModels';
 
+type BuildTab = 'furniture' | 'wall' | 'floor';
+
 /**
- * Presents the bottom Build & Decorate dock, furniture/gem catalog, and Room Expansion button.
+ * Presents the bottom Build & Decorate dock with Furniture, Wall Theme, Floor Theme tabs,
+ * real item rotation, and Room Expansion controls.
  */
 export class BuildBarPresenter {
   private readonly toggleBtn: HTMLButtonElement;
@@ -14,10 +18,17 @@ export class BuildBarPresenter {
   private readonly expandBtn: HTMLButtonElement;
   private readonly rotateBtn: HTMLButtonElement;
   private readonly cancelBtn: HTMLButtonElement;
+  private readonly tabFurnitureBtn: HTMLButtonElement;
+  private readonly tabWallBtn: HTMLButtonElement;
+  private readonly tabFloorBtn: HTMLButtonElement;
+
+  private activeTab: BuildTab = 'furniture';
 
   private readonly buildService: IBuildService;
   private readonly expansionService: IExpansionService;
   private readonly furnitureRepo: IFurnitureRepository;
+  private readonly themeRepo: IThemeRepository;
+  private readonly themeService: IThemeService;
   private readonly economy: IEconomyService;
   private readonly i18n: ILocalizationService;
   private readonly eventBus: IEventBus;
@@ -26,6 +37,8 @@ export class BuildBarPresenter {
     buildService: IBuildService,
     expansionService: IExpansionService,
     furnitureRepo: IFurnitureRepository,
+    themeRepo: IThemeRepository,
+    themeService: IThemeService,
     economy: IEconomyService,
     i18n: ILocalizationService,
     eventBus: IEventBus,
@@ -33,6 +46,8 @@ export class BuildBarPresenter {
     this.buildService = buildService;
     this.expansionService = expansionService;
     this.furnitureRepo = furnitureRepo;
+    this.themeRepo = themeRepo;
+    this.themeService = themeService;
     this.economy = economy;
     this.i18n = i18n;
     this.eventBus = eventBus;
@@ -43,6 +58,9 @@ export class BuildBarPresenter {
     this.expandBtn = document.getElementById('btn-build-expand') as HTMLButtonElement;
     this.rotateBtn = document.getElementById('btn-build-rotate') as HTMLButtonElement;
     this.cancelBtn = document.getElementById('btn-build-cancel') as HTMLButtonElement;
+    this.tabFurnitureBtn = document.getElementById('tab-build-furniture') as HTMLButtonElement;
+    this.tabWallBtn = document.getElementById('tab-build-wall') as HTMLButtonElement;
+    this.tabFloorBtn = document.getElementById('tab-build-floor') as HTMLButtonElement;
   }
 
   public init(): void {
@@ -57,12 +75,25 @@ export class BuildBarPresenter {
       this.render();
     });
 
+    this.tabFurnitureBtn.addEventListener('click', () => this.switchTab('furniture'));
+    this.tabWallBtn.addEventListener('click', () => this.switchTab('wall'));
+    this.tabFloorBtn.addEventListener('click', () => this.switchTab('floor'));
+
     this.eventBus.on('build:modeChanged', () => this.render());
     this.eventBus.on('build:itemPlaced', () => this.render());
+    this.eventBus.on('theme:changed', () => this.render());
     this.eventBus.on('room:expanded', () => this.render());
     this.eventBus.on('economy:changed', () => this.render());
     this.eventBus.on('locale:changed', () => this.render());
 
+    this.render();
+  }
+
+  private switchTab(tab: BuildTab): void {
+    this.activeTab = tab;
+    if (tab !== 'furniture') {
+      this.buildService.cancelSelection();
+    }
     this.render();
   }
 
@@ -76,6 +107,16 @@ export class BuildBarPresenter {
     this.panelEl.hidden = !active;
     this.rotateBtn.textContent = `🔄 ${this.i18n.t('build.rotateHint')}`;
     this.cancelBtn.textContent = `✖ ${this.i18n.t('build.cancel')}`;
+    this.rotateBtn.hidden = this.activeTab !== 'furniture';
+    this.cancelBtn.hidden = this.activeTab !== 'furniture';
+
+    this.tabFurnitureBtn.textContent = `🪑 ${this.i18n.t('build.tabFurniture')}`;
+    this.tabWallBtn.textContent = `🎨 ${this.i18n.t('build.tabWalls')}`;
+    this.tabFloorBtn.textContent = `🟫 ${this.i18n.t('build.tabFloors')}`;
+    this.tabFurnitureBtn.classList.toggle('is-active', this.activeTab === 'furniture');
+    this.tabWallBtn.classList.toggle('is-active', this.activeTab === 'wall');
+    this.tabFloorBtn.classList.toggle('is-active', this.activeTab === 'floor');
+
     this.renderExpandButton();
 
     if (active) {
@@ -109,12 +150,21 @@ export class BuildBarPresenter {
 
   private renderCatalog(): void {
     this.catalogEl.replaceChildren();
-    for (const def of this.furnitureRepo.getAll()) {
-      this.catalogEl.appendChild(this.createCatalogButton(def));
+    if (this.activeTab === 'furniture') {
+      for (const def of this.furnitureRepo.getAll()) {
+        this.catalogEl.appendChild(this.createFurnitureButton(def));
+      }
+      return;
+    }
+
+    const loadout = this.themeService.getLoadout();
+    for (const theme of this.themeRepo.getBySlot(this.activeTab)) {
+      const isActive = loadout.wallId === theme.id || loadout.floorId === theme.id;
+      this.catalogEl.appendChild(this.createThemeButton(theme, isActive));
     }
   }
 
-  private createCatalogButton(def: FurnitureDefinition): HTMLButtonElement {
+  private createFurnitureButton(def: FurnitureDefinition): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'catalog-item';
@@ -138,6 +188,32 @@ export class BuildBarPresenter {
       this.buildService.selectCatalogItem(def.id);
       this.render();
     });
+    return btn;
+  }
+
+  private createThemeButton(theme: RoomThemeDefinition, isActive: boolean): HTMLButtonElement {
+    const unlocked = this.themeService.isUnlocked(theme.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `catalog-item${isActive ? ' is-selected' : ''}`;
+    btn.disabled = !unlocked && !this.economy.canAfford(theme.cashCost, theme.gemCost);
+
+    const priceText = isActive
+      ? `✅ ${this.i18n.t('avatar.equipped')}`
+      : unlocked
+        ? this.i18n.t('build.apply')
+        : theme.gemCost > 0
+          ? `💎 ${theme.gemCost}`
+          : `$${theme.cashCost}`;
+    const priceClass = theme.gemCost > 0 && !unlocked ? 'catalog-price is-gem' : 'catalog-price';
+
+    btn.innerHTML = `
+      <span class="theme-swatch" style="background:linear-gradient(135deg,${theme.primaryColor} 50%,${theme.secondaryColor} 50%)"></span>
+      <span class="catalog-name">${this.i18n.t(theme.nameKey)}</span>
+      <span class="${priceClass}">${priceText}</span>
+    `;
+
+    btn.addEventListener('click', () => this.themeService.buyOrApply(theme.id));
     return btn;
   }
 }

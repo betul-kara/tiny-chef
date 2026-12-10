@@ -15,6 +15,7 @@ import {
 } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory } from '../core/types/GameEnums';
+import { IThemeService } from '../core/interfaces/IThemeAndMusic';
 import { GridPoint } from '../core/types/GridPoint';
 
 /**
@@ -30,6 +31,7 @@ export class GameStateCoordinator {
   private readonly mastery: IRecipeMasteryService;
   private readonly expansion: IExpansionService;
   private readonly avatar: IAvatarService;
+  private readonly theme: IThemeService;
   private readonly retention: IRetentionService;
   private readonly saveService: ISaveService;
   private readonly eventBus: IEventBus;
@@ -44,6 +46,7 @@ export class GameStateCoordinator {
     mastery: IRecipeMasteryService,
     expansion: IExpansionService,
     avatar: IAvatarService,
+    theme: IThemeService,
     retention: IRetentionService,
     saveService: ISaveService,
     eventBus: IEventBus,
@@ -57,6 +60,7 @@ export class GameStateCoordinator {
     this.mastery = mastery;
     this.expansion = expansion;
     this.avatar = avatar;
+    this.theme = theme;
     this.retention = retention;
     this.saveService = saveService;
     this.eventBus = eventBus;
@@ -86,6 +90,7 @@ export class GameStateCoordinator {
       mastery: this.mastery.serialize(),
       expansionTier: this.expansion.serialize(),
       avatar: this.avatar.serialize(),
+      theme: this.theme.serialize(),
       retention: this.retention.serialize(),
       furniture: this.gridMap.getAllFurniture().map((item) => ({
         ...item,
@@ -125,6 +130,7 @@ export class GameStateCoordinator {
     this.staff.hydrate(saved.staff);
     if (saved.mastery) this.mastery.hydrate(saved.mastery);
     if (saved.avatar) this.avatar.hydrate(saved.avatar);
+    if (saved.theme) this.theme.hydrate(saved.theme);
     if (saved.retention) this.retention.hydrate(saved.retention);
   }
 
@@ -162,6 +168,7 @@ export class GameStateCoordinator {
     this.eventBus.on('staff:changed', () => this.saveNow());
     this.eventBus.on('room:expanded', () => this.saveNow());
     this.eventBus.on('avatar:changed', () => this.saveNow());
+    this.eventBus.on('theme:changed', () => this.saveNow());
     this.eventBus.on('retention:dailyUpdated', () => this.saveNow());
     window.addEventListener('beforeunload', () => this.saveNow());
   }

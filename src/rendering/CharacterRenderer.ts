@@ -1,6 +1,7 @@
-import { IAvatarService } from '../core/interfaces/IFeatureServices';
+import { IAvatarService, IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IAvatarRepository, IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IIsometricProjector } from '../core/interfaces/IServices';
+import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { CustomerState } from '../core/types/GameEnums';
 import { ScreenPoint } from '../core/types/GridPoint';
 import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
@@ -16,23 +17,34 @@ export class CharacterRenderer {
   private readonly recipeRepo: IRecipeRepository;
   private readonly avatarService: IAvatarService;
   private readonly avatarRepo: IAvatarRepository;
+  private readonly cooking: ICookingService;
+  private readonly rushHour: IRushHourService;
 
   constructor(
     projector: IIsometricProjector,
     recipeRepo: IRecipeRepository,
     avatarService: IAvatarService,
     avatarRepo: IAvatarRepository,
+    cooking: ICookingService,
+    rushHour: IRushHourService,
   ) {
     this.projector = projector;
     this.recipeRepo = recipeRepo;
     this.avatarService = avatarService;
     this.avatarRepo = avatarRepo;
+    this.cooking = cooking;
+    this.rushHour = rushHour;
   }
 
   public renderChef(ctx: CanvasRenderingContext2D, col: number, row: number, timeSec: number): void {
     const pos = this.projector.gridToScreen(col + 0.5, row + 0.5);
     const scale = this.projector.tileWidth / 96;
-    const bob = Math.sin(timeSec * 3.5) * 2;
+    const isBusy = this.cooking.hasActiveCooking();
+    const isRush = this.rushHour.isActive;
+    const bobSpeed = isRush ? 9 : isBusy ? 6.5 : 3.5;
+    const bobAmp = isRush ? 3.5 : isBusy ? 2.6 : 1.8;
+    const bob = Math.sin(timeSec * bobSpeed) * bobAmp;
+    const tilt = isBusy ? Math.sin(timeSec * 7) * 0.06 : 0;
     const loadout = this.avatarService.getLoadout();
 
     const hair = this.avatarRepo.getById(loadout.hairId);
@@ -41,6 +53,7 @@ export class CharacterRenderer {
 
     ctx.save();
     ctx.translate(pos.x, pos.y + bob);
+    ctx.rotate(tilt);
     ctx.scale(scale, scale);
 
     this.drawCartoonBody(ctx, { x: 0, y: 0 }, {

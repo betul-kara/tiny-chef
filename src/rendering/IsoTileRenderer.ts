@@ -1,5 +1,6 @@
 import { IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
+import { IThemeService } from '../core/interfaces/IThemeAndMusic';
 import { IBuildService, IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
 import { GridPoint } from '../core/types/GridPoint';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
@@ -15,6 +16,7 @@ export class IsoTileRenderer {
   private readonly projector: IIsometricProjector;
   private readonly buildService: IBuildService;
   private readonly rushHour: IRushHourService;
+  private readonly themeService: IThemeService;
   private readonly i18n: ILocalizationService;
 
   constructor(
@@ -22,12 +24,14 @@ export class IsoTileRenderer {
     projector: IIsometricProjector,
     buildService: IBuildService,
     rushHour: IRushHourService,
+    themeService: IThemeService,
     i18n: ILocalizationService,
   ) {
     this.gridMap = gridMap;
     this.projector = projector;
     this.buildService = buildService;
     this.rushHour = rushHour;
+    this.themeService = themeService;
     this.i18n = i18n;
   }
 
@@ -59,8 +63,9 @@ export class IsoTileRenderer {
     ctx.fill();
     ctx.restore();
 
+    const floorTheme = this.themeService.getActiveFloor();
     const thickness = 15;
-    ctx.fillStyle = '#8b5e3c';
+    ctx.fillStyle = floorTheme.trimColor;
     ctx.beginPath();
     ctx.moveTo(left.x, left.y);
     ctx.lineTo(bottom.x, bottom.y);
@@ -69,7 +74,7 @@ export class IsoTileRenderer {
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#6f482c';
+    ctx.fillStyle = '#5c3c24';
     ctx.beginPath();
     ctx.moveTo(bottom.x, bottom.y);
     ctx.lineTo(right.x, right.y);
@@ -85,11 +90,9 @@ export class IsoTileRenderer {
     const leftEnd = this.projector.gridToScreen(0, rows);
     const rightEnd = this.projector.gridToScreen(cols, 0);
 
-    const wallTintL = this.rushHour.isActive ? '#7aa4c9' : '#6fa8c9';
-    const wallTintR = this.rushHour.isActive ? '#8fbce0' : '#82bad9';
-
-    this.drawWallQuad(ctx, corner, leftEnd, wallTintL, '#568dad');
-    this.drawWallQuad(ctx, corner, rightEnd, wallTintR, '#679dbd');
+    const wallTheme = this.themeService.getActiveWall();
+    this.drawWallQuad(ctx, corner, leftEnd, wallTheme.primaryColor, wallTheme.trimColor);
+    this.drawWallQuad(ctx, corner, rightEnd, wallTheme.secondaryColor, wallTheme.trimColor);
 
     // Inner corner depth shadow
     ctx.strokeStyle = 'rgba(30, 50, 68, 0.35)';
@@ -191,12 +194,13 @@ export class IsoTileRenderer {
   private drawFloorTiles(ctx: CanvasRenderingContext2D, hoveredTile: GridPoint | null): void {
     const { cols, rows } = this.gridMap;
     const buildMode = this.buildService.isBuildMode;
+    const floorTheme = this.themeService.getActiveFloor();
 
     for (let row = 0; row < rows; row += 1) {
       for (let col = 0; col < cols; col += 1) {
         const center = this.projector.gridToScreen(col + 0.5, row + 0.5);
         const isEven = (col + row) % 2 === 0;
-        const fill = isEven ? '#f3d2a7' : '#e6be8a';
+        const fill = isEven ? floorTheme.primaryColor : floorTheme.secondaryColor;
         const stroke = buildMode ? 'rgba(92, 61, 46, 0.38)' : 'rgba(139, 94, 60, 0.22)';
         IsoDrawHelpers.drawDiamond(ctx, center, this.projector.tileWidth, this.projector.tileHeight, fill, stroke, 1);
 

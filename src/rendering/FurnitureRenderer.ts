@@ -1,52 +1,104 @@
+import { IEventBus } from '../core/interfaces/IEventBus';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
-import { StoveState } from '../core/types/GameEnums';
+import { FacingDirection, StoveState } from '../core/types/GameEnums';
 import { ScreenPoint } from '../core/types/GridPoint';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 
+const BOUNCE_DURATION_MS = 240;
+
 /**
- * Draws isometric cartoon furniture & station status overlays with soft contact shadows.
+ * Draws isometric cartoon furniture with real directional rotation (FacingDirection),
+ * click squash-and-stretch bounce feedback, and station status overlays.
  */
 export class FurnitureRenderer {
   private readonly projector: IIsometricProjector;
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
   private readonly recipeRepo: IRecipeRepository;
+  private readonly bounceStartMs = new Map<string, number>();
 
   constructor(
     projector: IIsometricProjector,
     cookingService: ICookingService,
     customerService: ICustomerService,
     recipeRepo: IRecipeRepository,
+    eventBus: IEventBus,
   ) {
     this.projector = projector;
     this.cookingService = cookingService;
     this.customerService = customerService;
     this.recipeRepo = recipeRepo;
+
+    eventBus.on('vfx:bounce', ({ instanceId }) => {
+      this.bounceStartMs.set(instanceId, performance.now());
+    });
+    eventBus.on('customer:served', ({ tableId }) => {
+      this.bounceStartMs.set(tableId, performance.now());
+    });
+    eventBus.on('table:cleaned', ({ tableId }) => {
+      this.bounceStartMs.set(tableId, performance.now());
+    });
   }
 
   public renderFurniture(ctx: CanvasRenderingContext2D, item: PlacedFurniture, timeSec: number, isGhost = false): void {
     const center = this.projector.gridToScreen(item.position.col + 0.5, item.position.row + 0.5);
     const scale = this.projector.tileWidth / 96;
+    const bounce = this.computeBounceScale(item.instanceId);
+    const flipX = item.facing === FacingDirection.West || item.facing === FacingDirection.North ? -1 : 1;
 
     ctx.save();
     ctx.translate(center.x, center.y);
-    ctx.scale(scale, scale);
-    if (isGhost) ctx.globalAlpha = 0.6;
+    ctx.scale(scale * bounce.sx, scale * bounce.sy);
+    if (isGhost) ctx.globalAlpha = 0.65;
 
     const origin: ScreenPoint = { x: 0, y: 0 };
 
+    // Draw directional furniture body (mirrored cleanly when rotated 90 deg)
+    ctx.save();
+    ctx.scale(flipX, 1);
+    this.drawFurnitureGeometry(ctx, origin, item, timeSec);
+    ctx.restore();
+
+    // Draw un-mirrored crisp overlays (icons, portion badges, cook rings, direction arrow)
+    if (isGhost) {
+      this.drawFacingArrow(ctx, item.facing);
+    } else {
+      this.drawStationOverlay(ctx, origin, item, timeSec);
+    }
+
+    ctx.restore();
+  }
+
+  private computeBounceScale(instanceId: string): { sx: number; sy: number } {
+    const start = this.bounceStartMs.get(instanceId);
+    if (!start) return { sx: 1, sy: 1 };
+    const elapsed = performance.now() - start;
+    if (elapsed >= BOUNCE_DURATION_MS) {
+      this.bounceStartMs.delete(instanceId);
+      return { sx: 1, sy: 1 };
+    }
+    const wave = Math.sin((elapsed / BOUNCE_DURATION_MS) * Math.PI);
+    return { sx: 1 + wave * 0.1, sy: 1 - wave * 0.08 };
+  }
+
+  private drawFurnitureGeometry(
+    ctx: CanvasRenderingContext2D,
+    origin: ScreenPoint,
+    item: PlacedFurniture,
+    timeSec: number,
+  ): void {
     switch (item.definitionId) {
       case 'stove':
-        this.drawStove(ctx, origin, item.instanceId, timeSec, isGhost);
+        this.drawStoveBody(ctx, origin, item.instanceId);
         break;
       case 'counter':
-        this.drawCounter(ctx, origin, item.instanceId, isGhost);
+        this.drawCounterBody(ctx, origin);
         break;
       case 'table':
-        this.drawTable(ctx, origin, item.instanceId, timeSec, isGhost);
+        this.drawTableBody(ctx, origin, item.facing);
         break;
       case 'plant':
         this.drawPlant(ctx, origin);
@@ -78,7 +130,52 @@ export class FurnitureRenderer {
       default:
         this.drawPlant(ctx, origin);
     }
+  }
 
+  private drawStationOverlay(
+    ctx: CanvasRenderingContext2D,
+    origin: ScreenPoint,
+    item: PlacedFurniture,
+    timeSec: number,
+  ): void {
+    if (item.definitionId === 'stove') {
+      this.drawStoveOverlay(ctx, origin, item.instanceId, timeSec);
+    } else if (item.definitionId === 'counter') {
+      this.drawCounterOverlay(ctx, origin, item.instanceId);
+    } else if (item.definitionId === 'table') {
+      this.drawTableOverlay(ctx, origin, item.instanceId, timeSec);
+    } else if (item.definitionId === 'jukebox') {
+      ctx.font = '14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🎵', origin.x, origin.y - 58 + Math.sin(timeSec * 5) * 3);
+    } else if (item.definitionId === 'gold_statue') {
+      ctx.font = '24px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🏆', origin.x, origin.y - 34 + Math.sin(timeSec * 3) * 1.5);
+    }
+  }
+
+  private drawFacingArrow(ctx: CanvasRenderingContext2D, facing: FacingDirection): void {
+    const vectors: Record<FacingDirection, [number, number]> = {
+      [FacingDirection.South]: [22, 11],
+      [FacingDirection.West]: [-22, 11],
+      [FacingDirection.North]: [-22, -11],
+      [FacingDirection.East]: [22, -11],
+    };
+    const [dx, dy] = vectors[facing];
+    ctx.save();
+    ctx.strokeStyle = '#f59e0b';
+    ctx.fillStyle = '#fef3c7';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -48);
+    ctx.lineTo(dx, -48 + dy);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(dx, -48 + dy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -89,13 +186,7 @@ export class FurnitureRenderer {
     ctx.fill();
   }
 
-  private drawStove(
-    ctx: CanvasRenderingContext2D,
-    center: ScreenPoint,
-    instanceId: string,
-    timeSec: number,
-    isGhost: boolean,
-  ): void {
+  private drawStoveBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string): void {
     this.drawContactShadow(ctx, 35, 17, 5);
     IsoDrawHelpers.drawIsoBox(ctx, center, 66, 33, 34, '#fffaf5', '#e8dfd5', '#d6c8ba');
 
@@ -105,6 +196,7 @@ export class FurnitureRenderer {
     ctx.ellipse(center.x + 11, center.y - 32, 9, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Oven window + chrome handle on front-right face (flips when rotated!)
     ctx.fillStyle = '#475569';
     ctx.beginPath();
     ctx.moveTo(center.x + 6, center.y - 14);
@@ -114,7 +206,23 @@ export class FurnitureRenderer {
     ctx.closePath();
     ctx.fill();
 
-    if (isGhost) return;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(center.x + 8, center.y - 17);
+    ctx.lineTo(center.x + 24, center.y - 25);
+    ctx.stroke();
+
+    const stove = this.cookingService.getStove(instanceId);
+    if (stove?.state === StoveState.Cooking) {
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(center.x, center.y - 34, 16, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawStoveOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string, timeSec: number): void {
     const stove = this.cookingService.getStove(instanceId);
     if (!stove) return;
 
@@ -135,11 +243,6 @@ export class FurnitureRenderer {
     const icon = recipe?.icon ?? '🍲';
 
     if (stove.state === StoveState.Cooking) {
-      // Warm glow under burner while cooking
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(center.x, center.y - 34, 16, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
       this.drawProgressRing(ctx, center.x, center.y - 60, stove.progress, '#f97316', icon);
     } else {
       const bob = Math.sin(timeSec * 6) * 4;
@@ -153,16 +256,21 @@ export class FurnitureRenderer {
     }
   }
 
-  private drawCounter(
-    ctx: CanvasRenderingContext2D,
-    center: ScreenPoint,
-    instanceId: string,
-    isGhost: boolean,
-  ): void {
+  private drawCounterBody(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
     this.drawContactShadow(ctx, 36, 18, 5);
     IsoDrawHelpers.drawIsoBox(ctx, center, 68, 34, 30, '#f4f8fb', '#5fa8d3', '#3f84ad');
+    // Glass display trim on front face (visibly flips when rotated!)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.beginPath();
+    ctx.moveTo(center.x + 5, center.y - 20);
+    ctx.lineTo(center.x + 28, center.y - 31);
+    ctx.lineTo(center.x + 28, center.y - 17);
+    ctx.lineTo(center.x + 5, center.y - 6);
+    ctx.closePath();
+    ctx.fill();
+  }
 
-    if (isGhost) return;
+  private drawCounterOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string): void {
     const counter = this.cookingService.getCounters().find((c) => c.furnitureId === instanceId);
     if (!counter?.stock) return;
 
@@ -189,18 +297,37 @@ export class FurnitureRenderer {
     ctx.fillText(`x${counter.stock.portions}`, center.x + 20, center.y - 48);
   }
 
-  private drawTable(
-    ctx: CanvasRenderingContext2D,
-    center: ScreenPoint,
-    instanceId: string,
-    timeSec: number,
-    isGhost: boolean,
-  ): void {
-    this.drawContactShadow(ctx, 24, 12, 4);
+  private drawTableBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, facing: FacingDirection): void {
+    this.drawContactShadow(ctx, 26, 13, 5);
+    // Cute side chairs positioned according to facing (clearly rotates with R!)
+    const backChairOffset = facing === FacingDirection.North || facing === FacingDirection.East ? -1 : 1;
+    IsoDrawHelpers.drawIsoBox(
+      ctx,
+      { x: center.x - 20 * backChairOffset, y: center.y - 6 },
+      16,
+      8,
+      14,
+      '#fff7ed',
+      '#d4a373',
+      '#b07d4f',
+    );
+    // Table leg & top
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y + 4 }, 14, 7, 20, '#8d5524', '#6f411a', '#593312');
-    IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 16 }, 56, 28, 7, '#fff7ed', '#e7c6a5', '#d4a373');
+    IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 16 }, 54, 27, 7, '#fff7ed', '#e7c6a5', '#d4a373');
+    // Front chair
+    IsoDrawHelpers.drawIsoBox(
+      ctx,
+      { x: center.x + 20 * backChairOffset, y: center.y + 8 },
+      16,
+      8,
+      14,
+      '#fff7ed',
+      '#d4a373',
+      '#b07d4f',
+    );
+  }
 
-    if (isGhost) return;
+  private drawTableOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string, timeSec: number): void {
     const table = this.customerService.getTable(instanceId);
     if (!table) return;
 
@@ -289,7 +416,6 @@ export class FurnitureRenderer {
   private drawBookshelf(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
     this.drawContactShadow(ctx, 30, 15, 4);
     IsoDrawHelpers.drawIsoBox(ctx, center, 52, 24, 48, '#b07d4f', '#8d5b34', '#704523');
-    // Colorful book spines
     const colors = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b'];
     for (let i = 0; i < 4; i += 1) {
       ctx.fillStyle = colors[i];
@@ -305,9 +431,6 @@ export class FurnitureRenderer {
     ctx.beginPath();
     ctx.arc(center.x, center.y - 44, 15, Math.PI, 0);
     ctx.fill();
-    ctx.font = '14px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('🎵', center.x, center.y - 58 + Math.sin(timeSec * 5) * 3);
   }
 
   private drawFountain(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {
@@ -326,13 +449,9 @@ export class FurnitureRenderer {
     ctx.stroke();
   }
 
-  private drawGoldStatue(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {
+  private drawGoldStatue(ctx: CanvasRenderingContext2D, center: ScreenPoint, _timeSec: number): void {
     this.drawContactShadow(ctx, 22, 11, 4);
     IsoDrawHelpers.drawIsoBox(ctx, center, 34, 17, 18, '#fde68a', '#f59e0b', '#b45309');
-    ctx.font = '24px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🏆', center.x, center.y - 34 + Math.sin(timeSec * 3) * 1.5);
   }
 
   private drawRug(
