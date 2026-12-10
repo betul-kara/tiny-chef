@@ -1,10 +1,11 @@
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
-import { RecipeDefinition } from '../core/types/DomainModels';
+import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 
 const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'espresso',
     nameKey: 'recipe.espresso',
+    station: 'espresso_machine',
     icon: '☕',
     accentColor: '#7c4d2b',
     cookSeconds: 5,
@@ -17,6 +18,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'croissant',
     nameKey: 'recipe.croissant',
+    station: 'bakery_oven',
     icon: '🥐',
     accentColor: '#d9913b',
     cookSeconds: 8,
@@ -29,6 +31,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'burger',
     nameKey: 'recipe.burger',
+    station: 'stove',
     icon: '🍔',
     accentColor: '#d45b2c',
     cookSeconds: 12,
@@ -41,6 +44,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'cupcake',
     nameKey: 'recipe.cupcake',
+    station: 'bakery_oven',
     icon: '🧁',
     accentColor: '#e26d8a',
     cookSeconds: 10,
@@ -53,6 +57,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'pasta',
     nameKey: 'recipe.pasta',
+    station: 'stove',
     icon: '🍝',
     accentColor: '#dc2626',
     cookSeconds: 15,
@@ -65,6 +70,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'pizza',
     nameKey: 'recipe.pizza',
+    station: 'stove',
     icon: '🍕',
     accentColor: '#ea580c',
     cookSeconds: 18,
@@ -77,6 +83,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'matcha',
     nameKey: 'recipe.matcha',
+    station: 'espresso_machine',
     icon: '🍵',
     accentColor: '#65a30d',
     cookSeconds: 12,
@@ -89,6 +96,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'sushi',
     nameKey: 'recipe.sushi',
+    station: 'stove',
     icon: '🍣',
     accentColor: '#f43f5e',
     cookSeconds: 22,
@@ -101,6 +109,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'souffle',
     nameKey: 'recipe.souffle',
+    station: 'bakery_oven',
     icon: '🍮',
     accentColor: '#92400e',
     cookSeconds: 25,
@@ -113,6 +122,7 @@ const RECIPES: readonly RecipeDefinition[] = [
   {
     id: 'steak',
     nameKey: 'recipe.steak',
+    station: 'stove',
     icon: '🥩',
     accentColor: '#991b1b',
     cookSeconds: 30,
@@ -135,5 +145,9 @@ export class RecipeRepository implements IRecipeRepository {
 
   public getUnlocked(playerLevel: number): readonly RecipeDefinition[] {
     return RECIPES.filter((recipe) => recipe.unlockLevel <= playerLevel);
+  }
+
+  public getByStation(station: CookingStationType): readonly RecipeDefinition[] {
+    return RECIPES.filter((recipe) => recipe.station === station);
   }
 }

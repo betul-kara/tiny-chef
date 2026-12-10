@@ -137,15 +137,27 @@ export class CharacterRenderer {
     ctx.translate(pos.x, pos.y + bob);
     ctx.scale(scale, scale);
 
+    if (customer.isVip) {
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.8)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 16, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     this.drawCartoonBody(ctx, { x: 0, y: 0 }, customer.appearance, isEating);
 
+    if (customer.isVip) {
+      this.drawHat(ctx, 'crown', '#fbbf24');
+    }
+
     if (customer.state === CustomerState.WaitingForFood) {
-      this.drawOrderBubble(ctx, 0, -64, customer);
+      this.drawOrderBubble(ctx, 0, customer.isVip ? -72 : -64, customer);
     } else if (isEating) {
       const heartBob = Math.sin(timeSec * 6) * 3;
       ctx.font = '14px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('💛', 0, -54 + heartBob);
+      ctx.fillText(customer.isVip ? '👑' : '💛', 0, -56 + heartBob);
     }
     ctx.restore();
   }

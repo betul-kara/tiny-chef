@@ -84,6 +84,9 @@
       <button id="btn-daily" type="button" class="side-action-btn daily-btn">
         <span>🎁</span><small>Daily</small>
       </button>
+      <button id="btn-achievements" type="button" class="side-action-btn ach-btn">
+        <span>🏆</span><small>Trophies</small>
+      </button>
     </aside>
 
     <!-- Dynamic First-30s Onboarding Hint -->
@@ -102,6 +105,8 @@
             <button id="tab-build-floor" type="button" class="mini-btn tab-btn">🟫 Floors</button>
           </div>
           <div class="build-toolbar-right">
+            <button id="btn-build-store" type="button" class="mini-btn store-mini-btn" hidden>📦 Store</button>
+            <button id="btn-build-sell" type="button" class="mini-btn sell-mini-btn" hidden>💰 Sell</button>
             <button id="btn-build-expand" type="button" class="mini-btn expand-mini-btn">📐 Expand 8x8</button>
             <button id="btn-build-rotate" type="button" class="mini-btn">🔄 Rotate (R)</button>
             <button id="btn-build-cancel" type="button" class="mini-btn">✖ Cancel</button>
@@ -203,6 +208,17 @@
         <input id="cafe-name-input" type="text" maxlength="20" class="rename-input" autofocus required />
         <button id="btn-rename-save" type="submit" class="daily-claim-btn">Save Name</button>
       </form>
+    </dialog>
+
+    <!-- Achievements Modal -->
+    <dialog id="achievements-dialog" class="game-dialog" closedby="any" aria-labelledby="achievements-dialog-title">
+      <div class="dialog-header">
+        <h1 id="achievements-dialog-title">Achievements</h1>
+        <form method="dialog">
+          <button id="achievements-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div id="achievements-list" class="ach-list"></div>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

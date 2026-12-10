@@ -1,5 +1,6 @@
 import {
   AvatarItemDefinition,
+  CookingStationType,
   FurnitureDefinition,
   MissionDefinition,
   RecipeDefinition,
@@ -10,6 +11,7 @@ export interface IRecipeRepository {
   getAll(): readonly RecipeDefinition[];
   getById(id: string): RecipeDefinition | undefined;
   getUnlocked(playerLevel: number): readonly RecipeDefinition[];
+  getByStation(station: CookingStationType): readonly RecipeDefinition[];
 }
 
 export interface IFurnitureRepository {

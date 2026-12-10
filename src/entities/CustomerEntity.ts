@@ -16,6 +16,7 @@ export class CustomerEntity {
   public readonly id: string;
   public readonly name: string;
   public readonly isTutorialGuest: boolean;
+  public readonly isVip: boolean;
   public readonly appearance: CharacterAppearance;
   public readonly mover: PathFollower;
   public readonly tableId: string;
@@ -34,10 +35,12 @@ export class CustomerEntity {
     desiredRecipeId: string,
     appearance: CharacterAppearance,
     isTutorialGuest = false,
+    isVip = false,
   ) {
     this.id = id;
     this.name = name;
     this.isTutorialGuest = isTutorialGuest;
+    this.isVip = isVip;
     this.tableId = tableId;
     this.desiredRecipeId = desiredRecipeId;
     this.appearance = appearance;

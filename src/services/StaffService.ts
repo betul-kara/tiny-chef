@@ -11,6 +11,7 @@ import {
   StaffSaveData,
   StaffType,
 } from '../core/interfaces/ISimulationServices';
+import { CookingStationType } from '../core/types/DomainModels';
 import { WaiterState } from '../core/types/GameEnums';
 import { WaiterEntity } from '../entities/WaiterEntity';
 
@@ -192,14 +193,18 @@ export class StaffService implements IStaffService {
       }
     }
 
-    const idleStove = this.cooking.findIdleStove();
-    if (!idleStove) return;
-
-    const recipeId = this.pickSousChefRecipe();
-    this.cooking.startCooking(idleStove.furnitureId, recipeId);
+    const stations: readonly CookingStationType[] = ['espresso_machine', 'bakery_oven', 'stove'];
+    for (const station of stations) {
+      const idleStove = this.cooking.findIdleStoveForStation(station);
+      if (!idleStove) continue;
+      const recipeId = this.pickSousChefRecipe(station);
+      if (recipeId && this.cooking.startCooking(idleStove.furnitureId, recipeId)) {
+        return;
+      }
+    }
   }
 
-  private pickSousChefRecipe(): string {
+  private pickSousChefRecipe(station: CookingStationType): string | null {
     const stocked = new Set(this.cooking.getStockedRecipeIds());
     const cookingNow = new Set(
       this.cooking
@@ -208,11 +213,12 @@ export class StaffService implements IStaffService {
         .filter((id): id is string => Boolean(id)),
     );
 
-    // Prioritize cooking what waiting guests actually ordered
+    // Prioritize cooking what waiting guests ordered on this matching machine
     for (const guest of this.customerService.getWaitingCustomers()) {
       const recipe = this.recipeRepo.getById(guest.desiredRecipeId);
       if (
         recipe &&
+        recipe.station === station &&
         !stocked.has(recipe.id) &&
         !cookingNow.has(recipe.id) &&
         this.economy.canAfford(recipe.cookCost)
@@ -221,17 +227,14 @@ export class StaffService implements IStaffService {
       }
     }
 
-    const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
-    const unstockedAffordable = unlocked.filter(
-      (r) => !stocked.has(r.id) && !cookingNow.has(r.id) && this.economy.canAfford(r.cookCost),
-    );
-    if (unstockedAffordable.length > 0) {
-      return unstockedAffordable[Math.floor(Math.random() * unstockedAffordable.length)].id;
-    }
+    const stationRecipes = this.recipeRepo
+      .getUnlocked(this.economy.level)
+      .filter((r) => r.station === station && this.economy.canAfford(r.cookCost));
+    if (stationRecipes.length === 0) return null;
 
-    const last = this.recipeRepo.getById(this.cooking.lastCookedRecipeId);
-    if (last && this.economy.canAfford(last.cookCost)) return last.id;
-    return 'espresso';
+    const unstocked = stationRecipes.filter((r) => !stocked.has(r.id) && !cookingNow.has(r.id));
+    const pool = unstocked.length > 0 ? unstocked : stationRecipes;
+    return pool[Math.floor(Math.random() * pool.length)].id;
   }
 
   private updateWaiter(waiter: WaiterEntity, deltaSeconds: number, speed: number): void {

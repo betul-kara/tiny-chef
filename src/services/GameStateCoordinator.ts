@@ -7,20 +7,21 @@ import {
   IRetentionService,
 } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
-import { IEconomyService, IMissionService } from '../core/interfaces/IServices';
+import { IAchievementService } from '../core/interfaces/IPhase4Services';
+import { IBuildService, IEconomyService, IMissionService } from '../core/interfaces/IServices';
 import {
   ICookingService,
   ICustomerService,
   ISaveService,
   IStaffService,
 } from '../core/interfaces/ISimulationServices';
+import { IThemeService } from '../core/interfaces/IThemeAndMusic';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory } from '../core/types/GameEnums';
-import { IThemeService } from '../core/interfaces/IThemeAndMusic';
 import { GridPoint } from '../core/types/GridPoint';
 
 /**
- * Coordinates initial cafe layout seeding, auto-saving on key events, and state hydration.
+ * Coordinates initial cafe layout seeding, legacy migration, auto-saving, and state hydration.
  */
 export class GameStateCoordinator {
   private readonly gridMap: IGridMap;
@@ -35,6 +36,8 @@ export class GameStateCoordinator {
   private readonly theme: IThemeService;
   private readonly cafeStatus: ICafeStatusService;
   private readonly retention: IRetentionService;
+  private readonly buildService: IBuildService;
+  private readonly achievements: IAchievementService;
   private readonly saveService: ISaveService;
   private readonly eventBus: IEventBus;
   private isResetting = false;
@@ -52,6 +55,8 @@ export class GameStateCoordinator {
     theme: IThemeService,
     cafeStatus: ICafeStatusService,
     retention: IRetentionService,
+    buildService: IBuildService,
+    achievements: IAchievementService,
     saveService: ISaveService,
     eventBus: IEventBus,
   ) {
@@ -67,6 +72,8 @@ export class GameStateCoordinator {
     this.theme = theme;
     this.cafeStatus = cafeStatus;
     this.retention = retention;
+    this.buildService = buildService;
+    this.achievements = achievements;
     this.saveService = saveService;
     this.eventBus = eventBus;
   }
@@ -100,6 +107,8 @@ export class GameStateCoordinator {
       theme: this.theme.serialize(),
       cafeStatus: this.cafeStatus.serialize(),
       retention: this.retention.serialize(),
+      inventory: this.buildService.serializeInventory(),
+      achievements: this.achievements.serialize(),
       furniture: this.gridMap.getAllFurniture().map((item) => ({
         ...item,
         position: new GridPoint(item.position.col, item.position.row),
@@ -109,7 +118,8 @@ export class GameStateCoordinator {
 
   private seedStarterCafe(): void {
     const starterItems: PlacedFurniture[] = [
-      this.createItem('stove_1', 'stove', FurnitureCategory.Stove, 0, 1),
+      this.createItem('espresso_1', 'espresso_machine', FurnitureCategory.Stove, 0, 1),
+      this.createItem('oven_1', 'bakery_oven', FurnitureCategory.Stove, 0, 2),
       this.createItem('counter_1', 'counter', FurnitureCategory.Counter, 1, 0),
       this.createItem('table_1', 'table', FurnitureCategory.Table, 3, 2),
       this.createItem('table_2', 'table', FurnitureCategory.Table, 4, 4),
@@ -141,6 +151,16 @@ export class GameStateCoordinator {
     if (saved.theme) this.theme.hydrate(saved.theme);
     if (saved.cafeStatus) this.cafeStatus.hydrate(saved.cafeStatus);
     if (saved.retention) this.retention.hydrate(saved.retention);
+    if (saved.inventory) this.buildService.hydrateInventory(saved.inventory);
+    if (saved.achievements) this.achievements.hydrate(saved.achievements);
+
+    // Ensure Phase 3 legacy saves have an espresso machine stored if none exists yet
+    if (!this.cooking.getOwnedStationTypes().has('espresso_machine') && this.buildService.getInventoryCount('espresso_machine') === 0) {
+      this.buildService.hydrateInventory({
+        ...this.buildService.serializeInventory(),
+        espresso_machine: 1,
+      });
+    }
   }
 
   private registerPlacedItem(item: PlacedFurniture): void {
@@ -173,7 +193,9 @@ export class GameStateCoordinator {
   private subscribeAutoSave(): void {
     this.eventBus.on('economy:changed', () => this.saveNow());
     this.eventBus.on('build:itemPlaced', () => this.saveNow());
+    this.eventBus.on('build:inventoryChanged', () => this.saveNow());
     this.eventBus.on('mission:claimed', () => this.saveNow());
+    this.eventBus.on('achievements:updated', () => this.saveNow());
     this.eventBus.on('staff:changed', () => this.saveNow());
     this.eventBus.on('room:expanded', () => this.saveNow());
     this.eventBus.on('avatar:changed', () => this.saveNow());

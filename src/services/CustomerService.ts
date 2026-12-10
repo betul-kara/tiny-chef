@@ -83,6 +83,13 @@ export class CustomerService implements ICustomerService {
     }
   }
 
+  public unregisterTable(furnitureId: string): boolean {
+    const table = this.tables.get(furnitureId);
+    if (!table || table.occupantCustomerId !== null || table.isDirty) return false;
+    this.tables.delete(furnitureId);
+    return true;
+  }
+
   public getTables(): readonly TableEntity[] {
     return Array.from(this.tables.values());
   }
@@ -166,8 +173,9 @@ export class CustomerService implements ICustomerService {
     const masteryPrice = recipe.sellPrice * this.mastery.getSellPriceMultiplier(recipe.id);
     const patienceBonus = customer.patienceRatio > 0.55 ? 2 : 0;
     const freshFactor = isFresh ? FRESH_TIP_MULTIPLIER : 1;
+    const vipFactor = customer.isVip ? 2.5 : 1;
     const globalMultiplier = this.rushHour.getCashMultiplier() * this.boosters.getCashMultiplier();
-    const revenue = Math.round((masteryPrice + patienceBonus) * freshFactor * globalMultiplier);
+    const revenue = Math.round((masteryPrice + patienceBonus) * freshFactor * vipFactor * globalMultiplier);
 
     table.serveDish(recipe.id);
     customer.startEating();
@@ -175,12 +183,25 @@ export class CustomerService implements ICustomerService {
     const wasFirstServe = this.cafeStatus.servedEverCount === 0;
     this.cafeStatus.recordServed();
     this.economy.addCash(revenue, true);
-    this.economy.addXp(recipe.xpReward);
+    this.economy.addXp(customer.isVip ? recipe.xpReward * 2 : recipe.xpReward);
+    if (customer.isVip) {
+      this.economy.addGems(2);
+      this.eventBus.emit('ui:toast', {
+        message: this.i18n.t('toast.vipServed', { cash: revenue }),
+        tone: 'success',
+      });
+    }
     this.rushHour.registerCustomerServed();
     this.audio.playCash();
 
-    this.emitServeFeedback(tableId, revenue, isFresh, wasFirstServe || Math.random() < 0.35);
-    this.eventBus.emit('customer:served', { tableId, recipeId: recipe.id, revenue, wasFresh: isFresh });
+    this.emitServeFeedback(tableId, revenue, isFresh, customer.isVip, wasFirstServe || Math.random() < 0.35);
+    this.eventBus.emit('customer:served', {
+      tableId,
+      recipeId: recipe.id,
+      revenue,
+      wasFresh: isFresh,
+      wasVip: customer.isVip,
+    });
     return true;
   }
 
@@ -236,9 +257,13 @@ export class CustomerService implements ICustomerService {
     if (path.length === 0) return;
 
     const isTutorialGuest = this.cafeStatus.servedEverCount === 0 && this.customers.size === 0;
+    const hasVipSeated = Array.from(this.customers.values()).some((c) => c.isVip);
+    const isVip = !isTutorialGuest && !hasVipSeated && this.cafeStatus.servedEverCount >= 3 && this.customerSeq % 6 === 0;
     const desiredRecipeId = this.pickDesiredRecipeId(isTutorialGuest);
-    const appearance = APPEARANCES[this.customerSeq % APPEARANCES.length];
-    const guestName = GUEST_NAMES[this.customerSeq % GUEST_NAMES.length];
+    const appearance = isVip
+      ? { skinColor: '#fbd8be', hairColor: '#4a2c1d', shirtColor: '#7e22ce' }
+      : APPEARANCES[this.customerSeq % APPEARANCES.length];
+    const guestName = isVip ? 'VIP Gourmet' : GUEST_NAMES[this.customerSeq % GUEST_NAMES.length];
     const id = `guest_${this.customerSeq++}`;
     const customer = new CustomerEntity(
       id,
@@ -248,6 +273,7 @@ export class CustomerService implements ICustomerService {
       desiredRecipeId,
       appearance,
       isTutorialGuest,
+      isVip,
     );
     customer.mover.setPath(path);
 
@@ -308,16 +334,17 @@ export class CustomerService implements ICustomerService {
     tableId: string,
     revenue: number,
     isFresh: boolean,
+    isVip: boolean,
     showQuip: boolean,
   ): void {
     const furniture = this.gridMap.getFurnitureById(tableId);
     if (!furniture) return;
-    const suffix = this.rushHour.isActive ? ' 🔥⚡' : isFresh ? ' 🔥' : '';
+    const suffix = isVip ? ' 👑+2💎' : this.rushHour.isActive ? ' 🔥⚡' : isFresh ? ' 🔥' : '';
     this.eventBus.emit('vfx:floatingText', {
       col: furniture.position.col,
       row: furniture.position.row,
       text: `+$${revenue}${suffix}`,
-      color: isFresh || this.rushHour.isActive ? '#f59e0b' : '#16a34a',
+      color: isVip ? '#9333ea' : isFresh || this.rushHour.isActive ? '#f59e0b' : '#16a34a',
     });
     if (showQuip) {
       const quipIdx = Math.floor(Math.random() * 4);
@@ -328,11 +355,11 @@ export class CustomerService implements ICustomerService {
         color: '#be185d',
       });
     }
-    if (isFresh || this.rushHour.isActive) {
+    if (isVip || isFresh || this.rushHour.isActive) {
       this.eventBus.emit('vfx:burst', {
         col: furniture.position.col,
         row: furniture.position.row,
-        kind: 'sparkle',
+        kind: isVip ? 'confetti' : 'sparkle',
       });
     }
   }
@@ -354,8 +381,13 @@ export class CustomerService implements ICustomerService {
       return 'espresso';
     }
 
-    const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
+    const ownedStations = this.counterStorage.getOwnedStationTypes();
+    const unlocked = this.recipeRepo
+      .getUnlocked(this.economy.level)
+      .filter((r) => ownedStations.size === 0 || ownedStations.has(r.station));
+
     let pool = unlocked.map((r) => r.id);
+    if (pool.length === 0) pool = ['espresso'];
 
     if (pool.length > 1 && this.lastPickedRecipeId) {
       const varied = pool.filter((id) => id !== this.lastPickedRecipeId);

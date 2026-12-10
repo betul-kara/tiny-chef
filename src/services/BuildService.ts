@@ -5,7 +5,7 @@ import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
-import { FacingDirection, FurnitureCategory } from '../core/types/GameEnums';
+import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
 
 export class BuildService implements IBuildService {
@@ -14,6 +14,7 @@ export class BuildService implements IBuildService {
   private _movingInstanceId: string | null = null;
   private _previewFacing: FacingDirection = FacingDirection.South;
   private instanceSeq = 100;
+  private readonly inventory = new Map<string, number>();
 
   private readonly gridMap: IGridMap;
   private readonly pathfinder: IPathfinder;
@@ -63,6 +64,20 @@ export class BuildService implements IBuildService {
     return this._previewFacing;
   }
 
+  public getInventoryCount(definitionId: string): number {
+    return this.inventory.get(definitionId) ?? 0;
+  }
+
+  public getSellRefund(instanceId: string): { cash: number; gems: number } {
+    const item = this.gridMap.getFurnitureById(instanceId);
+    const def = item ? this.furnitureRepo.getById(item.definitionId) : undefined;
+    if (!def) return { cash: 0, gems: 0 };
+    if (def.gemCost && def.gemCost > 0) {
+      return { cash: 0, gems: Math.max(1, Math.floor(def.gemCost * 0.5)) };
+    }
+    return { cash: Math.max(5, Math.floor(def.cost * 0.5)), gems: 0 };
+  }
+
   public toggleBuildMode(): void {
     this._isBuildMode = !this._isBuildMode;
     if (!this._isBuildMode) {
@@ -92,6 +107,7 @@ export class BuildService implements IBuildService {
     this._selectedCatalogId = null;
     this._previewFacing = existing.facing;
     this.audio.playClick();
+    this.eventBus.emit('build:inventoryChanged', undefined);
   }
 
   public rotatePreview(): void {
@@ -102,6 +118,94 @@ export class BuildService implements IBuildService {
   public cancelSelection(): void {
     this._selectedCatalogId = null;
     this._movingInstanceId = null;
+    this.eventBus.emit('build:inventoryChanged', undefined);
+  }
+
+  public canRemoveMovingItem(): { allowed: boolean; reasonKey?: string } {
+    if (!this._movingInstanceId) return { allowed: false };
+    const item = this.gridMap.getFurnitureById(this._movingInstanceId);
+    if (!item) return { allowed: false };
+
+    if (item.category === FurnitureCategory.Table) {
+      if (this.gridMap.getFurnitureByCategory(FurnitureCategory.Table).length <= 1) {
+        return { allowed: false, reasonKey: 'toast.keepOneStation' };
+      }
+      const table = this.customerService.getTable(item.instanceId);
+      if (table && (table.occupantCustomerId !== null || table.isDirty)) {
+        return { allowed: false, reasonKey: 'toast.stationBusy' };
+      }
+    }
+
+    if (item.category === FurnitureCategory.Counter) {
+      if (this.gridMap.getFurnitureByCategory(FurnitureCategory.Counter).length <= 1) {
+        return { allowed: false, reasonKey: 'toast.keepOneStation' };
+      }
+      const counter = this.cookingService.getCounters().find((c) => c.furnitureId === item.instanceId);
+      if (counter && !counter.isEmpty) {
+        return { allowed: false, reasonKey: 'toast.stationBusy' };
+      }
+    }
+
+    if (item.category === FurnitureCategory.Stove) {
+      if (this.gridMap.getFurnitureByCategory(FurnitureCategory.Stove).length <= 1) {
+        return { allowed: false, reasonKey: 'toast.keepOneStation' };
+      }
+      const stove = this.cookingService.getStove(item.instanceId);
+      if (stove && stove.state !== StoveState.Idle) {
+        return { allowed: false, reasonKey: 'toast.stationBusy' };
+      }
+    }
+
+    return { allowed: true };
+  }
+
+  public storeMovingItem(): boolean {
+    const check = this.canRemoveMovingItem();
+    if (!check.allowed || !this._movingInstanceId) {
+      if (check.reasonKey) {
+        this.audio.playError();
+        this.eventBus.emit('ui:toast', { message: this.i18n.t(check.reasonKey), tone: 'warning' });
+      }
+      return false;
+    }
+
+    const removed = this.removeActiveEntityFromWorld(this._movingInstanceId);
+    if (!removed) return false;
+
+    this.inventory.set(removed.definitionId, this.getInventoryCount(removed.definitionId) + 1);
+    this._movingInstanceId = null;
+    this.audio.playClick();
+    this.eventBus.emit('build:inventoryChanged', undefined);
+    this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.itemStored'), tone: 'info' });
+    return true;
+  }
+
+  public sellMovingItem(): boolean {
+    const check = this.canRemoveMovingItem();
+    if (!check.allowed || !this._movingInstanceId) {
+      if (check.reasonKey) {
+        this.audio.playError();
+        this.eventBus.emit('ui:toast', { message: this.i18n.t(check.reasonKey), tone: 'warning' });
+      }
+      return false;
+    }
+
+    const refund = this.getSellRefund(this._movingInstanceId);
+    const removed = this.removeActiveEntityFromWorld(this._movingInstanceId);
+    if (!removed) return false;
+
+    if (refund.cash > 0) this.economy.addCash(refund.cash, false);
+    if (refund.gems > 0) this.economy.addGems(refund.gems);
+
+    this._movingInstanceId = null;
+    this.audio.playCash();
+    this.eventBus.emit('build:inventoryChanged', undefined);
+    const amountLabel = refund.gems > 0 ? `${refund.gems} 💎` : `$${refund.cash}`;
+    this.eventBus.emit('ui:toast', {
+      message: this.i18n.t('toast.itemSold', { amount: amountLabel }),
+      tone: 'success',
+    });
+    return true;
   }
 
   public canPlaceAt(tile: GridPoint): { valid: boolean; reasonKey?: string } {
@@ -147,6 +251,35 @@ export class BuildService implements IBuildService {
     return false;
   }
 
+  public serializeInventory(): Record<string, number> {
+    return Object.fromEntries(this.inventory.entries());
+  }
+
+  public hydrateInventory(data: Record<string, number>): void {
+    this.inventory.clear();
+    for (const [id, count] of Object.entries(data)) {
+      if (count > 0) this.inventory.set(id, count);
+    }
+    this.eventBus.emit('build:inventoryChanged', undefined);
+  }
+
+  private removeActiveEntityFromWorld(instanceId: string): PlacedFurniture | undefined {
+    const item = this.gridMap.getFurnitureById(instanceId);
+    if (!item) return undefined;
+
+    if (item.category === FurnitureCategory.Stove && !this.cookingService.unregisterStove(instanceId)) {
+      return undefined;
+    }
+    if (item.category === FurnitureCategory.Counter && !this.cookingService.unregisterCounter(instanceId)) {
+      return undefined;
+    }
+    if (item.category === FurnitureCategory.Table && !this.customerService.unregisterTable(instanceId)) {
+      return undefined;
+    }
+
+    return this.gridMap.removeFurniture(instanceId);
+  }
+
   private completeMove(tile: GridPoint): boolean {
     if (!this._movingInstanceId) return false;
     const item = this.gridMap.getFurnitureById(this._movingInstanceId);
@@ -157,6 +290,7 @@ export class BuildService implements IBuildService {
     this._movingInstanceId = null;
     this.audio.playClick();
     this.eventBus.emit('build:itemPlaced', { definitionId: item.definitionId, isNewPurchase: false });
+    this.eventBus.emit('build:inventoryChanged', undefined);
     return true;
   }
 
@@ -164,7 +298,13 @@ export class BuildService implements IBuildService {
     const def = this.furnitureRepo.getById(definitionId);
     if (!def) return false;
 
-    if (!this.economy.spend(def.cost, def.gemCost ?? 0)) {
+    const stored = this.getInventoryCount(definitionId);
+    let isNewPurchase = true;
+
+    if (stored > 0) {
+      this.inventory.set(definitionId, stored - 1);
+      isNewPurchase = false;
+    } else if (!this.economy.spend(def.cost, def.gemCost ?? 0)) {
       this.audio.playError();
       this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCurrency'), tone: 'warning' });
       return false;
@@ -182,7 +322,8 @@ export class BuildService implements IBuildService {
     this.registerFunctionalEntity(newItem);
     this.audio.playCash();
     this.eventBus.emit('vfx:burst', { col: tile.col, row: tile.row, kind: 'sparkle' });
-    this.eventBus.emit('build:itemPlaced', { definitionId: def.id, isNewPurchase: true });
+    this.eventBus.emit('build:itemPlaced', { definitionId: def.id, isNewPurchase });
+    this.eventBus.emit('build:inventoryChanged', undefined);
     return true;
   }
 
@@ -196,9 +337,6 @@ export class BuildService implements IBuildService {
     }
   }
 
-  /**
-   * Simulates the candidate placement and confirms tables & counters stay reachable from the entrance.
-   */
   private preservesCafeAccessibility(candidateTile: GridPoint, category: FurnitureCategory): boolean {
     const tempId = this._movingInstanceId ?? '__preview_probe__';
     const previous = this._movingInstanceId ? this.gridMap.getFurnitureById(this._movingInstanceId) : undefined;

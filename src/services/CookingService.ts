@@ -4,6 +4,7 @@ import { IGridMap } from '../core/interfaces/IGridMap';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
+import { CookingStationType } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
 import { CounterEntity } from '../entities/CounterEntity';
 import { StoveEntity } from '../entities/StoveEntity';
@@ -53,10 +54,24 @@ export class CookingService implements ICookingService {
     }
   }
 
+  public unregisterStove(furnitureId: string): boolean {
+    const stove = this.stoves.get(furnitureId);
+    if (!stove || stove.state !== StoveState.Idle) return false;
+    this.stoves.delete(furnitureId);
+    return true;
+  }
+
   public registerCounter(furnitureId: string): void {
     if (!this.counters.has(furnitureId)) {
       this.counters.set(furnitureId, new CounterEntity(furnitureId));
     }
+  }
+
+  public unregisterCounter(furnitureId: string): boolean {
+    const counter = this.counters.get(furnitureId);
+    if (!counter || !counter.isEmpty) return false;
+    this.counters.delete(furnitureId);
+    return true;
   }
 
   public getStoves(): readonly StoveEntity[] {
@@ -67,9 +82,26 @@ export class CookingService implements ICookingService {
     return this.stoves.get(furnitureId);
   }
 
+  public getOwnedStationTypes(): Set<CookingStationType> {
+    const owned = new Set<CookingStationType>();
+    for (const stoveId of this.stoves.keys()) {
+      owned.add(this.resolveStationType(stoveId));
+    }
+    return owned;
+  }
+
   public findIdleStove(): StoveEntity | undefined {
     for (const stove of this.stoves.values()) {
       if (stove.state === StoveState.Idle) return stove;
+    }
+    return undefined;
+  }
+
+  public findIdleStoveForStation(station: CookingStationType): StoveEntity | undefined {
+    for (const stove of this.stoves.values()) {
+      if (stove.state === StoveState.Idle && this.resolveStationType(stove.furnitureId) === station) {
+        return stove;
+      }
     }
     return undefined;
   }
@@ -132,7 +164,10 @@ export class CookingService implements ICookingService {
 
     if (stove.state === StoveState.Idle) {
       this.audio.playClick();
-      this.eventBus.emit('ui:openRecipeModal', { stoveId: furnitureId });
+      this.eventBus.emit('ui:openRecipeModal', {
+        stoveId: furnitureId,
+        stationType: this.resolveStationType(furnitureId),
+      });
       return;
     }
 
@@ -145,6 +180,7 @@ export class CookingService implements ICookingService {
     const stove = this.stoves.get(stoveId);
     const recipe = this.recipeRepo.getById(recipeId);
     if (!stove || !recipe || stove.state !== StoveState.Idle) return false;
+    if (this.resolveStationType(stoveId) !== recipe.station) return false;
 
     if (!this.economy.spend(recipe.cookCost)) {
       this.audio.playError();
@@ -210,6 +246,14 @@ export class CookingService implements ICookingService {
         this.emitStoveSteam(stove.furnitureId);
       }
     }
+  }
+
+  private resolveStationType(furnitureId: string): CookingStationType {
+    const defId = this.gridMap.getFurnitureById(furnitureId)?.definitionId;
+    if (defId === 'espresso_machine' || defId === 'bakery_oven' || defId === 'stove') {
+      return defId;
+    }
+    return 'stove';
   }
 
   private emitStoveSteam(stoveId: string): void {

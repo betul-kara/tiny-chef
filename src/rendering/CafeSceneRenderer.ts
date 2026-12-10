@@ -1,5 +1,6 @@
 import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
+import { IDayCycleService } from '../core/interfaces/IPhase4Services';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IBuildService } from '../core/interfaces/IServices';
 import { ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
@@ -30,6 +31,7 @@ export class CafeSceneRenderer {
   private readonly customerService: ICustomerService;
   private readonly staffService: IStaffService;
   private readonly chefActor: IChefActorService;
+  private readonly dayCycle: IDayCycleService;
   private readonly exteriorRenderer: ExteriorRenderer;
   private readonly tileRenderer: IsoTileRenderer;
   private readonly furnitureRenderer: FurnitureRenderer;
@@ -48,6 +50,7 @@ export class CafeSceneRenderer {
     customerService: ICustomerService,
     staffService: IStaffService,
     chefActor: IChefActorService,
+    dayCycle: IDayCycleService,
     exteriorRenderer: ExteriorRenderer,
     tileRenderer: IsoTileRenderer,
     furnitureRenderer: FurnitureRenderer,
@@ -66,6 +69,7 @@ export class CafeSceneRenderer {
     this.customerService = customerService;
     this.staffService = staffService;
     this.chefActor = chefActor;
+    this.dayCycle = dayCycle;
     this.exteriorRenderer = exteriorRenderer;
     this.tileRenderer = tileRenderer;
     this.furnitureRenderer = furnitureRenderer;
@@ -103,6 +107,11 @@ export class CafeSceneRenderer {
     this.renderWalkableFloorDecor();
     this.renderDepthSortedWorld();
     this.renderBuildGhost();
+    const ambientTint = this.dayCycle.getAmbientTint();
+    if (ambientTint) {
+      this.ctx.fillStyle = ambientTint;
+      this.ctx.fillRect(0, 0, width, height);
+    }
     this.particles.render(this.ctx);
   }
 

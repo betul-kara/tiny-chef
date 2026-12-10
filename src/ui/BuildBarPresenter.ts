@@ -9,13 +9,15 @@ type BuildTab = 'furniture' | 'wall' | 'floor';
 
 /**
  * Presents the bottom Build & Decorate dock with Furniture, Wall Theme, Floor Theme tabs,
- * real item rotation, and Room Expansion controls.
+ * Storage (Inventory), 50% Sell Refund, real rotation, and Room Expansion controls.
  */
 export class BuildBarPresenter {
   private readonly toggleBtn: HTMLButtonElement;
   private readonly panelEl: HTMLElement;
   private readonly catalogEl: HTMLElement;
   private readonly expandBtn: HTMLButtonElement;
+  private readonly storeBtn: HTMLButtonElement;
+  private readonly sellBtn: HTMLButtonElement;
   private readonly rotateBtn: HTMLButtonElement;
   private readonly cancelBtn: HTMLButtonElement;
   private readonly tabFurnitureBtn: HTMLButtonElement;
@@ -56,6 +58,8 @@ export class BuildBarPresenter {
     this.panelEl = document.getElementById('build-panel') as HTMLElement;
     this.catalogEl = document.getElementById('build-catalog') as HTMLElement;
     this.expandBtn = document.getElementById('btn-build-expand') as HTMLButtonElement;
+    this.storeBtn = document.getElementById('btn-build-store') as HTMLButtonElement;
+    this.sellBtn = document.getElementById('btn-build-sell') as HTMLButtonElement;
     this.rotateBtn = document.getElementById('btn-build-rotate') as HTMLButtonElement;
     this.cancelBtn = document.getElementById('btn-build-cancel') as HTMLButtonElement;
     this.tabFurnitureBtn = document.getElementById('tab-build-furniture') as HTMLButtonElement;
@@ -69,6 +73,8 @@ export class BuildBarPresenter {
       this.expansionService.tryExpand();
       this.render();
     });
+    this.storeBtn.addEventListener('click', () => this.buildService.storeMovingItem());
+    this.sellBtn.addEventListener('click', () => this.buildService.sellMovingItem());
     this.rotateBtn.addEventListener('click', () => this.buildService.rotatePreview());
     this.cancelBtn.addEventListener('click', () => {
       this.buildService.cancelSelection();
@@ -81,6 +87,7 @@ export class BuildBarPresenter {
 
     this.eventBus.on('build:modeChanged', () => this.render());
     this.eventBus.on('build:itemPlaced', () => this.render());
+    this.eventBus.on('build:inventoryChanged', () => this.render());
     this.eventBus.on('theme:changed', () => this.render());
     this.eventBus.on('room:expanded', () => this.render());
     this.eventBus.on('economy:changed', () => this.render());
@@ -110,6 +117,8 @@ export class BuildBarPresenter {
     this.rotateBtn.hidden = this.activeTab !== 'furniture';
     this.cancelBtn.hidden = this.activeTab !== 'furniture';
 
+    this.renderMovingActions();
+
     this.tabFurnitureBtn.textContent = `🪑 ${this.i18n.t('build.tabFurniture')}`;
     this.tabWallBtn.textContent = `🎨 ${this.i18n.t('build.tabWalls')}`;
     this.tabFloorBtn.textContent = `🟫 ${this.i18n.t('build.tabFloors')}`;
@@ -122,6 +131,19 @@ export class BuildBarPresenter {
     if (active) {
       this.renderCatalog();
     }
+  }
+
+  private renderMovingActions(): void {
+    const movingId = this.buildService.movingInstanceId;
+    const isMoving = Boolean(movingId) && this.activeTab === 'furniture';
+    this.storeBtn.hidden = !isMoving;
+    this.sellBtn.hidden = !isMoving;
+    if (!isMoving || !movingId) return;
+
+    const refund = this.buildService.getSellRefund(movingId);
+    const refundLabel = refund.gems > 0 ? `${refund.gems} 💎` : `$${refund.cash}`;
+    this.storeBtn.textContent = `📦 ${this.i18n.t('build.store')}`;
+    this.sellBtn.textContent = `💰 ${this.i18n.t('build.sell', { amount: refundLabel })}`;
   }
 
   private renderExpandButton(): void {
@@ -172,11 +194,22 @@ export class BuildBarPresenter {
       btn.classList.add('is-selected');
     }
 
+    const storedCount = this.buildService.getInventoryCount(def.id);
     const gemCost = def.gemCost ?? 0;
-    btn.disabled = !this.economy.canAfford(def.cost, gemCost);
+    btn.disabled = storedCount === 0 && !this.economy.canAfford(def.cost, gemCost);
 
-    const priceText = gemCost > 0 ? `💎 ${gemCost}` : `$${def.cost}`;
-    const priceClass = gemCost > 0 ? 'catalog-price is-gem' : 'catalog-price';
+    const priceText =
+      storedCount > 0
+        ? `📦 x${storedCount}`
+        : gemCost > 0
+          ? `💎 ${gemCost}`
+          : `$${def.cost}`;
+    const priceClass =
+      storedCount > 0
+        ? 'catalog-price is-stored'
+        : gemCost > 0
+          ? 'catalog-price is-gem'
+          : 'catalog-price';
 
     btn.innerHTML = `
       <span class="catalog-icon">${def.icon}</span>

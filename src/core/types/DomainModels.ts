@@ -1,9 +1,12 @@
 import { FacingDirection, FurnitureCategory, MissionMetric } from './GameEnums';
 import { GridPoint } from './GridPoint';
 
+export type CookingStationType = 'espresso_machine' | 'bakery_oven' | 'stove';
+
 export interface RecipeDefinition {
   readonly id: string;
   readonly nameKey: string;
+  readonly station: CookingStationType;
   readonly icon: string;
   readonly accentColor: string;
   readonly cookSeconds: number;
@@ -33,6 +36,23 @@ export interface MissionDefinition {
   readonly cashReward: number;
   readonly gemReward: number;
   readonly xpReward: number;
+}
+
+export interface AchievementDefinition {
+  readonly id: string;
+  readonly titleKey: string;
+  readonly descKey: string;
+  readonly icon: string;
+  readonly target: number;
+  readonly cashReward: number;
+  readonly gemReward: number;
+}
+
+export interface AchievementSnapshot {
+  readonly definition: AchievementDefinition;
+  readonly progress: number;
+  readonly isCompleted: boolean;
+  readonly isClaimed: boolean;
 }
 
 export interface AvatarItemDefinition {
@@ -109,13 +129,14 @@ export interface GameEventMap {
   'cooking:ready': { stoveId: string; recipeId: string };
   'cooking:collected': { stoveId: string; counterId: string; recipeId: string; isFresh: boolean };
   'mastery:upgraded': { recipeId: string; stars: number };
-  'customer:served': { tableId: string; recipeId: string; revenue: number; wasFresh: boolean };
+  'customer:served': { tableId: string; recipeId: string; revenue: number; wasFresh: boolean; wasVip: boolean };
   'table:cleaned': { tableId: string };
   'staff:changed': void;
   'staff:hired': { count: number };
   'staff:upgraded': { level: number };
   'build:modeChanged': { active: boolean };
   'build:itemPlaced': { definitionId: string; isNewPurchase: boolean };
+  'build:inventoryChanged': void;
   'room:expanded': { size: number; tier: number };
   'avatar:changed': void;
   'theme:changed': void;
@@ -125,9 +146,10 @@ export interface GameEventMap {
   'booster:changed': void;
   'mission:updated': void;
   'mission:claimed': { missionId: string; cashReward: number; gemReward: number };
+  'achievements:updated': void;
   'retention:offlineReady': OfflineEarningsPayload;
   'retention:dailyUpdated': void;
-  'ui:openRecipeModal': { stoveId: string };
+  'ui:openRecipeModal': { stoveId: string; stationType: CookingStationType };
   'ui:toast': ToastPayload;
   'vfx:floatingText': FloatingTextPayload;
   'vfx:burst': BurstEffectPayload;

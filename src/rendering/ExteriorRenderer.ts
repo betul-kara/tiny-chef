@@ -1,4 +1,5 @@
 import { IGridMap } from '../core/interfaces/IGridMap';
+import { IDayCycleService } from '../core/interfaces/IPhase4Services';
 import { IIsometricProjector } from '../core/interfaces/IServices';
 
 /**
@@ -10,10 +11,12 @@ import { IIsometricProjector } from '../core/interfaces/IServices';
 export class ExteriorRenderer {
   private readonly gridMap: IGridMap;
   private readonly projector: IIsometricProjector;
+  private readonly dayCycle: IDayCycleService;
 
-  constructor(gridMap: IGridMap, projector: IIsometricProjector) {
+  constructor(gridMap: IGridMap, projector: IIsometricProjector, dayCycle: IDayCycleService) {
     this.gridMap = gridMap;
     this.projector = projector;
+    this.dayCycle = dayCycle;
   }
 
   public render(ctx: CanvasRenderingContext2D, width: number, height: number, timeSec: number): void {
@@ -252,10 +255,10 @@ export class ExteriorRenderer {
       ctx.lineTo(p.x, p.y - 36);
       ctx.stroke();
 
-      const glow = 0.22 + Math.sin(timeSec * 2.5 + col) * 0.05;
-      ctx.fillStyle = `rgba(254, 240, 138, ${glow})`;
+      const glow = 0.2 + this.dayCycle.eveningGlowStrength * 0.35 + Math.sin(timeSec * 2.5 + col) * 0.05;
+      ctx.fillStyle = `rgba(254, 240, 138, ${glow.toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(p.x, p.y - 38, 16, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y - 38, 16 + this.dayCycle.eveningGlowStrength * 14, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#fef08a';

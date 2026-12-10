@@ -3,9 +3,10 @@ import { CustomerEntity } from '../../entities/CustomerEntity';
 import { StoveEntity } from '../../entities/StoveEntity';
 import { TableEntity } from '../../entities/TableEntity';
 import { WaiterEntity } from '../../entities/WaiterEntity';
-import { PlacedFurniture } from '../types/DomainModels';
+import { CookingStationType, PlacedFurniture } from '../types/DomainModels';
 import { CafeStatusSaveData } from './ICafeSoulServices';
 import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
+import { AchievementSaveData } from './IPhase4Services';
 import { RoomThemeSaveData } from './IThemeAndMusic';
 import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
 
@@ -15,6 +16,7 @@ import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
 export interface ICounterStorage {
   getCounters(): readonly CounterEntity[];
   getStockedRecipeIds(): string[];
+  getOwnedStationTypes(): Set<CookingStationType>;
   findCounterWithFood(preferredRecipeId?: string): CounterEntity | undefined;
   findCounterWithExactRecipe(recipeId: string): CounterEntity | undefined;
   takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null;
@@ -23,10 +25,14 @@ export interface ICounterStorage {
 export interface ICookingService extends IUpdatable, ICounterStorage {
   readonly lastCookedRecipeId: string;
   registerStove(furnitureId: string): void;
+  unregisterStove(furnitureId: string): boolean;
   registerCounter(furnitureId: string): void;
+  unregisterCounter(furnitureId: string): boolean;
   getStoves(): readonly StoveEntity[];
   getStove(furnitureId: string): StoveEntity | undefined;
+  getOwnedStationTypes(): Set<CookingStationType>;
   findIdleStove(): StoveEntity | undefined;
+  findIdleStoveForStation(station: CookingStationType): StoveEntity | undefined;
   hasEmptyCounter(): boolean;
   hasActiveCooking(): boolean;
   handleStoveClick(furnitureId: string): void;
@@ -36,6 +42,7 @@ export interface ICookingService extends IUpdatable, ICounterStorage {
 
 export interface ICustomerService extends IUpdatable {
   registerTable(furnitureId: string): void;
+  unregisterTable(furnitureId: string): boolean;
   getTables(): readonly TableEntity[];
   getTable(furnitureId: string): TableEntity | undefined;
   getCustomers(): readonly CustomerEntity[];
@@ -82,6 +89,8 @@ export interface GameSaveSnapshot {
   theme?: RoomThemeSaveData;
   cafeStatus?: CafeStatusSaveData;
   retention?: RetentionSaveData;
+  inventory?: Record<string, number>;
+  achievements?: AchievementSaveData;
 }
 
 export interface ISaveService {

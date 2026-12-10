@@ -83,4 +83,11 @@ export interface IBuildService {
   cancelSelection(): void;
   canPlaceAt(tile: GridPoint): { valid: boolean; reasonKey?: string };
   tryPlaceAt(tile: GridPoint): boolean;
+  getInventoryCount(definitionId: string): number;
+  getSellRefund(instanceId: string): { cash: number; gems: number };
+  canRemoveMovingItem(): { allowed: boolean; reasonKey?: string };
+  storeMovingItem(): boolean;
+  sellMovingItem(): boolean;
+  serializeInventory(): Record<string, number>;
+  hydrateInventory(data: Record<string, number>): void;
 }

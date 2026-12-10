@@ -1,8 +1,9 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
+import { IDayCycleService } from '../core/interfaces/IPhase4Services';
 import { IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
-import { FacingDirection, StoveState } from '../core/types/GameEnums';
+import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { ScreenPoint } from '../core/types/GridPoint';
 import { DishIconRenderer } from './DishIconRenderer';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
@@ -11,23 +12,26 @@ const BOUNCE_DURATION_MS = 240;
 
 /**
  * Draws detailed isometric cartoon furniture with real directional rotation (FacingDirection),
- * click squash-and-stretch bounce feedback, and station status overlays.
+ * click squash-and-stretch bounce feedback, day/evening lighting bloom, and station overlays.
  */
 export class FurnitureRenderer {
   private readonly projector: IIsometricProjector;
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
+  private readonly dayCycle: IDayCycleService;
   private readonly bounceStartMs = new Map<string, number>();
 
   constructor(
     projector: IIsometricProjector,
     cookingService: ICookingService,
     customerService: ICustomerService,
+    dayCycle: IDayCycleService,
     eventBus: IEventBus,
   ) {
     this.projector = projector;
     this.cookingService = cookingService;
     this.customerService = customerService;
+    this.dayCycle = dayCycle;
 
     eventBus.on('vfx:bounce', ({ instanceId }) => {
       this.bounceStartMs.set(instanceId, performance.now());
@@ -86,6 +90,12 @@ export class FurnitureRenderer {
     timeSec: number,
   ): void {
     switch (item.definitionId) {
+      case 'espresso_machine':
+        this.drawEspressoMachineBody(ctx, origin, item.instanceId, timeSec);
+        break;
+      case 'bakery_oven':
+        this.drawBakeryOvenBody(ctx, origin, item.instanceId);
+        break;
       case 'stove':
         this.drawStoveBody(ctx, origin, item.instanceId);
         break;
@@ -94,6 +104,15 @@ export class FurnitureRenderer {
         break;
       case 'table':
         this.drawTableBody(ctx, origin, item.facing, item.instanceId);
+        break;
+      case 'coffee_cart':
+        this.drawCoffeeCart(ctx, origin);
+        break;
+      case 'armchair':
+        this.drawArmchair(ctx, origin);
+        break;
+      case 'hedge_divider':
+        this.drawHedgeDivider(ctx, origin);
         break;
       case 'plant':
         this.drawPlant(ctx, origin);
@@ -133,8 +152,8 @@ export class FurnitureRenderer {
     item: PlacedFurniture,
     timeSec: number,
   ): void {
-    if (item.definitionId === 'stove') {
-      this.drawStoveOverlay(ctx, origin, item.instanceId, timeSec);
+    if (item.category === FurnitureCategory.Stove) {
+      this.drawStoveOverlay(ctx, origin, item.instanceId, item.definitionId, timeSec);
     } else if (item.definitionId === 'counter') {
       this.drawCounterOverlay(ctx, origin, item.instanceId);
     } else if (item.definitionId === 'table') {
@@ -176,6 +195,85 @@ export class FurnitureRenderer {
     ctx.fill();
   }
 
+  private drawEspressoMachineBody(
+    ctx: CanvasRenderingContext2D,
+    center: ScreenPoint,
+    instanceId: string,
+    timeSec: number,
+  ): void {
+    this.drawContactShadow(ctx, 34, 17, 5);
+    // Warm counter base + glossy Italian espresso machine casing on top
+    IsoDrawHelpers.drawIsoBox(ctx, center, 64, 32, 22, '#f5ebe0', '#a98467', '#8b5e3c');
+    IsoDrawHelpers.drawIsoBox(
+      ctx,
+      { x: center.x, y: center.y - 22 },
+      46,
+      22,
+      22,
+      '#cbd5e1',
+      '#b91c1c',
+      '#991b1b',
+    );
+
+    // Chrome group heads & portafilters
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(center.x + 6, center.y - 31, 6, 5);
+    ctx.fillRect(center.x + 15, center.y - 35, 6, 5);
+
+    // Stacked tiny white espresso cups on top warmer tray
+    for (const [cx, cy] of [
+      [-6, -47],
+      [2, -45],
+    ]) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(center.x + cx, center.y + cy, 6, 6, 1.5);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    const stove = this.cookingService.getStove(instanceId);
+    if (stove?.state === StoveState.Cooking) {
+      const pulse = 0.55 + Math.sin(timeSec * 10) * 0.25;
+      ctx.fillStyle = `rgba(34, 197, 94, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(center.x + 12, center.y - 40, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawBakeryOvenBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string): void {
+    this.drawContactShadow(ctx, 35, 17, 5);
+    // Warm cream & terracotta brick deck oven
+    IsoDrawHelpers.drawIsoBox(ctx, center, 64, 32, 40, '#f5ebe0', '#d97706', '#b45309');
+
+    const stove = this.cookingService.getStove(instanceId);
+    const isCooking = stove?.state === StoveState.Cooking;
+    const glowBoost = isCooking ? 1 : this.dayCycle.eveningGlowStrength * 0.4;
+
+    // Arched bakery oven window on front-right face
+    ctx.fillStyle = isCooking ? '#f97316' : '#334155';
+    ctx.beginPath();
+    ctx.moveTo(center.x + 5, center.y - 12);
+    ctx.lineTo(center.x + 25, center.y - 22);
+    ctx.lineTo(center.x + 25, center.y - 34);
+    ctx.quadraticCurveTo(center.x + 15, center.y - 38, center.x + 5, center.y - 25);
+    ctx.closePath();
+    ctx.fill();
+
+    if (glowBoost > 0.1) {
+      ctx.fillStyle = `rgba(253, 224, 71, ${(0.55 * glowBoost).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(center.x + 15, center.y - 22, 6, 4, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Small bakery chimney vent on top
+    IsoDrawHelpers.drawIsoBox(ctx, { x: center.x - 12, y: center.y - 42 }, 14, 7, 9, '#94a3b8', '#64748b', '#475569');
+  }
+
   private drawStoveBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string): void {
     this.drawContactShadow(ctx, 35, 17, 5);
     IsoDrawHelpers.drawIsoBox(ctx, center, 66, 33, 34, '#fffaf5', '#e8dfd5', '#d6c8ba');
@@ -183,7 +281,6 @@ export class FurnitureRenderer {
     const stove = this.cookingService.getStove(instanceId);
     const isCooking = stove?.state === StoveState.Cooking;
 
-    // 4 crisp stove burners + grates
     const burners: readonly [number, number][] = [
       [-11, -34],
       [11, -31],
@@ -197,7 +294,6 @@ export class FurnitureRenderer {
       ctx.fill();
     }
 
-    // Metallic skillet/pan sitting on burner while cooking
     if (isCooking) {
       ctx.fillStyle = 'rgba(249, 115, 22, 0.45)';
       ctx.beginPath();
@@ -217,7 +313,6 @@ export class FurnitureRenderer {
       ctx.stroke();
     }
 
-    // Control knobs along front lip
     for (let i = 0; i < 3; i += 1) {
       ctx.fillStyle = '#64748b';
       ctx.beginPath();
@@ -225,7 +320,6 @@ export class FurnitureRenderer {
       ctx.fill();
     }
 
-    // Oven door glass window + baking glow + chrome handle
     ctx.fillStyle = isCooking ? '#ea580c' : '#334155';
     ctx.beginPath();
     ctx.moveTo(center.x + 6, center.y - 14);
@@ -254,31 +348,38 @@ export class FurnitureRenderer {
     ctx.stroke();
   }
 
-  private drawStoveOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string, timeSec: number): void {
+  private drawStoveOverlay(
+    ctx: CanvasRenderingContext2D,
+    center: ScreenPoint,
+    instanceId: string,
+    definitionId: string,
+    timeSec: number,
+  ): void {
     const stove = this.cookingService.getStove(instanceId);
     if (!stove) return;
 
     if (stove.state === StoveState.Idle) {
       const pulse = 0.85 + Math.sin(timeSec * 4) * 0.15;
+      const idleIcon = definitionId === 'espresso_machine' ? '☕' : definitionId === 'bakery_oven' ? '🥐' : '🍳';
       ctx.save();
       ctx.globalAlpha = pulse;
-      IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 62, 34, 24, 12, '#fff7ed', '#f97316');
+      IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 64, 34, 24, 12, '#fff7ed', '#f97316');
       ctx.font = '15px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🍳', center.x, center.y - 61);
+      ctx.fillText(idleIcon, center.x, center.y - 63);
       ctx.restore();
       return;
     }
 
     if (stove.state === StoveState.Cooking) {
-      this.drawProgressRing(ctx, center.x, center.y - 60, stove.progress, '#f97316', stove.activeRecipeId ?? 'espresso');
+      this.drawProgressRing(ctx, center.x, center.y - 62, stove.progress, '#f97316', stove.activeRecipeId ?? 'espresso');
     } else {
       const bob = Math.sin(timeSec * 6) * 4;
       const borderColor = stove.isFresh ? '#f59e0b' : '#22c55e';
       const fillColor = stove.isFresh ? '#fef3c7' : '#dcfce7';
-      IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 66 + bob, 44, 30, 15, fillColor, borderColor);
-      DishIconRenderer.drawDish(ctx, stove.activeRecipeId ?? 'espresso', center.x, center.y - 66 + bob, 0.9, false);
+      IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 68 + bob, 44, 30, 15, fillColor, borderColor);
+      DishIconRenderer.drawDish(ctx, stove.activeRecipeId ?? 'espresso', center.x, center.y - 68 + bob, 0.9, false);
     }
   }
 
@@ -286,7 +387,6 @@ export class FurnitureRenderer {
     this.drawContactShadow(ctx, 36, 18, 5);
     IsoDrawHelpers.drawIsoBox(ctx, center, 68, 34, 30, '#fff7ed', '#5fa8d3', '#3f84ad');
 
-    // Wood counter lip & recessed glass display sneeze-guard
     ctx.strokeStyle = '#b07d4f';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
@@ -320,7 +420,6 @@ export class FurnitureRenderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Pass includePlate = false because the counter already draws its serving platter!
     DishIconRenderer.drawDish(ctx, counter.stock.recipeId, center.x, center.y - 36, 1.0, false);
 
     const badgeColor = counter.stock.isFresh ? '#f59e0b' : '#2563eb';
@@ -341,16 +440,12 @@ export class FurnitureRenderer {
     this.drawContactShadow(ctx, 27, 13, 5);
     const dir = facing === FacingDirection.North || facing === FacingDirection.East ? -1 : 1;
 
-    // Back chair with cushion & backrest
     this.drawChair(ctx, center.x - 20 * dir, center.y - 7);
-    // Table pedestal & wood tabletop
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y + 4 }, 14, 7, 20, '#8d5524', '#6f411a', '#593312');
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 16 }, 54, 27, 7, '#fff7ed', '#e7c6a5', '#d4a373');
-    // Cozy bistro table runner
     IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 34, 15, '#ef4444', '#b91c1c', 1);
     IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 22, 9, '#fef2f2');
 
-    // Tiny bud vase centerpiece when table has no served food
     const table = this.customerService.getTable(instanceId);
     if (table && !table.servedRecipeId && !table.isDirty) {
       ctx.fillStyle = '#38bdf8';
@@ -361,13 +456,11 @@ export class FurnitureRenderer {
       ctx.fill();
     }
 
-    // Front chair
     this.drawChair(ctx, center.x + 20 * dir, center.y + 8);
   }
 
   private drawChair(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     IsoDrawHelpers.drawIsoBox(ctx, { x, y }, 15, 7.5, 11, '#f8fafc', '#d4a373', '#b07d4f');
-    // Upright chair backrest
     ctx.fillStyle = '#9c6644';
     ctx.strokeStyle = '#3a2a22';
     ctx.lineWidth = 1.3;
@@ -390,6 +483,58 @@ export class FurnitureRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('🧽', center.x, center.y - 43 + bob);
+    }
+  }
+
+  private drawCoffeeCart(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
+    this.drawContactShadow(ctx, 30, 15, 5);
+    // Wheels + oak bar cart body
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(center.x - 16, center.y + 3, 4.5, 0, Math.PI * 2);
+    ctx.arc(center.x + 14, center.y + 4, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    IsoDrawHelpers.drawIsoBox(ctx, center, 54, 26, 28, '#fef3c7', '#b45309', '#92400e');
+    // Brass push handle & syrup bottles
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(center.x - 24, center.y - 26);
+    ctx.lineTo(center.x - 30, center.y - 34);
+    ctx.stroke();
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(center.x - 6, center.y - 38, 5, 10);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(center.x + 2, center.y - 36, 5, 9);
+  }
+
+  private drawArmchair(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
+    this.drawContactShadow(ctx, 24, 12, 4);
+    // Plush velvet seat + armrests + backrest + cozy throw pillow
+    IsoDrawHelpers.drawIsoBox(ctx, center, 44, 22, 14, '#f472b6', '#db2777', '#be185d');
+    IsoDrawHelpers.drawIsoBox(ctx, { x: center.x - 8, y: center.y - 10 }, 28, 10, 18, '#f472b6', '#be185d', '#9d174d');
+    ctx.fillStyle = '#fef3c7';
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(center.x - 4, center.y - 22, 11, 10, 3);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  private drawHedgeDivider(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
+    this.drawContactShadow(ctx, 28, 14, 4);
+    IsoDrawHelpers.drawIsoBox(ctx, center, 56, 22, 12, '#d4a373', '#b07d4f', '#8d5b34');
+    IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 12 }, 52, 18, 18, '#4bb55d', '#3c9d4e', '#2d7a3b');
+    ctx.fillStyle = '#fef08a';
+    for (const [dx, dy] of [
+      [-12, -26],
+      [4, -29],
+      [14, -22],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(center.x + dx, center.y + dy, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -440,10 +585,11 @@ export class FurnitureRenderer {
     ctx.lineTo(center.x, center.y - 46);
     ctx.stroke();
 
-    const glowAlpha = 0.22 + Math.sin(timeSec * 3) * 0.05;
-    ctx.fillStyle = `rgba(255, 214, 102, ${glowAlpha})`;
+    const eveningBoost = this.dayCycle.eveningGlowStrength * 0.25;
+    const glowAlpha = 0.22 + eveningBoost + Math.sin(timeSec * 3) * 0.05;
+    ctx.fillStyle = `rgba(255, 214, 102, ${glowAlpha.toFixed(2)})`;
     ctx.beginPath();
-    ctx.arc(center.x, center.y - 48, 30, 0, Math.PI * 2);
+    ctx.arc(center.x, center.y - 48, 30 + this.dayCycle.eveningGlowStrength * 12, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#f4a261';
@@ -461,10 +607,8 @@ export class FurnitureRenderer {
 
   private drawBookshelf(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
     this.drawContactShadow(ctx, 30, 15, 4);
-    // Warm oak cabinet shell
     IsoDrawHelpers.drawIsoBox(ctx, center, 52, 24, 52, '#c89b6b', '#8d5b34', '#704523');
 
-    // Three recessed dark shelf alcoves along the right-facing isometric panel
     const shelfOffsets = [-11, -24, -37];
     const bookColors = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7'];
 
@@ -479,7 +623,6 @@ export class FurnitureRenderer {
       ctx.closePath();
       ctx.fill();
 
-      // Colorful upright books of varied heights on each shelf
       for (let b = 0; b < 4; b += 1) {
         const bx = center.x + 5 + b * 4.5;
         const by = baseY - 1 - b * 2.2;
@@ -489,7 +632,6 @@ export class FurnitureRenderer {
       }
     }
 
-    // Cozy tiny ceramic mug & mini plant sitting on top of the bookshelf
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(center.x - 8, center.y - 59, 6, 6);
     ctx.fillStyle = '#2d936c';
@@ -500,12 +642,10 @@ export class FurnitureRenderer {
 
   private drawJukebox(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {
     this.drawContactShadow(ctx, 27, 14, 4);
-    // Retro mahogany cabinet
     IsoDrawHelpers.drawIsoBox(ctx, center, 46, 23, 38, '#b45309', '#92400e', '#78350f');
 
-    // Classic glowing neon arch dome
-    const neonPulse = 0.78 + Math.sin(timeSec * 5) * 0.22;
-    ctx.fillStyle = `rgba(251, 146, 60, ${neonPulse})`;
+    const neonPulse = 0.78 + this.dayCycle.eveningGlowStrength * 0.2 + Math.sin(timeSec * 5) * 0.16;
+    ctx.fillStyle = `rgba(251, 146, 60, ${Math.min(1, neonPulse).toFixed(2)})`;
     ctx.strokeStyle = '#fde047';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
@@ -514,7 +654,6 @@ export class FurnitureRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Inner glass window showing a spinning black vinyl record!
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
     ctx.arc(center.x, center.y - 40, 10, Math.PI, 0);
@@ -526,7 +665,6 @@ export class FurnitureRenderer {
     ctx.arc(center.x, center.y - 42, 3.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Golden speaker grille bars on lower front-right face
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 1.8;
     for (let i = 0; i < 3; i += 1) {
@@ -541,7 +679,6 @@ export class FurnitureRenderer {
   private drawFountain(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {
     this.drawContactShadow(ctx, 30, 15, 4);
     IsoDrawHelpers.drawIsoBox(ctx, center, 56, 28, 14, '#f1f5f9', '#cbd5e1', '#94a3b8');
-    // Turquoise basin water + animated ripple
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath();
     ctx.ellipse(center.x, center.y - 14, 21, 10, 0, 0, Math.PI * 2);
@@ -554,7 +691,6 @@ export class FurnitureRenderer {
     ctx.ellipse(center.x, center.y - 14, 6 + ripple, 3 + ripple * 0.5, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Upper tier pedestal + dual sparkling water arcs
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 14 }, 20, 10, 14, '#e2e8f0', '#cbd5e1', '#94a3b8');
     const arcBob = Math.sin(timeSec * 8) * 2.5;
     ctx.strokeStyle = '#bae6fd';
@@ -569,11 +705,9 @@ export class FurnitureRenderer {
 
   private drawGoldStatue(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {
     this.drawContactShadow(ctx, 22, 11, 4);
-    // Marble pedestal + red velvet cushion
     IsoDrawHelpers.drawIsoBox(ctx, center, 34, 17, 18, '#f8fafc', '#cbd5e1', '#94a3b8');
     IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 18 }, 22, 11, '#dc2626', '#991b1b', 1.2);
 
-    // Hand-crafted golden chalice trophy
     const shine = Math.sin(timeSec * 4) * 1.2;
     const baseY = center.y - 22 + shine;
     ctx.fillStyle = '#f59e0b';
@@ -583,7 +717,6 @@ export class FurnitureRenderer {
     ctx.strokeRect(center.x - 5, baseY - 3, 10, 4);
     ctx.fillRect(center.x - 2, baseY - 10, 4, 7);
 
-    // Chalice cup + handles
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
     ctx.moveTo(center.x - 9, baseY - 24);

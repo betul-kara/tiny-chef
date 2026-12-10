@@ -3,11 +3,19 @@ import { IPlatformService, IRecipeMasteryService } from '../core/interfaces/IFea
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
-import { RecipeDefinition } from '../core/types/DomainModels';
+import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
+import { DishIconRenderer } from '../rendering/DishIconRenderer';
 import { DialogHelpers } from './DialogHelpers';
 
+const STATION_TITLE_KEYS: Record<CookingStationType, string> = {
+  espresso_machine: 'furniture.espressoMachine',
+  bakery_oven: 'furniture.bakeryOven',
+  stove: 'furniture.stove',
+};
+
 /**
- * Native <dialog> recipe picker with 10 dishes, unlock badges, and 1★–3★ Recipe Mastery stats.
+ * Native <dialog> station-filtered recipe picker with crisp 2D vector dish canvases
+ * and 1★–3★ Recipe Mastery stats.
  */
 export class RecipeModalPresenter {
   private readonly dialog: HTMLDialogElement;
@@ -24,6 +32,7 @@ export class RecipeModalPresenter {
   private readonly eventBus: IEventBus;
 
   private activeStoveId: string | null = null;
+  private activeStationType: CookingStationType = 'stove';
 
   constructor(
     recipeRepo: IRecipeRepository,
@@ -54,24 +63,28 @@ export class RecipeModalPresenter {
       this.activeStoveId = null;
     });
 
-    this.eventBus.on('ui:openRecipeModal', ({ stoveId }) => this.openForStove(stoveId));
+    this.eventBus.on('ui:openRecipeModal', ({ stoveId, stationType }) => {
+      this.openForStove(stoveId, stationType);
+    });
     this.eventBus.on('locale:changed', () => {
       if (this.dialog.open) this.renderRecipes();
     });
   }
 
-  private openForStove(stoveId: string): void {
+  private openForStove(stoveId: string, stationType: CookingStationType): void {
     this.activeStoveId = stoveId;
+    this.activeStationType = stationType;
     this.renderRecipes();
     DialogHelpers.openModal(this.dialog, this.platform);
   }
 
   private renderRecipes(): void {
-    this.titleEl.textContent = this.i18n.t('recipe.modalTitle');
+    const stationName = this.i18n.t(STATION_TITLE_KEYS[this.activeStationType]);
+    this.titleEl.textContent = `${stationName} · ${this.i18n.t('recipe.modalTitle')}`;
     this.closeBtn.textContent = this.i18n.t('recipe.close');
     this.listEl.replaceChildren();
 
-    for (const recipe of this.recipeRepo.getAll()) {
+    for (const recipe of this.recipeRepo.getByStation(this.activeStationType)) {
       this.listEl.appendChild(this.createRecipeCard(recipe));
     }
   }
@@ -94,9 +107,10 @@ export class RecipeModalPresenter {
         ? this.i18n.t('recipe.free')
         : this.i18n.t('recipe.cost', { cost: recipe.cookCost });
 
+    const canvas = this.createDishCanvas(recipe.id);
+
     card.innerHTML = `
       <span class="recipe-stars">${starText}</span>
-      <span class="recipe-icon">${recipe.icon}</span>
       <span class="recipe-name">${this.i18n.t(recipe.nameKey)}</span>
       <span class="recipe-meta">
         ⏱ ${this.i18n.t('recipe.cookTime', { seconds: effectiveTime })} ·
@@ -105,6 +119,7 @@ export class RecipeModalPresenter {
       <span class="recipe-profit">${this.i18n.t('recipe.profit', { price: effectivePrice })}</span>
       <span class="recipe-cta">${ctaLabel}</span>
     `;
+    card.insertBefore(canvas, card.children[1]);
 
     card.addEventListener('click', () => {
       if (this.activeStoveId && this.cookingService.startCooking(this.activeStoveId, recipe.id)) {
@@ -113,5 +128,22 @@ export class RecipeModalPresenter {
     });
 
     return card;
+  }
+
+  private createDishCanvas(recipeId: string): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = 72;
+    const cssH = 54;
+    canvas.width = cssW * dpr;
+    canvas.height = cssH * dpr;
+    canvas.className = 'recipe-canvas';
+
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.scale(dpr, dpr);
+      DishIconRenderer.drawDish(ctx, recipeId, cssW * 0.5, cssH * 0.56, 1.85, true);
+    }
+    return canvas;
   }
 }
