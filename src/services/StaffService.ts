@@ -200,10 +200,30 @@ export class StaffService implements IStaffService {
   }
 
   private pickSousChefRecipe(): string {
-    const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
     const stocked = new Set(this.cooking.getStockedRecipeIds());
+    const cookingNow = new Set(
+      this.cooking
+        .getStoves()
+        .map((s) => s.activeRecipeId)
+        .filter((id): id is string => Boolean(id)),
+    );
+
+    // Prioritize cooking what waiting guests actually ordered
+    for (const guest of this.customerService.getWaitingCustomers()) {
+      const recipe = this.recipeRepo.getById(guest.desiredRecipeId);
+      if (
+        recipe &&
+        !stocked.has(recipe.id) &&
+        !cookingNow.has(recipe.id) &&
+        this.economy.canAfford(recipe.cookCost)
+      ) {
+        return recipe.id;
+      }
+    }
+
+    const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
     const unstockedAffordable = unlocked.filter(
-      (r) => !stocked.has(r.id) && this.economy.canAfford(r.cookCost),
+      (r) => !stocked.has(r.id) && !cookingNow.has(r.id) && this.economy.canAfford(r.cookCost),
     );
     if (unstockedAffordable.length > 0) {
       return unstockedAffordable[Math.floor(Math.random() * unstockedAffordable.length)].id;
@@ -238,25 +258,25 @@ export class StaffService implements IStaffService {
   }
 
   private tryAssignServeTask(waiter: WaiterEntity): boolean {
-    const customer = this.customerService.findWaitingCustomer(true);
-    if (!customer) return false;
+    for (const customer of this.customerService.getWaitingCustomers(true)) {
+      const counter = this.cooking.findCounterWithExactRecipe(customer.desiredRecipeId);
+      if (!counter) continue;
 
-    const counter = this.cooking.findCounterWithFood(customer.desiredRecipeId);
-    if (!counter) return false;
+      const counterItem = this.gridMap.getFurnitureById(counter.furnitureId);
+      const table = this.customerService.getTable(customer.tableId);
+      if (!counterItem || !table) continue;
 
-    const counterItem = this.gridMap.getFurnitureById(counter.furnitureId);
-    const table = this.customerService.getTable(customer.tableId);
-    if (!counterItem || !table) return false;
+      const adjacent = this.gridMap.getAdjacentWalkableTile(counterItem.position);
+      if (!adjacent) continue;
 
-    const adjacent = this.gridMap.getAdjacentWalkableTile(counterItem.position);
-    if (!adjacent) return false;
+      const path = this.pathfinder.findPath(waiter.mover.currentGridPoint, adjacent);
+      if (path.length === 0) continue;
 
-    const path = this.pathfinder.findPath(waiter.mover.currentGridPoint, adjacent);
-    if (path.length === 0) return false;
-
-    table.claimedByWaiterId = waiter.id;
-    waiter.assignServeTask(counter.furnitureId, table.furnitureId, path);
-    return true;
+      table.claimedByWaiterId = waiter.id;
+      waiter.assignServeTask(counter.furnitureId, table.furnitureId, path);
+      return true;
+    }
+    return false;
   }
 
   private tryAssignCleanTask(waiter: WaiterEntity): boolean {

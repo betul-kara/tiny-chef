@@ -16,7 +16,6 @@ import { TableEntity } from '../entities/TableEntity';
 
 const SPAWN_INTERVAL_SECONDS = 3.1;
 const FRESH_TIP_MULTIPLIER = 1.25;
-const EXACT_MATCH_BONUS = 2;
 const GUEST_NAMES: readonly string[] = [
   'Maya', 'Leo', 'Ece', 'Sam', 'Nora', 'Can', 'Chloe', 'Mert', 'Lina', 'Eren',
 ];
@@ -105,14 +104,19 @@ export class CustomerService implements ICustomerService {
     return undefined;
   }
 
-  public findWaitingCustomer(unclaimedOnly = false): CustomerEntity | undefined {
+  public getWaitingCustomers(unclaimedOnly = false): readonly CustomerEntity[] {
+    const list: CustomerEntity[] = [];
     for (const customer of this.customers.values()) {
       if (customer.state !== CustomerState.WaitingForFood) continue;
       const table = this.tables.get(customer.tableId);
       if (unclaimedOnly && table?.claimedByWaiterId) continue;
-      return customer;
+      list.push(customer);
     }
-    return undefined;
+    return list;
+  }
+
+  public findWaitingCustomer(unclaimedOnly = false): CustomerEntity | undefined {
+    return this.getWaitingCustomers(unclaimedOnly)[0];
   }
 
   public findDirtyTable(unclaimedOnly = false): TableEntity | undefined {
@@ -135,10 +139,15 @@ export class CustomerService implements ICustomerService {
     const waiting = this.getWaitingCustomerAtTable(tableId);
     if (!waiting) return false;
 
-    const counter = this.counterStorage.findCounterWithFood(waiting.desiredRecipeId);
+    const counter = this.counterStorage.findCounterWithExactRecipe(waiting.desiredRecipeId);
     if (!counter) {
       this.audio.playError();
-      this.eventBus.emit('ui:toast', { message: this.i18n.t('hint.clickStove'), tone: 'info' });
+      const wanted = this.recipeRepo.getById(waiting.desiredRecipeId);
+      const recipeName = wanted ? this.i18n.t(wanted.nameKey) : waiting.desiredRecipeId;
+      this.eventBus.emit('ui:toast', {
+        message: this.i18n.t('toast.wrongDishMissing', { recipe: recipeName }),
+        tone: 'warning',
+      });
       return false;
     }
 
@@ -152,14 +161,13 @@ export class CustomerService implements ICustomerService {
     const table = this.tables.get(tableId);
     const customer = this.getWaitingCustomerAtTable(tableId);
     const recipe = this.recipeRepo.getById(recipeId);
-    if (!table || !customer || !recipe) return false;
+    if (!table || !customer || !recipe || customer.desiredRecipeId !== recipe.id) return false;
 
     const masteryPrice = recipe.sellPrice * this.mastery.getSellPriceMultiplier(recipe.id);
     const patienceBonus = customer.patienceRatio > 0.55 ? 2 : 0;
-    const matchBonus = customer.desiredRecipeId === recipe.id ? EXACT_MATCH_BONUS : 0;
     const freshFactor = isFresh ? FRESH_TIP_MULTIPLIER : 1;
     const globalMultiplier = this.rushHour.getCashMultiplier() * this.boosters.getCashMultiplier();
-    const revenue = Math.round((masteryPrice + patienceBonus + matchBonus) * freshFactor * globalMultiplier);
+    const revenue = Math.round((masteryPrice + patienceBonus) * freshFactor * globalMultiplier);
 
     table.serveDish(recipe.id);
     customer.startEating();
@@ -227,10 +235,10 @@ export class CustomerService implements ICustomerService {
     const path = this.pathfinder.findPath(this.gridMap.entranceTile, seatTile);
     if (path.length === 0) return;
 
-    const desiredRecipeId = this.pickDesiredRecipeId();
+    const isTutorialGuest = this.cafeStatus.servedEverCount === 0 && this.customers.size === 0;
+    const desiredRecipeId = this.pickDesiredRecipeId(isTutorialGuest);
     const appearance = APPEARANCES[this.customerSeq % APPEARANCES.length];
     const guestName = GUEST_NAMES[this.customerSeq % GUEST_NAMES.length];
-    const isTutorialGuest = this.cafeStatus.servedEverCount === 0 && this.customers.size === 0;
     const id = `guest_${this.customerSeq++}`;
     const customer = new CustomerEntity(
       id,
@@ -337,19 +345,17 @@ export class CustomerService implements ICustomerService {
   }
 
   /**
-   * Balanced order picker: rotates evenly across ALL distinct stocked recipes
-   * plus occasional craving for other unlocked menu dishes so guests never fixate on one item.
+   * Picks evenly across ALL unlocked menu recipes (except the tutorial starter guest who wants Espresso)
+   * so guests always ask for varied dishes regardless of what is currently stocked on counters.
    */
-  private pickDesiredRecipeId(): string {
-    const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
-    const stockedIds = this.counterStorage.getStockedRecipeIds();
-
-    let pool: string[];
-    if (stockedIds.length > 0 && Math.random() < 0.78) {
-      pool = stockedIds;
-    } else {
-      pool = unlocked.map((r) => r.id);
+  private pickDesiredRecipeId(isTutorialGuest: boolean): string {
+    if (isTutorialGuest) {
+      this.lastPickedRecipeId = 'espresso';
+      return 'espresso';
     }
+
+    const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
+    let pool = unlocked.map((r) => r.id);
 
     if (pool.length > 1 && this.lastPickedRecipeId) {
       const varied = pool.filter((id) => id !== this.lastPickedRecipeId);

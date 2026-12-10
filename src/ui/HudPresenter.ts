@@ -272,8 +272,12 @@ export class HudPresenter implements IUpdatable {
     const stoves = this.cooking.getStoves();
     if (stoves.some((s) => s.isReady)) return 'hint.collectStove';
 
+    const canServeMatch = this.customers
+      .getWaitingCustomers()
+      .some((c) => Boolean(this.cooking.findCounterWithExactRecipe(c.desiredRecipeId)));
+    if (canServeMatch) return 'hint.serveCustomer';
+
     const hasFood = Boolean(this.cooking.findCounterWithFood());
-    if (hasFood && this.customers.findWaitingCustomer()) return 'hint.serveCustomer';
     if (this.customers.findDirtyTable() && this.staff.getWaiters().length === 0) {
       return 'hint.cleanTable';
     }

@@ -112,6 +112,15 @@ export class CookingService implements ICookingService {
     return nonEmpty[Math.floor(Math.random() * nonEmpty.length)];
   }
 
+  public findCounterWithExactRecipe(recipeId: string): CounterEntity | undefined {
+    for (const counter of this.counters.values()) {
+      if (!counter.isEmpty && counter.stock?.recipeId === recipeId) {
+        return counter;
+      }
+    }
+    return undefined;
+  }
+
   public takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null {
     const counter = this.counters.get(counterId);
     return counter ? counter.takeOnePortion() : null;

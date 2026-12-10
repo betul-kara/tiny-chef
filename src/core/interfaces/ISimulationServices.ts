@@ -16,6 +16,7 @@ export interface ICounterStorage {
   getCounters(): readonly CounterEntity[];
   getStockedRecipeIds(): string[];
   findCounterWithFood(preferredRecipeId?: string): CounterEntity | undefined;
+  findCounterWithExactRecipe(recipeId: string): CounterEntity | undefined;
   takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null;
 }
 
@@ -39,6 +40,7 @@ export interface ICustomerService extends IUpdatable {
   getTable(furnitureId: string): TableEntity | undefined;
   getCustomers(): readonly CustomerEntity[];
   getWaitingCustomerAtTable(tableId: string): CustomerEntity | undefined;
+  getWaitingCustomers(unclaimedOnly?: boolean): readonly CustomerEntity[];
   findWaitingCustomer(unclaimedOnly?: boolean): CustomerEntity | undefined;
   findDirtyTable(unclaimedOnly?: boolean): TableEntity | undefined;
   handleTableClick(tableId: string): boolean;

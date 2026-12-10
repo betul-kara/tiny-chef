@@ -111,6 +111,7 @@
   "theme.floorSakura": "Sakura Karo",
   "toast.notEnoughCash": "Yeterli nakit yok!",
   "toast.notEnoughCurrency": "Yeterli nakit veya elmas yok!",
+  "toast.wrongDishMissing": "Bu müşteri {recipe} istiyor! Önce onu pişir.",
   "toast.noCounterSpace": "Boş servis tezgahı yok! Yeni tezgah koy veya boşalmasını bekle.",
   "toast.pathBlocked": "Yol tıkalı! Kapıdan masalara yürüyüş yolu açık kalmalı.",
   "toast.tileOccupied": "Bu kare zaten dolu.",
