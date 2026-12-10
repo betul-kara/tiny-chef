@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Tiny Chef</title>
+  </head>
+  <body>
+    <canvas id="game-canvas" aria-label="Tiny Chef Cafe Canvas"></canvas>
+
+    <!-- Top HUD Bar -->
+    <header class="hud-top">
+      <div class="hud-brand-group">
+        <div class="level-badge">
+          <span class="level-icon">👨‍🍳</span>
+          <div class="level-meta">
+            <strong id="hud-level">Lv. 1</strong>
+            <div class="xp-track"><div id="hud-xp-fill" class="xp-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="currency-pill cash-pill">
+          <span>💵</span>
+          <strong id="hud-cash">$45</strong>
+        </div>
+
+        <div class="currency-pill gem-pill">
+          <span>💎</span>
+          <strong id="hud-gems">5</strong>
+        </div>
+      </div>
+
+      <div class="hud-utility-group">
+        <button id="btn-sound" type="button" class="util-btn" aria-label="Toggle Sound">🔊</button>
+        <button id="btn-lang" type="button" class="util-btn" aria-label="Toggle Language">EN</button>
+        <button id="btn-reset" type="button" class="util-btn util-danger">Reset</button>
+      </div>
+    </header>
+
+    <!-- Left Active Micro-Mission Card -->
+    <aside class="mission-card" aria-label="Active Mission">
+      <div class="mission-header">
+        <span class="mission-badge">📋</span>
+        <span id="mission-title" class="mission-title">Cook 1 dish</span>
+      </div>
+      <div class="mission-progress-row">
+        <div class="mission-track">
+          <div id="mission-progress-fill" class="mission-fill"></div>
+        </div>
+        <span id="mission-count" class="mission-count">0/1</span>
+      </div>
+      <button id="mission-claim-btn" type="button" class="claim-btn" hidden>CLAIM</button>
+    </aside>
+
+    <!-- Dynamic First-30s Onboarding Hint -->
+    <div id="onboarding-hint" class="onboarding-hint" hidden></div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- Bottom Action Dock & Build Catalog -->
+    <footer class="bottom-dock">
+      <div id="build-panel" class="build-panel" hidden>
+        <div class="build-toolbar">
+          <button id="btn-build-rotate" type="button" class="mini-btn">🔄 Rotate (R)</button>
+          <button id="btn-build-cancel" type="button" class="mini-btn">✖ Cancel</button>
+        </div>
+        <div id="build-catalog" class="build-catalog"></div>
+      </div>
+
+      <div class="dock-actions">
+        <button id="btn-waiter" type="button" class="dock-btn waiter-btn">🤵 Hire Waiter</button>
+        <button id="btn-build-toggle" type="button" class="dock-btn build-btn">🛠️ Decorate & Build</button>
+      </div>
+    </footer>
+
+    <!-- Native Accessible Recipe Selection Modal -->
+    <dialog id="recipe-dialog" class="recipe-dialog" closedby="any" aria-labelledby="recipe-dialog-title">
+      <div class="dialog-header">
+        <h1 id="recipe-dialog-title">Choose a Recipe to Cook</h1>
+        <form method="dialog">
+          <button id="recipe-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div id="recipe-list" class="recipe-grid"></div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

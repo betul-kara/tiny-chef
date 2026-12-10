@@ -1,0 +1,277 @@
+import { IEventBus } from '../core/interfaces/IEventBus';
+import { IGridMap } from '../core/interfaces/IGridMap';
+import { IPathfinder } from '../core/interfaces/IPathfinder';
+import { IRecipeRepository } from '../core/interfaces/IRepositories';
+import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
+import { ICounterStorage, ICustomerService } from '../core/interfaces/ISimulationServices';
+import { CustomerState } from '../core/types/GameEnums';
+import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
+import { TableEntity } from '../entities/TableEntity';
+
+const SPAWN_INTERVAL_SECONDS = 3.2;
+const FRESH_TIP_MULTIPLIER = 1.25;
+
+const APPEARANCES: readonly CharacterAppearance[] = [
+  { skinColor: '#f6c8a8', hairColor: '#4a2c1d', shirtColor: '#e76f51' },
+  { skinColor: '#e9b38c', hairColor: '#1f2421', shirtColor: '#2a9d8f' },
+  { skinColor: '#fbd8be', hairColor: '#d99b26', shirtColor: '#457b9d' },
+  { skinColor: '#c98e68', hairColor: '#231917', shirtColor: '#e9c46a' },
+  { skinColor: '#f3c1a0', hairColor: '#8d3b2d', shirtColor: '#7b5ea7' },
+];
+
+export class CustomerService implements ICustomerService {
+  private readonly tables = new Map<string, TableEntity>();
+  private readonly customers = new Map<string, CustomerEntity>();
+  private spawnTimer = 1.2;
+  private customerSeq = 1;
+
+  private readonly gridMap: IGridMap;
+  private readonly pathfinder: IPathfinder;
+  private readonly counterStorage: ICounterStorage;
+  private readonly recipeRepo: IRecipeRepository;
+  private readonly economy: IEconomyService;
+  private readonly eventBus: IEventBus;
+  private readonly audio: IAudioService;
+  private readonly i18n: ILocalizationService;
+
+  constructor(
+    gridMap: IGridMap,
+    pathfinder: IPathfinder,
+    counterStorage: ICounterStorage,
+    recipeRepo: IRecipeRepository,
+    economy: IEconomyService,
+    eventBus: IEventBus,
+    audio: IAudioService,
+    i18n: ILocalizationService,
+  ) {
+    this.gridMap = gridMap;
+    this.pathfinder = pathfinder;
+    this.counterStorage = counterStorage;
+    this.recipeRepo = recipeRepo;
+    this.economy = economy;
+    this.eventBus = eventBus;
+    this.audio = audio;
+    this.i18n = i18n;
+  }
+
+  public registerTable(furnitureId: string): void {
+    if (!this.tables.has(furnitureId)) {
+      this.tables.set(furnitureId, new TableEntity(furnitureId));
+    }
+  }
+
+  public getTables(): readonly TableEntity[] {
+    return Array.from(this.tables.values());
+  }
+
+  public getTable(furnitureId: string): TableEntity | undefined {
+    return this.tables.get(furnitureId);
+  }
+
+  public getCustomers(): readonly CustomerEntity[] {
+    return Array.from(this.customers.values());
+  }
+
+  public getWaitingCustomerAtTable(tableId: string): CustomerEntity | undefined {
+    for (const customer of this.customers.values()) {
+      if (customer.tableId === tableId && customer.state === CustomerState.WaitingForFood) {
+        return customer;
+      }
+    }
+    return undefined;
+  }
+
+  public findWaitingCustomer(unclaimedOnly = false): CustomerEntity | undefined {
+    for (const customer of this.customers.values()) {
+      if (customer.state !== CustomerState.WaitingForFood) continue;
+      const table = this.tables.get(customer.tableId);
+      if (unclaimedOnly && table?.claimedByWaiterId) continue;
+      return customer;
+    }
+    return undefined;
+  }
+
+  public findDirtyTable(unclaimedOnly = false): TableEntity | undefined {
+    for (const table of this.tables.values()) {
+      if (!table.isDirty) continue;
+      if (unclaimedOnly && table.claimedByWaiterId) continue;
+      return table;
+    }
+    return undefined;
+  }
+
+  public handleTableClick(tableId: string): boolean {
+    const table = this.tables.get(tableId);
+    if (!table) return false;
+
+    if (table.isDirty) {
+      return this.cleanTable(tableId);
+    }
+
+    const waiting = this.getWaitingCustomerAtTable(tableId);
+    if (!waiting) return false;
+
+    const counter = this.counterStorage.findCounterWithFood(waiting.desiredRecipeId);
+    if (!counter) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('hint.clickStove'), tone: 'info' });
+      return false;
+    }
+
+    const portion = this.counterStorage.takePortionFromCounter(counter.furnitureId);
+    if (!portion) return false;
+
+    return this.deliverDishToTable(tableId, portion.recipeId, portion.isFresh);
+  }
+
+  public deliverDishToTable(tableId: string, recipeId: string, isFresh: boolean): boolean {
+    const table = this.tables.get(tableId);
+    const customer = this.getWaitingCustomerAtTable(tableId);
+    const recipe = this.recipeRepo.getById(recipeId);
+    if (!table || !customer || !recipe) return false;
+
+    const patienceBonus = customer.patienceRatio > 0.55 ? 2 : 0;
+    const baseRevenue = recipe.sellPrice + patienceBonus;
+    const revenue = isFresh ? Math.round(baseRevenue * FRESH_TIP_MULTIPLIER) : baseRevenue;
+
+    table.serveDish(recipe.id);
+    customer.startEating();
+
+    this.economy.addCash(revenue, true);
+    this.economy.addXp(recipe.xpReward);
+    this.audio.playCash();
+
+    this.emitServeFeedback(tableId, revenue, isFresh);
+    this.eventBus.emit('customer:served', { tableId, recipeId: recipe.id, revenue, wasFresh: isFresh });
+    return true;
+  }
+
+  public cleanTable(tableId: string): boolean {
+    const table = this.tables.get(tableId);
+    if (!table || !table.isDirty) return false;
+
+    table.clean();
+    this.economy.addXp(3);
+    this.audio.playClean();
+    const furniture = this.gridMap.getFurnitureById(tableId);
+    if (furniture) {
+      this.eventBus.emit('vfx:floatingText', {
+        col: furniture.position.col,
+        row: furniture.position.row,
+        text: '✨ +3 XP',
+        color: '#10b981',
+      });
+    }
+    this.eventBus.emit('table:cleaned', { tableId });
+    return true;
+  }
+
+  public update(deltaSeconds: number): void {
+    this.updateSpawning(deltaSeconds);
+    for (const customer of Array.from(this.customers.values())) {
+      this.updateCustomer(customer, deltaSeconds);
+    }
+  }
+
+  private updateSpawning(deltaSeconds: number): void {
+    this.spawnTimer -= deltaSeconds;
+    if (this.spawnTimer > 0) return;
+
+    this.spawnTimer = SPAWN_INTERVAL_SECONDS;
+    const openTable = this.findAvailableTable();
+    if (!openTable) return;
+
+    const tableItem = this.gridMap.getFurnitureById(openTable.furnitureId);
+    if (!tableItem) return;
+
+    const seatTile = this.gridMap.getAdjacentWalkableTile(tableItem.position);
+    if (!seatTile) return;
+
+    const path = this.pathfinder.findPath(this.gridMap.entranceTile, seatTile);
+    if (path.length === 0) return;
+
+    const desiredRecipeId = this.pickDesiredRecipeId();
+    const appearance = APPEARANCES[this.customerSeq % APPEARANCES.length];
+    const id = `guest_${this.customerSeq++}`;
+    const customer = new CustomerEntity(id, this.gridMap.entranceTile, openTable.furnitureId, desiredRecipeId, appearance);
+    customer.mover.setPath(path);
+
+    openTable.reserve(id);
+    this.customers.set(id, customer);
+  }
+
+  private updateCustomer(customer: CustomerEntity, deltaSeconds: number): void {
+    if (customer.state === CustomerState.WalkingToTable) {
+      if (customer.advanceWalk(deltaSeconds)) {
+        customer.startWaiting();
+      }
+      return;
+    }
+
+    if (customer.state === CustomerState.WaitingForFood) {
+      customer.patienceSeconds = Math.max(0, customer.patienceSeconds - deltaSeconds);
+      if (customer.patienceSeconds === 0) {
+        this.dismissCustomer(customer, false);
+      }
+      return;
+    }
+
+    if (customer.state === CustomerState.Eating) {
+      customer.eatRemainingSeconds -= deltaSeconds;
+      if (customer.eatRemainingSeconds <= 0) {
+        this.dismissCustomer(customer, true);
+      }
+      return;
+    }
+
+    if (customer.state === CustomerState.Leaving) {
+      if (customer.advanceWalk(deltaSeconds)) {
+        this.customers.delete(customer.id);
+      }
+    }
+  }
+
+  private dismissCustomer(customer: CustomerEntity, leftDirtyPlate: boolean): void {
+    const table = this.tables.get(customer.tableId);
+    if (table) {
+      if (leftDirtyPlate) {
+        table.finishMealAndDirty();
+      } else {
+        table.vacateClean();
+      }
+    }
+    const exitPath = this.pathfinder.findPath(customer.mover.currentGridPoint, this.gridMap.entranceTile);
+    if (exitPath.length === 0) {
+      this.customers.delete(customer.id);
+      return;
+    }
+    customer.startLeaving(exitPath);
+  }
+
+  private emitServeFeedback(tableId: string, revenue: number, isFresh: boolean): void {
+    const furniture = this.gridMap.getFurnitureById(tableId);
+    if (!furniture) return;
+    const label = isFresh ? `+$${revenue} 🔥` : `+$${revenue}`;
+    this.eventBus.emit('vfx:floatingText', {
+      col: furniture.position.col,
+      row: furniture.position.row,
+      text: label,
+      color: isFresh ? '#f59e0b' : '#16a34a',
+    });
+  }
+
+  private findAvailableTable(): TableEntity | undefined {
+    for (const table of this.tables.values()) {
+      if (table.isAvailableForGuest) return table;
+    }
+    return undefined;
+  }
+
+  private pickDesiredRecipeId(): string {
+    const stocked = this.counterStorage.findCounterWithFood();
+    if (stocked?.stock) return stocked.stock.recipeId;
+    const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
+    const chosen = unlocked[Math.floor(Math.random() * unlocked.length)];
+    return chosen ? chosen.id : 'espresso';
+  }
+}

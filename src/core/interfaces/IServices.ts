@@ -1,0 +1,86 @@
+import { FacingDirection, LocaleCode } from '../types/GameEnums';
+import { GridPoint, ScreenPoint } from '../types/GridPoint';
+import { MissionSnapshot } from '../types/DomainModels';
+
+export interface IUpdatable {
+  update(deltaSeconds: number): void;
+}
+
+export interface IEconomyService {
+  readonly cash: number;
+  readonly gems: number;
+  readonly xp: number;
+  readonly level: number;
+  readonly xpForNextLevel: number;
+  readonly totalEarnedCash: number;
+
+  canAfford(cashAmount: number, gemAmount?: number): boolean;
+  spend(cashAmount: number, gemAmount?: number): boolean;
+  addCash(amount: number, countAsRevenue?: boolean): void;
+  addGems(amount: number): void;
+  addXp(amount: number): void;
+  hydrate(state: EconomySaveData): void;
+  serialize(): EconomySaveData;
+}
+
+export interface EconomySaveData {
+  cash: number;
+  gems: number;
+  xp: number;
+  level: number;
+  totalEarnedCash: number;
+}
+
+export interface ILocalizationService {
+  getLocale(): LocaleCode;
+  setLocale(locale: LocaleCode): void;
+  t(key: string, params?: Record<string, string | number>): string;
+}
+
+export interface IAudioService {
+  isMuted(): boolean;
+  toggleMute(): void;
+  playClick(): void;
+  playCookStart(): void;
+  playDishReady(): void;
+  playCash(): void;
+  playClean(): void;
+  playMissionComplete(): void;
+  playError(): void;
+}
+
+export interface IIsometricProjector {
+  readonly tileWidth: number;
+  readonly tileHeight: number;
+  setOrigin(x: number, y: number): void;
+  gridToScreen(col: number, row: number): ScreenPoint;
+  screenToGrid(x: number, y: number): GridPoint;
+}
+
+export interface IMissionService {
+  getActiveMission(): MissionSnapshot | undefined;
+  claimActiveMission(): boolean;
+  serialize(): MissionSaveData;
+  hydrate(data: MissionSaveData): void;
+}
+
+export interface MissionSaveData {
+  currentIndex: number;
+  counters: Record<string, number>;
+}
+
+export interface IBuildService {
+  readonly isBuildMode: boolean;
+  readonly selectedCatalogId: string | null;
+  readonly movingInstanceId: string | null;
+  readonly previewFacing: FacingDirection;
+
+  toggleBuildMode(): void;
+  exitBuildMode(): void;
+  selectCatalogItem(definitionId: string): void;
+  startMovingItem(instanceId: string): void;
+  rotatePreview(): void;
+  cancelSelection(): void;
+  canPlaceAt(tile: GridPoint): { valid: boolean; reasonKey?: string };
+  tryPlaceAt(tile: GridPoint): boolean;
+}

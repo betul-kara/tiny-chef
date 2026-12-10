@@ -1,0 +1,100 @@
+import { IGridMap } from '../core/interfaces/IGridMap';
+import { IFurnitureRepository } from '../core/interfaces/IRepositories';
+import { PlacedFurniture } from '../core/types/DomainModels';
+import { FurnitureCategory } from '../core/types/GameEnums';
+import { GridPoint } from '../core/types/GridPoint';
+
+const CARDINAL_OFFSETS: readonly [number, number][] = [
+  [0, 1],
+  [1, 0],
+  [0, -1],
+  [-1, 0],
+];
+
+export class GridMap implements IGridMap {
+  public readonly cols: number;
+  public readonly rows: number;
+  public readonly entranceTile: GridPoint;
+
+  private readonly furnitureById = new Map<string, PlacedFurniture>();
+  private readonly furnitureRepo: IFurnitureRepository;
+
+  constructor(cols: number, rows: number, entranceTile: GridPoint, furnitureRepo: IFurnitureRepository) {
+    this.cols = cols;
+    this.rows = rows;
+    this.entranceTile = entranceTile;
+    this.furnitureRepo = furnitureRepo;
+  }
+
+  public isInsideBounds(point: GridPoint): boolean {
+    return point.col >= 0 && point.col < this.cols && point.row >= 0 && point.row < this.rows;
+  }
+
+  public isWalkable(point: GridPoint): boolean {
+    if (!this.isInsideBounds(point)) return false;
+    return !this.isTileOccupiedByBlockingFurniture(point);
+  }
+
+  public isTileOccupiedByBlockingFurniture(point: GridPoint, ignoreInstanceId?: string): boolean {
+    for (const item of this.furnitureById.values()) {
+      if (item.instanceId === ignoreInstanceId) continue;
+      if (!item.position.equals(point)) continue;
+      const def = this.furnitureRepo.getById(item.definitionId);
+      if (def && !def.walkable) return true;
+    }
+    return false;
+  }
+
+  public getFurnitureAt(point: GridPoint): PlacedFurniture | undefined {
+    // Prefer non-walkable furniture over floor rugs when picking a tile.
+    let rugMatch: PlacedFurniture | undefined;
+    for (const item of this.furnitureById.values()) {
+      if (!item.position.equals(point)) continue;
+      const def = this.furnitureRepo.getById(item.definitionId);
+      if (def && !def.walkable) return item;
+      rugMatch = item;
+    }
+    return rugMatch;
+  }
+
+  public getFurnitureById(instanceId: string): PlacedFurniture | undefined {
+    return this.furnitureById.get(instanceId);
+  }
+
+  public getFurnitureByCategory(category: FurnitureCategory): readonly PlacedFurniture[] {
+    const result: PlacedFurniture[] = [];
+    for (const item of this.furnitureById.values()) {
+      if (item.category === category) result.push(item);
+    }
+    return result;
+  }
+
+  public getAllFurniture(): readonly PlacedFurniture[] {
+    return Array.from(this.furnitureById.values());
+  }
+
+  public placeFurniture(item: PlacedFurniture): void {
+    this.furnitureById.set(item.instanceId, item);
+  }
+
+  public moveFurniture(instanceId: string, destination: GridPoint): void {
+    const item = this.furnitureById.get(instanceId);
+    if (item) {
+      item.position = destination;
+    }
+  }
+
+  public removeFurniture(instanceId: string): PlacedFurniture | undefined {
+    const item = this.furnitureById.get(instanceId);
+    this.furnitureById.delete(instanceId);
+    return item;
+  }
+
+  public getAdjacentWalkableTile(target: GridPoint): GridPoint | undefined {
+    for (const [dc, dr] of CARDINAL_OFFSETS) {
+      const candidate = target.offset(dc, dr);
+      if (this.isWalkable(candidate)) return candidate;
+    }
+    return undefined;
+  }
+}

@@ -1,0 +1,119 @@
+import { IGridMap } from '../core/interfaces/IGridMap';
+import { IBuildService, IIsometricProjector } from '../core/interfaces/IServices';
+import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
+import { FurnitureCategory } from '../core/types/GameEnums';
+import { GridPoint } from '../core/types/GridPoint';
+import { CafeSceneRenderer } from '../rendering/CafeSceneRenderer';
+
+/**
+ * Single-responsibility input adapter mapping canvas pointer & keyboard events to domain services.
+ */
+export class InputController {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly projector: IIsometricProjector;
+  private readonly gridMap: IGridMap;
+  private readonly buildService: IBuildService;
+  private readonly cookingService: ICookingService;
+  private readonly customerService: ICustomerService;
+  private readonly renderer: CafeSceneRenderer;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    projector: IIsometricProjector,
+    gridMap: IGridMap,
+    buildService: IBuildService,
+    cookingService: ICookingService,
+    customerService: ICustomerService,
+    renderer: CafeSceneRenderer,
+  ) {
+    this.canvas = canvas;
+    this.projector = projector;
+    this.gridMap = gridMap;
+    this.buildService = buildService;
+    this.cookingService = cookingService;
+    this.customerService = customerService;
+    this.renderer = renderer;
+  }
+
+  public attach(): void {
+    this.canvas.addEventListener('pointermove', this.handlePointerMove);
+    this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
+    this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('resize', this.handleResize);
+  }
+
+  private readonly handleResize = (): void => {
+    this.renderer.resize();
+  };
+
+  private readonly handlePointerMove = (event: PointerEvent): void => {
+    const tile = this.pointerToGrid(event);
+    this.renderer.setHoveredTile(this.gridMap.isInsideBounds(tile) ? tile : null);
+  };
+
+  private readonly handlePointerLeave = (): void => {
+    this.renderer.setHoveredTile(null);
+  };
+
+  private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const tile = this.pointerToGrid(event);
+    if (!this.gridMap.isInsideBounds(tile)) return;
+
+    if (this.buildService.isBuildMode) {
+      this.handleBuildModeClick(tile);
+      return;
+    }
+
+    this.handleGameplayClick(tile);
+  };
+
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (!this.buildService.isBuildMode) return;
+    if (event.key === 'r' || event.key === 'R') {
+      this.buildService.rotatePreview();
+    } else if (event.key === 'Escape') {
+      this.buildService.cancelSelection();
+    }
+  };
+
+  private handleBuildModeClick(tile: GridPoint): void {
+    if (this.buildService.selectedCatalogId || this.buildService.movingInstanceId) {
+      this.buildService.tryPlaceAt(tile);
+      return;
+    }
+
+    const existing = this.gridMap.getFurnitureAt(tile);
+    if (existing) {
+      this.buildService.startMovingItem(existing.instanceId);
+    }
+  }
+
+  private handleGameplayClick(tile: GridPoint): void {
+    const item = this.gridMap.getFurnitureAt(tile);
+    if (item) {
+      if (item.category === FurnitureCategory.Stove) {
+        this.cookingService.handleStoveClick(item.instanceId);
+        return;
+      }
+      if (item.category === FurnitureCategory.Table) {
+        this.customerService.handleTableClick(item.instanceId);
+        return;
+      }
+    }
+
+    // Allow clicking directly on a waiting customer standing adjacent to their table.
+    const customerOnTile = this.customerService
+      .getCustomers()
+      .find((c) => c.mover.currentGridPoint.equals(tile));
+    if (customerOnTile) {
+      this.customerService.handleTableClick(customerOnTile.tableId);
+    }
+  }
+
+  private pointerToGrid(event: PointerEvent): GridPoint {
+    const rect = this.canvas.getBoundingClientRect();
+    return this.projector.screenToGrid(event.clientX - rect.left, event.clientY - rect.top);
+  }
+}

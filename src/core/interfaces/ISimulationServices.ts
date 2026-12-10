@@ -1,0 +1,70 @@
+import { CounterEntity } from '../../entities/CounterEntity';
+import { CustomerEntity } from '../../entities/CustomerEntity';
+import { StoveEntity } from '../../entities/StoveEntity';
+import { TableEntity } from '../../entities/TableEntity';
+import { WaiterEntity } from '../../entities/WaiterEntity';
+import { PlacedFurniture } from '../types/DomainModels';
+import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
+
+/**
+ * Interface Segregation: exposes only counter stock operations for serving.
+ */
+export interface ICounterStorage {
+  getCounters(): readonly CounterEntity[];
+  findCounterWithFood(preferredRecipeId?: string): CounterEntity | undefined;
+  takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null;
+}
+
+export interface ICookingService extends IUpdatable, ICounterStorage {
+  registerStove(furnitureId: string): void;
+  registerCounter(furnitureId: string): void;
+  getStoves(): readonly StoveEntity[];
+  getStove(furnitureId: string): StoveEntity | undefined;
+  handleStoveClick(furnitureId: string): void;
+  startCooking(stoveId: string, recipeId: string): boolean;
+  collectFromStove(stoveId: string): boolean;
+}
+
+export interface ICustomerService extends IUpdatable {
+  registerTable(furnitureId: string): void;
+  getTables(): readonly TableEntity[];
+  getTable(furnitureId: string): TableEntity | undefined;
+  getCustomers(): readonly CustomerEntity[];
+  getWaitingCustomerAtTable(tableId: string): CustomerEntity | undefined;
+  findWaitingCustomer(unclaimedOnly?: boolean): CustomerEntity | undefined;
+  findDirtyTable(unclaimedOnly?: boolean): TableEntity | undefined;
+  handleTableClick(tableId: string): boolean;
+  deliverDishToTable(tableId: string, recipeId: string, isFresh: boolean): boolean;
+  cleanTable(tableId: string): boolean;
+}
+
+export interface IStaffService extends IUpdatable {
+  readonly waiterLevel: number;
+  getWaiters(): readonly WaiterEntity[];
+  getHireCost(): number;
+  getUpgradeCost(): number;
+  canHireMore(): boolean;
+  hireWaiter(): boolean;
+  upgradeWaiters(): boolean;
+  serialize(): StaffSaveData;
+  hydrate(data: StaffSaveData): void;
+}
+
+export interface StaffSaveData {
+  waiterCount: number;
+  waiterLevel: number;
+}
+
+export interface GameSaveSnapshot {
+  version: number;
+  economy: EconomySaveData;
+  missions: MissionSaveData;
+  staff: StaffSaveData;
+  furniture: PlacedFurniture[];
+}
+
+export interface ISaveService {
+  save(snapshot: GameSaveSnapshot): void;
+  load(): GameSaveSnapshot | null;
+  clear(): void;
+}
