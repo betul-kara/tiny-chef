@@ -120,6 +120,7 @@ export interface GameEventMap {
   'avatar:changed': void;
   'theme:changed': void;
   'cafe:statusChanged': { isOpen: boolean };
+  'cafe:nameChanged': { cafeName: string };
   'rushHour:changed': { active: boolean; remainingSec: number; chargeRatio: number };
   'booster:changed': void;
   'mission:updated': void;

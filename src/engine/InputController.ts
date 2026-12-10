@@ -1,3 +1,4 @@
+import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IBuildService, IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
@@ -15,6 +16,7 @@ export class InputController {
   private readonly buildService: IBuildService;
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
+  private readonly chefActor: IChefActorService;
   private readonly renderer: CafeSceneRenderer;
 
   constructor(
@@ -24,6 +26,7 @@ export class InputController {
     buildService: IBuildService,
     cookingService: ICookingService,
     customerService: ICustomerService,
+    chefActor: IChefActorService,
     renderer: CafeSceneRenderer,
   ) {
     this.canvas = canvas;
@@ -32,6 +35,7 @@ export class InputController {
     this.buildService = buildService;
     this.cookingService = cookingService;
     this.customerService = customerService;
+    this.chefActor = chefActor;
     this.renderer = renderer;
   }
 
@@ -92,7 +96,8 @@ export class InputController {
 
   private handleGameplayClick(tile: GridPoint): void {
     const item = this.gridMap.getFurnitureAt(tile);
-    if (item) {
+    if (item && item.category !== FurnitureCategory.Decor) {
+      this.chefActor.moveNearTile(item.position.col, item.position.row);
       if (item.category === FurnitureCategory.Stove) {
         this.cookingService.handleStoveClick(item.instanceId);
         return;
@@ -101,14 +106,23 @@ export class InputController {
         this.customerService.handleTableClick(item.instanceId);
         return;
       }
+      return;
     }
 
-    // Allow clicking directly on a waiting customer standing adjacent to their table.
     const customerOnTile = this.customerService
       .getCustomers()
       .find((c) => c.mover.currentGridPoint.equals(tile));
     if (customerOnTile) {
+      const tableItem = this.gridMap.getFurnitureById(customerOnTile.tableId);
+      if (tableItem) {
+        this.chefActor.moveNearTile(tableItem.position.col, tableItem.position.row);
+      }
       this.customerService.handleTableClick(customerOnTile.tableId);
+      return;
+    }
+
+    if (this.gridMap.isWalkable(tile)) {
+      this.chefActor.moveToTile(tile);
     }
   }
 

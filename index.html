@@ -34,6 +34,10 @@
         <button id="btn-cafe-status" type="button" class="status-pill is-open">🟢 OPEN</button>
       </div>
 
+      <button id="btn-cafe-name" type="button" class="cafe-nameplate" aria-label="Rename Cafe">
+        <span class="nameplate-text">☕ Tiny Chef</span><span class="nameplate-edit">✏️</span>
+      </button>
+
       <div class="hud-utility-group">
         <button id="btn-music" type="button" class="util-btn" aria-label="Toggle Music">🎵</button>
         <button id="btn-sound" type="button" class="util-btn" aria-label="Toggle Sound">🔊</button>
@@ -185,6 +189,20 @@
         <button id="btn-settings-lang" type="button" class="settings-row-btn">🌐 Language</button>
         <button id="btn-settings-reset" type="button" class="settings-danger-btn">🗑️ Reset Progress</button>
       </div>
+    </dialog>
+
+    <!-- Rename Cafe Modal -->
+    <dialog id="rename-dialog" class="game-dialog settings-dialog" closedby="any" aria-labelledby="rename-dialog-title">
+      <div class="dialog-header">
+        <h1 id="rename-dialog-title">Name Your Cafe</h1>
+        <form method="dialog">
+          <button id="rename-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <form id="rename-form" class="rename-form">
+        <input id="cafe-name-input" type="text" maxlength="20" class="rename-input" autofocus required />
+        <button id="btn-rename-save" type="submit" class="daily-claim-btn">Save Name</button>
+      </form>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

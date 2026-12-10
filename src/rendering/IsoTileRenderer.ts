@@ -106,15 +106,13 @@ export class IsoTileRenderer {
     ctx.lineTo(corner.x, corner.y - WALL_HEIGHT);
     ctx.stroke();
 
-    // Windows & charming red-and-cream striped cafe awning along right wall
+    // Clean natural interior windows & isometric chalkboard
     this.drawWindowOnRightWall(ctx, 1.3);
     this.drawWindowOnRightWall(ctx, Math.min(cols - 1.7, 3.6));
     if (cols >= 8) {
       this.drawWindowOnRightWall(ctx, cols - 2.1);
     }
-    this.drawCafeAwning(ctx, 0.9, Math.min(cols - 0.5, 5.2));
-    this.drawWallMenuBoard(ctx, 2.1);
-    this.drawCafeSignPlaque(ctx, 0.45);
+    this.drawWallMenuBoard(ctx, 2.0);
   }
 
   private drawWallQuad(
@@ -179,11 +177,27 @@ export class IsoTileRenderer {
     ctx.moveTo(midX, midY - bottomOffset);
     ctx.lineTo(midX, midY - topOffset);
     ctx.stroke();
+
+    // Subtle sunlit diagonal glass reflection
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(a.x + 8, a.y - bottomOffset - 12);
+    ctx.lineTo(a.x + 20, a.y - topOffset + 10);
+    ctx.stroke();
+
+    // Warm wooden windowsill
+    ctx.strokeStyle = '#d4a373';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(a.x - 2, a.y - bottomOffset + 2);
+    ctx.lineTo(b.x + 2, b.y - bottomOffset + 2);
+    ctx.stroke();
   }
 
   private drawWallMenuBoard(ctx: CanvasRenderingContext2D, rowStart: number): void {
     const a = this.projector.gridToScreen(0, rowStart);
-    const b = this.projector.gridToScreen(0, rowStart + 1.5);
+    const b = this.projector.gridToScreen(0, rowStart + 1.55);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y - 34);
     ctx.lineTo(b.x, b.y - 34);
@@ -194,6 +208,23 @@ export class IsoTileRenderer {
     ctx.fill();
     ctx.strokeStyle = '#b07d4f';
     ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // Parallel isometric chalk lines & tiny chalk tray
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 3; i += 1) {
+      const yOff = 64 - i * 9;
+      ctx.beginPath();
+      ctx.moveTo(a.x - 6, a.y - yOff + 3);
+      ctx.lineTo(b.x + 8, b.y - yOff - 4);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#8d5b34';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - 33);
+    ctx.lineTo(b.x, b.y - 33);
     ctx.stroke();
   }
 
@@ -292,54 +323,6 @@ export class IsoTileRenderer {
       'rgba(255, 255, 255, 0.72)',
       1.5,
     );
-  }
-
-  private drawCafeAwning(ctx: CanvasRenderingContext2D, colStart: number, colEnd: number): void {
-    const stripes = 6;
-    const step = (colEnd - colStart) / stripes;
-    for (let i = 0; i < stripes; i += 1) {
-      const a = this.projector.gridToScreen(colStart + i * step, 0);
-      const b = this.projector.gridToScreen(colStart + (i + 1) * step, 0);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y - WALL_HEIGHT + 4);
-      ctx.lineTo(b.x, b.y - WALL_HEIGHT + 4);
-      ctx.lineTo(b.x + 8, b.y - WALL_HEIGHT + 21);
-      ctx.lineTo(a.x + 8, a.y - WALL_HEIGHT + 21);
-      ctx.closePath();
-      ctx.fillStyle = i % 2 === 0 ? '#dc2626' : '#fff7ed';
-      ctx.fill();
-      ctx.strokeStyle = '#7f1d1d';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    }
-  }
-
-  private drawCafeSignPlaque(ctx: CanvasRenderingContext2D, rowStart: number): void {
-    const a = this.projector.gridToScreen(0, rowStart);
-    const b = this.projector.gridToScreen(0, rowStart + 1.35);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y - 54);
-    ctx.lineTo(b.x, b.y - 54);
-    ctx.lineTo(b.x, b.y - 78);
-    ctx.lineTo(a.x, a.y - 78);
-    ctx.closePath();
-    ctx.fillStyle = '#78350f';
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    const midX = (a.x + b.x) * 0.5;
-    const midY = (a.y + b.y) * 0.5 - 66;
-    ctx.save();
-    ctx.translate(midX, midY);
-    ctx.rotate(-0.46);
-    ctx.fillStyle = '#fffbeb';
-    ctx.font = '800 9px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('TINY CHEF', 0, 0);
-    ctx.restore();
   }
 
   private drawEntranceMat(ctx: CanvasRenderingContext2D): void {

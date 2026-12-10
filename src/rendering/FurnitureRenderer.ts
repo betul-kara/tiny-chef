@@ -10,7 +10,7 @@ import { IsoDrawHelpers } from './IsoDrawHelpers';
 const BOUNCE_DURATION_MS = 240;
 
 /**
- * Draws isometric cartoon furniture with real directional rotation (FacingDirection),
+ * Draws detailed isometric cartoon furniture with real directional rotation (FacingDirection),
  * click squash-and-stretch bounce feedback, and station status overlays.
  */
 export class FurnitureRenderer {
@@ -53,13 +53,11 @@ export class FurnitureRenderer {
 
     const origin: ScreenPoint = { x: 0, y: 0 };
 
-    // Draw directional furniture body (mirrored cleanly when rotated 90 deg)
     ctx.save();
     ctx.scale(flipX, 1);
     this.drawFurnitureGeometry(ctx, origin, item, timeSec);
     ctx.restore();
 
-    // Draw un-mirrored crisp overlays (icons, portion badges, cook rings, direction arrow)
     if (isGhost) {
       this.drawFacingArrow(ctx, item.facing);
     } else {
@@ -95,7 +93,7 @@ export class FurnitureRenderer {
         this.drawCounterBody(ctx, origin);
         break;
       case 'table':
-        this.drawTableBody(ctx, origin, item.facing);
+        this.drawTableBody(ctx, origin, item.facing, item.instanceId);
         break;
       case 'plant':
         this.drawPlant(ctx, origin);
@@ -144,12 +142,7 @@ export class FurnitureRenderer {
     } else if (item.definitionId === 'jukebox') {
       ctx.font = '14px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🎵', origin.x, origin.y - 58 + Math.sin(timeSec * 5) * 3);
-    } else if (item.definitionId === 'gold_statue') {
-      ctx.font = '24px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🏆', origin.x, origin.y - 34 + Math.sin(timeSec * 3) * 1.5);
+      ctx.fillText('🎵', origin.x, origin.y - 62 + Math.sin(timeSec * 5) * 3);
     }
   }
 
@@ -187,14 +180,53 @@ export class FurnitureRenderer {
     this.drawContactShadow(ctx, 35, 17, 5);
     IsoDrawHelpers.drawIsoBox(ctx, center, 66, 33, 34, '#fffaf5', '#e8dfd5', '#d6c8ba');
 
-    ctx.fillStyle = '#333840';
-    ctx.beginPath();
-    ctx.ellipse(center.x - 10, center.y - 35, 9, 4.5, 0, 0, Math.PI * 2);
-    ctx.ellipse(center.x + 11, center.y - 32, 9, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const stove = this.cookingService.getStove(instanceId);
+    const isCooking = stove?.state === StoveState.Cooking;
 
-    // Oven window + chrome handle on front-right face (flips when rotated!)
-    ctx.fillStyle = '#475569';
+    // 4 crisp stove burners + grates
+    const burners: readonly [number, number][] = [
+      [-11, -34],
+      [11, -31],
+      [-2, -41],
+      [0, -26],
+    ];
+    for (const [bx, by] of burners) {
+      ctx.fillStyle = '#333840';
+      ctx.beginPath();
+      ctx.ellipse(center.x + bx, center.y + by, 7, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Metallic skillet/pan sitting on burner while cooking
+    if (isCooking) {
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(center.x, center.y - 33, 14, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(center.x, center.y - 36, 11, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(center.x + 10, center.y - 36);
+      ctx.lineTo(center.x + 22, center.y - 39);
+      ctx.stroke();
+    }
+
+    // Control knobs along front lip
+    for (let i = 0; i < 3; i += 1) {
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.arc(center.x + 6 + i * 7, center.y - 24 - i * 3.2, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Oven door glass window + baking glow + chrome handle
+    ctx.fillStyle = isCooking ? '#ea580c' : '#334155';
     ctx.beginPath();
     ctx.moveTo(center.x + 6, center.y - 14);
     ctx.lineTo(center.x + 26, center.y - 24);
@@ -203,20 +235,23 @@ export class FurnitureRenderer {
     ctx.closePath();
     ctx.fill();
 
+    if (isCooking) {
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(center.x + 9, center.y - 11);
+      ctx.lineTo(center.x + 23, center.y - 18);
+      ctx.lineTo(center.x + 23, center.y - 11);
+      ctx.lineTo(center.x + 9, center.y - 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(center.x + 8, center.y - 17);
     ctx.lineTo(center.x + 24, center.y - 25);
     ctx.stroke();
-
-    const stove = this.cookingService.getStove(instanceId);
-    if (stove?.state === StoveState.Cooking) {
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(center.x, center.y - 34, 16, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   private drawStoveOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string, timeSec: number): void {
@@ -243,22 +278,34 @@ export class FurnitureRenderer {
       const borderColor = stove.isFresh ? '#f59e0b' : '#22c55e';
       const fillColor = stove.isFresh ? '#fef3c7' : '#dcfce7';
       IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 66 + bob, 44, 30, 15, fillColor, borderColor);
-      DishIconRenderer.drawDish(ctx, stove.activeRecipeId ?? 'espresso', center.x, center.y - 66 + bob, 0.92);
+      DishIconRenderer.drawDish(ctx, stove.activeRecipeId ?? 'espresso', center.x, center.y - 66 + bob, 0.9, false);
     }
   }
 
   private drawCounterBody(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
     this.drawContactShadow(ctx, 36, 18, 5);
-    IsoDrawHelpers.drawIsoBox(ctx, center, 68, 34, 30, '#f4f8fb', '#5fa8d3', '#3f84ad');
-    // Glass display trim on front face (visibly flips when rotated!)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    IsoDrawHelpers.drawIsoBox(ctx, center, 68, 34, 30, '#fff7ed', '#5fa8d3', '#3f84ad');
+
+    // Wood counter lip & recessed glass display sneeze-guard
+    ctx.strokeStyle = '#b07d4f';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(center.x + 5, center.y - 20);
-    ctx.lineTo(center.x + 28, center.y - 31);
-    ctx.lineTo(center.x + 28, center.y - 17);
-    ctx.lineTo(center.x + 5, center.y - 6);
+    ctx.moveTo(center.x - 33, center.y - 30);
+    ctx.lineTo(center.x, center.y - 13);
+    ctx.lineTo(center.x + 33, center.y - 30);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.48)';
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(center.x + 5, center.y - 22);
+    ctx.lineTo(center.x + 28, center.y - 33);
+    ctx.lineTo(center.x + 28, center.y - 15);
+    ctx.lineTo(center.x + 5, center.y - 4);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
   }
 
   private drawCounterOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string): void {
@@ -273,7 +320,8 @@ export class FurnitureRenderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    DishIconRenderer.drawDish(ctx, counter.stock.recipeId, center.x, center.y - 38, 1.0);
+    // Pass includePlate = false because the counter already draws its serving platter!
+    DishIconRenderer.drawDish(ctx, counter.stock.recipeId, center.x, center.y - 36, 1.0, false);
 
     const badgeColor = counter.stock.isFresh ? '#f59e0b' : '#2563eb';
     IsoDrawHelpers.drawRoundedPill(ctx, center.x + 20, center.y - 48, 28, 18, 9, badgeColor, '#ffffff');
@@ -284,34 +332,49 @@ export class FurnitureRenderer {
     ctx.fillText(`x${counter.stock.portions}`, center.x + 20, center.y - 48);
   }
 
-  private drawTableBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, facing: FacingDirection): void {
-    this.drawContactShadow(ctx, 26, 13, 5);
-    // Cute side chairs positioned according to facing (clearly rotates with R!)
-    const backChairOffset = facing === FacingDirection.North || facing === FacingDirection.East ? -1 : 1;
-    IsoDrawHelpers.drawIsoBox(
-      ctx,
-      { x: center.x - 20 * backChairOffset, y: center.y - 6 },
-      16,
-      8,
-      14,
-      '#fff7ed',
-      '#d4a373',
-      '#b07d4f',
-    );
-    // Table leg & top
+  private drawTableBody(
+    ctx: CanvasRenderingContext2D,
+    center: ScreenPoint,
+    facing: FacingDirection,
+    instanceId: string,
+  ): void {
+    this.drawContactShadow(ctx, 27, 13, 5);
+    const dir = facing === FacingDirection.North || facing === FacingDirection.East ? -1 : 1;
+
+    // Back chair with cushion & backrest
+    this.drawChair(ctx, center.x - 20 * dir, center.y - 7);
+    // Table pedestal & wood tabletop
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y + 4 }, 14, 7, 20, '#8d5524', '#6f411a', '#593312');
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 16 }, 54, 27, 7, '#fff7ed', '#e7c6a5', '#d4a373');
+    // Cozy bistro table runner
+    IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 34, 15, '#ef4444', '#b91c1c', 1);
+    IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 22, 9, '#fef2f2');
+
+    // Tiny bud vase centerpiece when table has no served food
+    const table = this.customerService.getTable(instanceId);
+    if (table && !table.servedRecipeId && !table.isDirty) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(center.x - 2, center.y - 29, 4, 5);
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(center.x, center.y - 31, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Front chair
-    IsoDrawHelpers.drawIsoBox(
-      ctx,
-      { x: center.x + 20 * backChairOffset, y: center.y + 8 },
-      16,
-      8,
-      14,
-      '#fff7ed',
-      '#d4a373',
-      '#b07d4f',
-    );
+    this.drawChair(ctx, center.x + 20 * dir, center.y + 8);
+  }
+
+  private drawChair(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    IsoDrawHelpers.drawIsoBox(ctx, { x, y }, 15, 7.5, 11, '#f8fafc', '#d4a373', '#b07d4f');
+    // Upright chair backrest
+    ctx.fillStyle = '#9c6644';
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(x - 6, y - 22, 12, 11, 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   private drawTableOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string, timeSec: number): void {
@@ -319,7 +382,7 @@ export class FurnitureRenderer {
     if (!table) return;
 
     if (table.servedRecipeId) {
-      DishIconRenderer.drawDish(ctx, table.servedRecipeId, center.x, center.y - 26, 0.9);
+      DishIconRenderer.drawDish(ctx, table.servedRecipeId, center.x, center.y - 26, 0.9, true);
     } else if (table.isDirty) {
       const bob = Math.sin(timeSec * 5) * 2.5;
       IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 44 + bob, 36, 24, 12, '#fef2f2', '#ef4444');
@@ -398,43 +461,147 @@ export class FurnitureRenderer {
 
   private drawBookshelf(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
     this.drawContactShadow(ctx, 30, 15, 4);
-    IsoDrawHelpers.drawIsoBox(ctx, center, 52, 24, 48, '#b07d4f', '#8d5b34', '#704523');
-    const colors = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b'];
-    for (let i = 0; i < 4; i += 1) {
-      ctx.fillStyle = colors[i];
-      ctx.fillRect(center.x + 4 + i * 5, center.y - 34 + i * 2, 4, 12);
+    // Warm oak cabinet shell
+    IsoDrawHelpers.drawIsoBox(ctx, center, 52, 24, 52, '#c89b6b', '#8d5b34', '#704523');
+
+    // Three recessed dark shelf alcoves along the right-facing isometric panel
+    const shelfOffsets = [-11, -24, -37];
+    const bookColors = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7'];
+
+    for (let s = 0; s < shelfOffsets.length; s += 1) {
+      const baseY = center.y + shelfOffsets[s];
+      ctx.fillStyle = '#3f2615';
+      ctx.beginPath();
+      ctx.moveTo(center.x + 3, baseY);
+      ctx.lineTo(center.x + 23, baseY - 10);
+      ctx.lineTo(center.x + 23, baseY - 20);
+      ctx.lineTo(center.x + 3, baseY - 10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Colorful upright books of varied heights on each shelf
+      for (let b = 0; b < 4; b += 1) {
+        const bx = center.x + 5 + b * 4.5;
+        const by = baseY - 1 - b * 2.2;
+        const bh = 7 + ((s + b) % 3) * 1.6;
+        ctx.fillStyle = bookColors[(s * 2 + b) % bookColors.length];
+        ctx.fillRect(bx, by - bh, 3.6, bh);
+      }
     }
+
+    // Cozy tiny ceramic mug & mini plant sitting on top of the bookshelf
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(center.x - 8, center.y - 59, 6, 6);
+    ctx.fillStyle = '#2d936c';
+    ctx.beginPath();
+    ctx.arc(center.x + 7, center.y - 60, 5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawJukebox(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {
-    this.drawContactShadow(ctx, 26, 13, 4);
-    IsoDrawHelpers.drawIsoBox(ctx, center, 44, 22, 42, '#ef4444', '#b91c1c', '#991b1b');
-    const pulse = 0.7 + Math.sin(timeSec * 6) * 0.3;
-    ctx.fillStyle = `rgba(253, 224, 71, ${pulse})`;
+    this.drawContactShadow(ctx, 27, 14, 4);
+    // Retro mahogany cabinet
+    IsoDrawHelpers.drawIsoBox(ctx, center, 46, 23, 38, '#b45309', '#92400e', '#78350f');
+
+    // Classic glowing neon arch dome
+    const neonPulse = 0.78 + Math.sin(timeSec * 5) * 0.22;
+    ctx.fillStyle = `rgba(251, 146, 60, ${neonPulse})`;
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.arc(center.x, center.y - 44, 15, Math.PI, 0);
+    ctx.arc(center.x, center.y - 40, 16, Math.PI, 0);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
+    // Inner glass window showing a spinning black vinyl record!
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(center.x, center.y - 40, 10, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(center.x, center.y - 42, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Golden speaker grille bars on lower front-right face
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 3; i += 1) {
+      const y = center.y - 10 - i * 6;
+      ctx.beginPath();
+      ctx.moveTo(center.x + 4, y);
+      ctx.lineTo(center.x + 20, y - 8);
+      ctx.stroke();
+    }
   }
 
   private drawFountain(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {
     this.drawContactShadow(ctx, 30, 15, 4);
-    IsoDrawHelpers.drawIsoBox(ctx, center, 54, 27, 16, '#e2e8f0', '#cbd5e1', '#94a3b8');
+    IsoDrawHelpers.drawIsoBox(ctx, center, 56, 28, 14, '#f1f5f9', '#cbd5e1', '#94a3b8');
+    // Turquoise basin water + animated ripple
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath();
-    ctx.ellipse(center.x, center.y - 16, 20, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(center.x, center.y - 14, 21, 10, 0, 0, Math.PI * 2);
     ctx.fill();
-    const spray = Math.sin(timeSec * 8) * 3;
-    ctx.strokeStyle = '#bae6fd';
-    ctx.lineWidth = 2.5;
+
+    const ripple = (timeSec * 12) % 10;
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.75)';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(center.x, center.y - 16);
-    ctx.lineTo(center.x, center.y - 38 + spray);
+    ctx.ellipse(center.x, center.y - 14, 6 + ripple, 3 + ripple * 0.5, 0, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Upper tier pedestal + dual sparkling water arcs
+    IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 14 }, 20, 10, 14, '#e2e8f0', '#cbd5e1', '#94a3b8');
+    const arcBob = Math.sin(timeSec * 8) * 2.5;
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 2;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(center.x, center.y - 28);
+      ctx.quadraticCurveTo(center.x + dir * 10, center.y - 42 + arcBob, center.x + dir * 14, center.y - 16);
+      ctx.stroke();
+    }
   }
 
-  private drawGoldStatue(ctx: CanvasRenderingContext2D, center: ScreenPoint, _timeSec: number): void {
+  private drawGoldStatue(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {
     this.drawContactShadow(ctx, 22, 11, 4);
-    IsoDrawHelpers.drawIsoBox(ctx, center, 34, 17, 18, '#fde68a', '#f59e0b', '#b45309');
+    // Marble pedestal + red velvet cushion
+    IsoDrawHelpers.drawIsoBox(ctx, center, 34, 17, 18, '#f8fafc', '#cbd5e1', '#94a3b8');
+    IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 18 }, 22, 11, '#dc2626', '#991b1b', 1.2);
+
+    // Hand-crafted golden chalice trophy
+    const shine = Math.sin(timeSec * 4) * 1.2;
+    const baseY = center.y - 22 + shine;
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(center.x - 5, baseY - 3, 10, 4);
+    ctx.strokeRect(center.x - 5, baseY - 3, 10, 4);
+    ctx.fillRect(center.x - 2, baseY - 10, 4, 7);
+
+    // Chalice cup + handles
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(center.x - 9, baseY - 24);
+    ctx.lineTo(center.x + 9, baseY - 24);
+    ctx.quadraticCurveTo(center.x + 7, baseY - 10, center.x, baseY - 10);
+    ctx.quadraticCurveTo(center.x - 7, baseY - 10, center.x - 9, baseY - 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(center.x - 9, baseY - 18, 3.5, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(center.x + 9, baseY - 18, 3.5, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.stroke();
   }
 
   private drawRug(
@@ -474,6 +641,6 @@ export class FurnitureRenderer {
     ctx.arc(x, y, radius, -Math.PI * 0.5, -Math.PI * 0.5 + progress * Math.PI * 2);
     ctx.stroke();
 
-    DishIconRenderer.drawDish(ctx, recipeId, x, y, 0.72);
+    DishIconRenderer.drawDish(ctx, recipeId, x, y, 0.72, false);
   }
 }

@@ -179,6 +179,7 @@ export class GameStateCoordinator {
     this.eventBus.on('avatar:changed', () => this.saveNow());
     this.eventBus.on('theme:changed', () => this.saveNow());
     this.eventBus.on('cafe:statusChanged', () => this.saveNow());
+    this.eventBus.on('cafe:nameChanged', () => this.saveNow());
     this.eventBus.on('retention:dailyUpdated', () => this.saveNow());
     window.addEventListener('beforeunload', () => this.saveNow());
   }

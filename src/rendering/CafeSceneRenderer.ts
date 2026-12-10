@@ -99,22 +99,45 @@ export class CafeSceneRenderer {
 
     this.exteriorRenderer.render(this.ctx, width, height, this.elapsedSec);
     this.tileRenderer.renderRoomShell(this.ctx, this.hoveredTile);
+    this.renderClickRipple();
     this.renderWalkableFloorDecor();
     this.renderDepthSortedWorld();
     this.renderBuildGhost();
     this.particles.render(this.ctx);
   }
 
+  private renderClickRipple(): void {
+    const ripple = this.chefActor.lastClickRipple;
+    if (!ripple) return;
+    const t = Math.min(1, ripple.age / 0.45);
+    const center = this.projector.gridToScreen(ripple.col + 0.5, ripple.row + 0.5);
+    const rx = (10 + t * 24) * (this.projector.tileWidth / 96);
+    const ry = rx * 0.5;
+
+    this.ctx.save();
+    this.ctx.globalAlpha = 1 - t;
+    this.ctx.strokeStyle = '#f59e0b';
+    this.ctx.lineWidth = 2.5;
+    this.ctx.beginPath();
+    this.ctx.ellipse(center.x, center.y, rx, ry, 0, 0, Math.PI * 2);
+    this.ctx.stroke();
+    this.ctx.restore();
+  }
+
   private updateCameraScaleAndOrigin(width: number, height: number): void {
     const span = this.gridMap.cols + this.gridMap.rows;
-    const maxTileW = Math.min(96, Math.floor((width * 0.82) / (span * 0.5)));
-    const maxTileH = Math.min(48, Math.floor(((height - 230) * 0.88) / (span * 0.5)));
-    const tileW = Math.max(54, Math.min(maxTileW, maxTileH * 2));
+    const isBuild = this.buildService.isBuildMode;
+    const topReserve = isBuild ? 124 : 112;
+    const bottomReserve = isBuild ? 214 : 96;
+    const availH = Math.max(180, height - topReserve - bottomReserve);
+
+    const maxTileW = Math.min(96, Math.floor((width * 0.8) / (span * 0.5)));
+    const maxTileH = Math.min(48, Math.floor(availH / (span * 0.5)));
+    const tileW = Math.max(46, Math.min(maxTileW, maxTileH * 2));
     this.projector.setTileSize(tileW, tileW * 0.5);
 
     const gridPixelHeight = span * (this.projector.tileHeight * 0.5);
-    const buildOffset = this.buildService.isBuildMode ? -42 : 16;
-    const originY = Math.max(120, (height - gridPixelHeight) * 0.5 + buildOffset);
+    const originY = topReserve + Math.max(0, (availH - gridPixelHeight) * 0.5);
     this.projector.setOrigin(width * 0.5, originY);
   }
 

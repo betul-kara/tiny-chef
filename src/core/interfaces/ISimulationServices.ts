@@ -4,6 +4,7 @@ import { StoveEntity } from '../../entities/StoveEntity';
 import { TableEntity } from '../../entities/TableEntity';
 import { WaiterEntity } from '../../entities/WaiterEntity';
 import { PlacedFurniture } from '../types/DomainModels';
+import { CafeStatusSaveData } from './ICafeSoulServices';
 import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
 import { RoomThemeSaveData } from './IThemeAndMusic';
 import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
@@ -77,7 +78,7 @@ export interface GameSaveSnapshot {
   expansionTier?: number;
   avatar?: AvatarSaveData;
   theme?: RoomThemeSaveData;
-  cafeStatus?: { isOpen: boolean; servedEverCount: number };
+  cafeStatus?: CafeStatusSaveData;
   retention?: RetentionSaveData;
 }
 

@@ -1,5 +1,5 @@
 /**
- * Renders crisp hand-crafted 2D cartoon vector dishes (no raw OS emojis)
+ * Renders crisp, unmistakable hand-crafted 2D cartoon vector dishes (no raw OS emojis)
  * for plates, counters, order bubbles, stove rings, and Chef carrying trays.
  */
 export class DishIconRenderer {
@@ -9,6 +9,7 @@ export class DishIconRenderer {
     x: number,
     y: number,
     scale = 1,
+    includePlate = true,
   ): void {
     ctx.save();
     ctx.translate(x, y);
@@ -18,19 +19,19 @@ export class DishIconRenderer {
 
     switch (recipeId) {
       case 'espresso':
-        this.drawEspresso(ctx);
+        this.drawEspresso(ctx, includePlate);
         break;
       case 'croissant':
-        this.drawCroissant(ctx);
+        this.drawCroissant(ctx, includePlate);
         break;
       case 'burger':
-        this.drawBurger(ctx);
+        this.drawBurger(ctx, includePlate);
         break;
       case 'cupcake':
         this.drawCupcake(ctx);
         break;
       case 'pasta':
-        this.drawPasta(ctx);
+        this.drawPasta(ctx, includePlate);
         break;
       case 'pizza':
         this.drawPizza(ctx);
@@ -39,189 +40,259 @@ export class DishIconRenderer {
         this.drawMatcha(ctx);
         break;
       case 'sushi':
-        this.drawSushi(ctx);
+        this.drawSushi(ctx, includePlate);
         break;
       case 'souffle':
         this.drawSouffle(ctx);
         break;
       case 'steak':
-        this.drawSteak(ctx);
+        this.drawSteak(ctx, includePlate);
         break;
       default:
-        this.drawEspresso(ctx);
+        this.drawEspresso(ctx, includePlate);
     }
 
     ctx.restore();
   }
 
-  private static drawPlateBase(ctx: CanvasRenderingContext2D): void {
+  private static drawPlateBase(ctx: CanvasRenderingContext2D, yOffset = 5.5): void {
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(0, 5, 13, 6.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, yOffset, 13.5, 6.2, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, yOffset, 9.5, 4, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  private static drawEspresso(ctx: CanvasRenderingContext2D): void {
-    this.drawPlateBase(ctx);
+  private static drawEspresso(ctx: CanvasRenderingContext2D, includePlate: boolean): void {
+    if (includePlate) this.drawPlateBase(ctx);
     // Cup handle
-    ctx.strokeStyle = '#475569';
+    ctx.strokeStyle = '#4a2e1b';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(8, -1, 3.5, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.arc(8, 0, 3.6, -Math.PI * 0.5, Math.PI * 0.5);
     ctx.stroke();
-    // Ceramic mug
+    // Porcelain mug
     ctx.fillStyle = '#fffbeb';
     ctx.strokeStyle = '#4a2e1b';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-8, -7, 16, 12, [2, 2, 6, 6]);
+    ctx.roundRect(-8, -6, 16, 12, [2, 2, 6, 6]);
     ctx.fill();
     ctx.stroke();
-    // Crema top
+    // Espresso crema
     ctx.fillStyle = '#6f4222';
     ctx.beginPath();
-    ctx.ellipse(0, -6.5, 6.5, 2.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -5.5, 6.5, 2.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#d9a066';
     ctx.beginPath();
-    ctx.ellipse(-1.5, -6.5, 2.5, 1, 0, 0, Math.PI * 2);
+    ctx.ellipse(-1.2, -5.5, 2.6, 1, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Delicate rising steam wisps
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-2, -9.5);
+    ctx.quadraticCurveTo(-4, -12, -1.5, -14.5);
+    ctx.moveTo(2.5, -9);
+    ctx.quadraticCurveTo(4.5, -11.5, 2, -14);
+    ctx.stroke();
   }
 
-  private static drawCroissant(ctx: CanvasRenderingContext2D): void {
-    this.drawPlateBase(ctx);
-    ctx.fillStyle = '#e09132';
+  private static drawCroissant(ctx: CanvasRenderingContext2D, includePlate: boolean): void {
+    if (includePlate) this.drawPlateBase(ctx, 6.5);
+    // Unmistakable curved crescent moon croissant silhouette
+    ctx.fillStyle = '#e08d2e';
     ctx.strokeStyle = '#78350f';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.45;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 10.5, 5.5, -0.1, 0, Math.PI * 2);
+    ctx.moveTo(-11.5, 3.5);
+    ctx.quadraticCurveTo(-9.5, -7.5, 0, -8.5);
+    ctx.quadraticCurveTo(9.5, -7.5, 11.5, 3.5);
+    ctx.quadraticCurveTo(6.5, 0.5, 0, 1.5);
+    ctx.quadraticCurveTo(-6.5, 0.5, -11.5, 3.5);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Golden center puff + butter shine
-    ctx.fillStyle = '#f6b85c';
+
+    // Puffy golden middle & overlapping pastry folds
+    ctx.fillStyle = '#f6b856';
     ctx.beginPath();
-    ctx.ellipse(0, -1, 5.5, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -3.5, 4.8, 4.4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-5.5, -5);
+    ctx.quadraticCurveTo(-4.5, -1, -6.5, 1.8);
+    ctx.moveTo(5.5, -5);
+    ctx.quadraticCurveTo(4.5, -1, 6.5, 1.8);
+    ctx.stroke();
+
+    // Warm butter sheen highlight
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.ellipse(-1, -5.5, 2.2, 0.9, -0.2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  private static drawBurger(ctx: CanvasRenderingContext2D): void {
-    this.drawPlateBase(ctx);
-    // Bottom bun
+  private static drawBurger(ctx: CanvasRenderingContext2D, includePlate: boolean): void {
+    if (includePlate) this.drawPlateBase(ctx);
     ctx.fillStyle = '#e69d45';
     ctx.strokeStyle = '#6b3e1b';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.roundRect(-9, 1, 18, 4.5, 2);
+    ctx.roundRect(-9.5, 1, 19, 4.5, 2);
     ctx.fill();
     ctx.stroke();
-    // Patty & melted cheese
+    // Seared patty & melted cheese triangle
     ctx.fillStyle = '#6f321c';
-    ctx.fillRect(-9.5, -2.5, 19, 3.8);
+    ctx.fillRect(-10, -2.5, 20, 3.8);
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
     ctx.moveTo(-9, -2.5);
     ctx.lineTo(9, -2.5);
-    ctx.lineTo(3, 1);
+    ctx.lineTo(3, 1.5);
     ctx.lineTo(-4, -0.5);
     ctx.closePath();
     ctx.fill();
-    // Lettuce wave
+    // Tomato + wavy lettuce
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-8, -4.5, 16, 2);
     ctx.fillStyle = '#4ade80';
-    ctx.fillRect(-9.5, -4.5, 19, 2.2);
-    // Top sesame bun
+    ctx.fillRect(-10, -6, 20, 2.2);
+    // Tall sesame bun dome
     ctx.fillStyle = '#f4a949';
     ctx.beginPath();
-    ctx.arc(0, -4, 9, Math.PI, 0);
+    ctx.arc(0, -5.5, 9.5, Math.PI, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#fffbeb';
-    for (const [sx, sy] of [[-4, -7], [0, -8.5], [4, -6.5]]) {
-      ctx.fillRect(sx, sy, 1.8, 1.1);
+    for (const [sx, sy] of [
+      [-4.5, -9],
+      [0, -10.5],
+      [4.5, -8.5],
+    ]) {
+      ctx.fillRect(sx, sy, 2, 1.2);
     }
   }
 
   private static drawCupcake(ctx: CanvasRenderingContext2D): void {
-    // Wrapper cup
+    // Fluted paper liner
     ctx.fillStyle = '#f59e0b';
     ctx.strokeStyle = '#78350f';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(-7, 0);
-    ctx.lineTo(7, 0);
-    ctx.lineTo(5, 8);
-    ctx.lineTo(-5, 8);
+    ctx.moveTo(-7.5, 0);
+    ctx.lineTo(7.5, 0);
+    ctx.lineTo(5.5, 8.5);
+    ctx.lineTo(-5.5, 8.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Strawberry frosting swirl
+    // Pleat lines
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-3, 0.5);
+    ctx.lineTo(-2, 8);
+    ctx.moveTo(3, 0.5);
+    ctx.lineTo(2, 8);
+    ctx.stroke();
+    // Strawberry icing swirls
     ctx.fillStyle = '#f472b6';
     ctx.strokeStyle = '#9d174d';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(0, -2, 8.2, Math.PI, 0);
+    ctx.arc(0, -1.5, 8.5, Math.PI, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(0, -6.5, 5, 0, Math.PI * 2);
+    ctx.arc(0, -6.5, 5.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Cherry on top
+    // Sprinkles + cherry
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(-4, -5, 2.2, 1);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(2.5, -4, 2.2, 1);
     ctx.fillStyle = '#ef4444';
     ctx.beginPath();
-    ctx.arc(0, -11.5, 2.5, 0, Math.PI * 2);
+    ctx.arc(0, -12, 2.6, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  private static drawPasta(ctx: CanvasRenderingContext2D): void {
-    this.drawPlateBase(ctx);
+  private static drawPasta(ctx: CanvasRenderingContext2D, includePlate: boolean): void {
+    if (includePlate) this.drawPlateBase(ctx);
     ctx.fillStyle = '#fcd34d';
     ctx.strokeStyle = '#b45309';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 9.5, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 10, 5.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Marinara sauce + basil leaf
+    // Spaghetti swirl strands
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0.3, 2.8);
+    ctx.stroke();
+    // Rich marinara + 2 meatballs + basil
     ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.ellipse(0, -1, 5.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -1.5, 6, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.arc(-2.5, -2, 2.2, 0, Math.PI * 2);
+    ctx.arc(2.5, -1.5, 2.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#22c55e';
     ctx.beginPath();
-    ctx.ellipse(1, -2.5, 2.8, 1.4, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(0, -4, 2.8, 1.3, -0.35, 0, Math.PI * 2);
     ctx.fill();
   }
 
   private static drawPizza(ctx: CanvasRenderingContext2D): void {
-    // Crust + melted cheese slice
     ctx.fillStyle = '#facc15';
     ctx.strokeStyle = '#92400e';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(-9, -7);
-    ctx.lineTo(9, -7);
-    ctx.lineTo(0, 9);
+    ctx.moveTo(-9.5, -7);
+    ctx.lineTo(9.5, -7);
+    ctx.lineTo(0, 9.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Crust edge
     ctx.fillStyle = '#d97706';
     ctx.beginPath();
-    ctx.roundRect(-9.5, -9, 19, 3.5, 2);
+    ctx.roundRect(-10, -9.5, 20, 3.8, 2);
     ctx.fill();
     ctx.stroke();
-    // Pepperoni dots
     ctx.fillStyle = '#dc2626';
-    for (const [px, py] of [[-3, -2], [3, -2.5], [0, 2.5]]) {
+    for (const [px, py] of [
+      [-3.5, -2.5],
+      [3.5, -3],
+      [0, 2.5],
+    ]) {
       ctx.beginPath();
-      ctx.arc(px, py, 2, 0, Math.PI * 2);
+      ctx.arc(px, py, 2.1, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(-1, -4, 2, 1.5);
   }
 
   private static drawMatcha(ctx: CanvasRenderingContext2D): void {
@@ -231,45 +302,55 @@ export class DishIconRenderer {
     ctx.beginPath();
     ctx.moveTo(-6.5, -7);
     ctx.lineTo(6.5, -7);
-    ctx.lineTo(5, 8);
-    ctx.lineTo(-5, 8);
+    ctx.lineTo(5, 8.5);
+    ctx.lineTo(-5, 8.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Creamy milk foam cap + straw
+    // Milk swirl layer & ice cubes
     ctx.fillStyle = '#f0fdf4';
-    ctx.fillRect(-6, -8, 12, 3);
+    ctx.fillRect(-6, -7.5, 12, 3.5);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.fillRect(-3.5, -3, 3, 3);
+    ctx.fillRect(1, -1, 3, 3);
+    // Angled straw
     ctx.strokeStyle = '#15803d';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
     ctx.moveTo(2, -7);
-    ctx.lineTo(5, -13);
+    ctx.lineTo(5.5, -13.5);
     ctx.stroke();
   }
 
-  private static drawSushi(ctx: CanvasRenderingContext2D): void {
-    this.drawPlateBase(ctx);
-    // Rice block
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1.3;
+  private static drawSushi(ctx: CanvasRenderingContext2D, includePlate: boolean): void {
+    if (includePlate) this.drawPlateBase(ctx);
+    // Two distinct salmon nigiri pieces side by side
+    for (const offsetX of [-4.6, 4.6]) {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(offsetX - 4, -1.5, 8, 5, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.roundRect(offsetX - 4.5, -4.8, 9, 4, 2.5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(offsetX - 1.2, -4.8, 2.4, 8);
+    }
+    // Tiny green wasabi dot
+    ctx.fillStyle = '#4ade80';
     ctx.beginPath();
-    ctx.roundRect(-8, -2, 16, 6.5, 3);
+    ctx.arc(0, 5.2, 1.8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    // Salmon nigiri slice
-    ctx.fillStyle = '#fb7185';
-    ctx.beginPath();
-    ctx.roundRect(-9, -6, 18, 5, 3);
-    ctx.fill();
-    ctx.stroke();
-    // Nori band
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(-2, -6, 4, 10);
   }
 
   private static drawSouffle(ctx: CanvasRenderingContext2D): void {
-    // Ramekin bowl
     ctx.fillStyle = '#f8fafc';
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1.4;
@@ -277,38 +358,57 @@ export class DishIconRenderer {
     ctx.roundRect(-8, -1, 16, 9, 2);
     ctx.fill();
     ctx.stroke();
-    // Puffed chocolate dome + powdered sugar dust
-    ctx.fillStyle = '#78350f';
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(0, -2, 7.5, Math.PI, 0);
+    ctx.moveTo(-4, 0);
+    ctx.lineTo(-4, 7.5);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 7.5);
+    ctx.moveTo(4, 0);
+    ctx.lineTo(4, 7.5);
+    ctx.stroke();
+
+    ctx.fillStyle = '#78350f';
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, -2, 7.8, Math.PI, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
     ctx.fillStyle = '#fffbeb';
     ctx.beginPath();
-    ctx.arc(0, -7, 2.2, 0, Math.PI * 2);
+    ctx.arc(-2, -6.5, 1.2, 0, Math.PI * 2);
+    ctx.arc(1.5, -7.2, 1.4, 0, Math.PI * 2);
+    ctx.arc(0, -5, 1, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  private static drawSteak(ctx: CanvasRenderingContext2D): void {
-    this.drawPlateBase(ctx);
+  private static drawSteak(ctx: CanvasRenderingContext2D, includePlate: boolean): void {
+    if (includePlate) this.drawPlateBase(ctx);
     ctx.fillStyle = '#7f1d1d';
     ctx.strokeStyle = '#450a0a';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(0, -1, 10, 6, -0.15, 0, Math.PI * 2);
+    ctx.ellipse(0, -0.5, 10.5, 6.2, -0.15, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Grill marks + herb butter pat
+    // Sear grill marks + melting herb butter pat
     ctx.strokeStyle = '#450a0a';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.moveTo(-5, -3);
-    ctx.lineTo(-2, 2);
+    ctx.moveTo(-5.5, -3);
+    ctx.lineTo(-2.5, 2.5);
     ctx.moveTo(2, -4);
-    ctx.lineTo(5, 1);
+    ctx.lineTo(5, 1.5);
     ctx.stroke();
     ctx.fillStyle = '#fde047';
-    ctx.fillRect(-2, -3.5, 4, 3);
+    ctx.fillRect(-2, -3.5, 4.2, 3);
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc(5.5, -3.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
   }
 }

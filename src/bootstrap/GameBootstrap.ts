@@ -42,6 +42,7 @@ import { ThemeService } from '../services/ThemeService';
 import { WebAudioService } from '../services/WebAudioService';
 import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
 import { BuildBarPresenter } from '../ui/BuildBarPresenter';
+import { CafeNameModalPresenter } from '../ui/CafeNameModalPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
 import { RecipeModalPresenter } from '../ui/RecipeModalPresenter';
 import { RetentionModalPresenter } from '../ui/RetentionModalPresenter';
@@ -90,7 +91,6 @@ export class GameBootstrap {
     const avatar = new AvatarService(avatarRepo, economy, eventBus, audio, i18n);
     const theme = new ThemeService(themeRepo, economy, eventBus, audio, i18n);
     const cafeStatus = new CafeStatusService(eventBus, audio, i18n);
-    const chefActor = new ChefActorService(gridMap, pathfinder, eventBus);
     const expansion = new ExpansionService(
       gridMap,
       expansionRepo,
@@ -125,6 +125,7 @@ export class GameBootstrap {
       audio,
       i18n,
     );
+    const chefActor = new ChefActorService(gridMap, pathfinder, customers, eventBus);
     const staff = new StaffService(
       gridMap,
       pathfinder,
@@ -199,6 +200,7 @@ export class GameBootstrap {
       buildService,
       cooking,
       customers,
+      chefActor,
       sceneRenderer,
     );
     input.attach();
@@ -221,6 +223,7 @@ export class GameBootstrap {
     );
     hud.init();
 
+    new CafeNameModalPresenter(cafeStatus, platform, i18n, eventBus).init();
     new RecipeModalPresenter(recipeRepo, cooking, mastery, economy, platform, i18n, eventBus).init();
     new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
     new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus).init();

@@ -1,46 +1,56 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
-import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
+import { ClickRippleState, IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IPathfinder } from '../core/interfaces/IPathfinder';
+import { ICustomerService } from '../core/interfaces/ISimulationServices';
 import { GridPoint, WorldPosition } from '../core/types/GridPoint';
 import { PathFollower } from '../entities/PathFollower';
 
-const CHEF_WALK_SPEED = 3.2;
+const CHEF_WALK_SPEED = 3.4;
+const RIPPLE_DURATION_SECONDS = 0.45;
+const CARDINAL_OFFSETS: readonly [number, number][] = [
+  [0, 1],
+  [1, 0],
+  [0, -1],
+  [-1, 0],
+];
+const DIAGONAL_OFFSETS: readonly [number, number][] = [
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+];
 
 /**
- * Brings Tiny Chef to life: walks to stoves when cooking starts, carries food to counters,
- * and rushes over to tables when the player serves or cleans manually.
+ * Player-controlled Tiny Chef actor: walks strictly where the player clicks
+ * (empty tiles or near clicked stations) and avoids standing on top of customers.
  */
 export class ChefActorService implements IChefActorService {
   private readonly mover: PathFollower;
   private readonly gridMap: IGridMap;
   private readonly pathfinder: IPathfinder;
+  private readonly customers: ICustomerService;
   private _carryingRecipeId: string | null = null;
   private carryClearTimer = 0;
+  private _lastClickRipple: { col: number; row: number; age: number } | null = null;
 
-  constructor(gridMap: IGridMap, pathfinder: IPathfinder, eventBus: IEventBus) {
+  constructor(
+    gridMap: IGridMap,
+    pathfinder: IPathfinder,
+    customers: ICustomerService,
+    eventBus: IEventBus,
+  ) {
     this.gridMap = gridMap;
     this.pathfinder = pathfinder;
+    this.customers = customers;
     this.mover = new PathFollower(new GridPoint(1, 1));
 
-    eventBus.on('cooking:started', ({ stoveId }) => {
-      const item = this.gridMap.getFurnitureById(stoveId);
-      if (item) this.moveNearTile(item.position.col, item.position.row, null);
-    });
-
+    // Only show dish-carrying animation when the player interacts with a counter/stove
     eventBus.on('cooking:collected', ({ counterId, recipeId }) => {
       const item = this.gridMap.getFurnitureById(counterId);
-      if (item) this.moveNearTile(item.position.col, item.position.row, recipeId);
-    });
-
-    eventBus.on('customer:served', ({ tableId }) => {
-      const item = this.gridMap.getFurnitureById(tableId);
-      if (item) this.moveNearTile(item.position.col, item.position.row, null);
-    });
-
-    eventBus.on('table:cleaned', ({ tableId }) => {
-      const item = this.gridMap.getFurnitureById(tableId);
-      if (item) this.moveNearTile(item.position.col, item.position.row, null);
+      if (item && !this.mover.isMoving) {
+        this.moveNearTile(item.position.col, item.position.row, recipeId);
+      }
     });
   }
 
@@ -56,19 +66,35 @@ export class ChefActorService implements IChefActorService {
     return this._carryingRecipeId;
   }
 
+  public get lastClickRipple(): ClickRippleState | null {
+    return this._lastClickRipple;
+  }
+
+  public moveToTile(tile: GridPoint): void {
+    if (!this.gridMap.isWalkable(tile)) return;
+    this._lastClickRipple = { col: tile.col, row: tile.row, age: 0 };
+
+    const path = this.pathfinder.findPath(this.mover.currentGridPoint, tile);
+    if (path.length === 0) return;
+
+    this._carryingRecipeId = null;
+    this.carryClearTimer = 0;
+    this.mover.setPath(path);
+  }
+
   public moveNearTile(col: number, row: number, carryRecipeId: string | null = null): void {
     const target = new GridPoint(col, row);
-    const destination = this.gridMap.isWalkable(target)
-      ? target
-      : this.gridMap.getAdjacentWalkableTile(target);
+    const destination = this.findFreeAdjacentTile(target);
     if (!destination) return;
 
     const path = this.pathfinder.findPath(this.mover.currentGridPoint, destination);
-    if (path.length === 0) return;
+    if (path.length === 0 && !this.mover.currentGridPoint.equals(destination)) return;
 
     this._carryingRecipeId = carryRecipeId;
     this.carryClearTimer = carryRecipeId ? 1.4 : 0;
-    this.mover.setPath(path);
+    if (path.length > 0) {
+      this.mover.setPath(path);
+    }
   }
 
   public update(deltaSeconds: number): void {
@@ -79,5 +105,55 @@ export class ChefActorService implements IChefActorService {
         this._carryingRecipeId = null;
       }
     }
+
+    if (this._lastClickRipple) {
+      this._lastClickRipple.age += deltaSeconds;
+      if (this._lastClickRipple.age >= RIPPLE_DURATION_SECONDS) {
+        this._lastClickRipple = null;
+      }
+    }
+  }
+
+  private findFreeAdjacentTile(target: GridPoint): GridPoint | undefined {
+    const occupied = this.getGuestOccupiedKeys();
+    const firstPass = this.pickBestCandidate(target, CARDINAL_OFFSETS, occupied, false);
+    if (firstPass) return firstPass;
+
+    const diagPass = this.pickBestCandidate(target, DIAGONAL_OFFSETS, occupied, false);
+    if (diagPass) return diagPass;
+
+    return this.pickBestCandidate(target, CARDINAL_OFFSETS, occupied, true);
+  }
+
+  private pickBestCandidate(
+    target: GridPoint,
+    offsets: readonly [number, number][],
+    occupied: Set<string>,
+    allowOccupied: boolean,
+  ): GridPoint | undefined {
+    let best: GridPoint | undefined;
+    let bestDist = Infinity;
+    const current = this.mover.currentGridPoint;
+
+    for (const [dc, dr] of offsets) {
+      const candidate = target.offset(dc, dr);
+      if (!this.gridMap.isWalkable(candidate)) continue;
+      if (!allowOccupied && occupied.has(candidate.toKey())) continue;
+
+      const dist = current.manhattanDistanceTo(candidate);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
+  private getGuestOccupiedKeys(): Set<string> {
+    const keys = new Set<string>();
+    for (const customer of this.customers.getCustomers()) {
+      keys.add(customer.mover.currentGridPoint.toKey());
+    }
+    return keys;
   }
 }
