@@ -4,7 +4,8 @@ import { IIsometricProjector } from '../core/interfaces/IServices';
 /**
  * Renders the Goodgame-Cafe-inspired intersecting twin-avenue neighborhood:
  * two perpendicular isometric roads meeting behind the cafe corner, wraparound sidewalks,
- * crosswalk stripes, glowing streetlamps, passing cars on both avenues, trees, and flowerbeds.
+ * crosswalk stripes, glowing streetlamps, strolling pedestrians, passing cars,
+ * and lush upper & front park areas with zero wall overlap.
  */
 export class ExteriorRenderer {
   private readonly gridMap: IGridMap;
@@ -18,9 +19,11 @@ export class ExteriorRenderer {
   public render(ctx: CanvasRenderingContext2D, width: number, height: number, timeSec: number): void {
     this.drawSunlitLawn(ctx, width, height);
     this.drawIntersectingRoadsAndSidewalks(ctx);
+    this.drawUpperParkProps(ctx, timeSec);
     this.drawStreetLamps(ctx, timeSec);
     this.drawPassingVehicles(ctx, timeSec);
-    this.drawOutdoorNature(ctx, timeSec);
+    this.drawStrollingPedestrians(ctx, timeSec);
+    this.drawFrontYardNature(ctx, timeSec);
   }
 
   private drawSunlitLawn(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -33,38 +36,125 @@ export class ExteriorRenderer {
   }
 
   private drawIntersectingRoadsAndSidewalks(ctx: CanvasRenderingContext2D): void {
-    const colSpan = this.gridMap.cols + 9;
-    const rowSpan = this.gridMap.rows + 9;
+    const colSpan = this.gridMap.cols + 18;
+    const rowSpan = this.gridMap.rows + 18;
 
-    // Wraparound sidewalks hugging BOTH back walls (left & right)
+    // Wraparound sidewalks hugging BOTH back walls
     this.drawIsoStrip(ctx, -1.5, colSpan, -1.5, 0, '#e5dfd5', '#c9bfb0');
     this.drawIsoStrip(ctx, -1.5, 0, -1.5, rowSpan, '#e5dfd5', '#c9bfb0');
 
-    // Outer sidewalk strips across the two roads
-    this.drawIsoStrip(ctx, -6, colSpan + 1, -4.6, -3.7, '#ddd5c9', '#c2b6a6');
-    this.drawIsoStrip(ctx, -4.6, -3.7, -6, rowSpan + 1, '#ddd5c9', '#c2b6a6');
+    // Outer sidewalk strips extending cleanly off-screen across both roads
+    this.drawIsoStrip(ctx, -18, colSpan + 1, -4.6, -3.7, '#ddd5c9', '#c2b6a6');
+    this.drawIsoStrip(ctx, -4.6, -3.7, -18, rowSpan + 1, '#ddd5c9', '#c2b6a6');
 
-    // Avenue 1 (runs top-left -> bottom-right along back-right wall)
-    this.drawIsoStrip(ctx, -6, colSpan + 1, -3.7, -1.5, '#4c5460', '#39404a');
-    // Avenue 2 (runs top-right -> bottom-left along back-left wall)
-    this.drawIsoStrip(ctx, -3.7, -1.5, -6, rowSpan + 1, '#4c5460', '#39404a');
+    // Avenue 1 (top-left -> bottom-right)
+    this.drawIsoStrip(ctx, -18, colSpan + 1, -3.7, -1.5, '#4c5460', '#39404a');
+    // Avenue 2 (top-right -> bottom-left)
+    this.drawIsoStrip(ctx, -3.7, -1.5, -18, rowSpan + 1, '#4c5460', '#39404a');
 
-    // Clean seamless asphalt intersection square
+    // Seamless intersection square
     this.drawIsoStrip(ctx, -3.7, -1.5, -3.7, -1.5, '#4c5460', '#4c5460');
 
-    // Lane dashes on Avenue 1 (stops neatly outside intersection)
+    this.drawLaneDash(ctx, -18, -2.6, -4.0, -2.6);
     this.drawLaneDash(ctx, -1.2, -2.6, colSpan, -2.6);
-    // Lane dashes on Avenue 2 (stops neatly outside intersection)
+    this.drawLaneDash(ctx, -2.6, -18, -2.6, -4.0);
     this.drawLaneDash(ctx, -2.6, -1.2, -2.6, rowSpan);
 
-    // Crosswalk stripes near the intersection on both avenues
     this.drawCrosswalk(ctx, -1.35, -3.45, -1.35, -1.75, true);
     this.drawCrosswalk(ctx, -3.45, -1.35, -1.75, -1.35, false);
 
-    // Front welcome walkway connecting cafe entrance to front lawn
+    // Front welcome walkway leading to the cafe entrance
     const doorCol = this.gridMap.entranceTile.col;
     const rows = this.gridMap.rows;
     this.drawIsoStrip(ctx, doorCol - 0.15, doorCol + 1.15, rows, rows + 3.5, '#e8dfd1', '#cbbca6');
+  }
+
+  private drawUpperParkProps(ctx: CanvasRenderingContext2D, timeSec: number): void {
+    const { cols, rows } = this.gridMap;
+    const sway = Math.sin(timeSec * 1.6) * 1.4;
+
+    // Upper park corner behind the intersection (kept well inside viewport)
+    this.drawParkBench(ctx, -5.2, -5.0);
+    this.drawTree(ctx, -4.8, -6.1, sway);
+    this.drawFlowerBush(ctx, -5.8, -4.9, '#f472b6');
+
+    // Far-side lawn across Avenue 1 (row = -5.6)
+    this.drawTree(ctx, 1.2, -5.5, -sway);
+    this.drawFlowerBush(ctx, 2.8, -5.1, '#fbbf24');
+    this.drawTree(ctx, cols - 0.8, -5.6, sway);
+    this.drawFlowerBush(ctx, cols + 1.2, -5.1, '#fb7185');
+
+    // Far-side lawn across Avenue 2 (col = -5.6)
+    this.drawTree(ctx, -5.6, 1.6, sway);
+    this.drawFlowerBush(ctx, -5.1, 3.2, '#f472b6');
+    this.drawFlowerBush(ctx, -5.2, rows - 0.5, '#a855f7');
+  }
+
+  private drawStrollingPedestrians(ctx: CanvasRenderingContext2D, timeSec: number): void {
+    const colLoop = this.gridMap.cols + 8;
+    const p1Col = ((timeSec * 0.55) % colLoop) - 1.2;
+    this.drawPedestrian(ctx, p1Col, -0.75, '#f43f5e', '#1e293b', timeSec);
+
+    const rowLoop = this.gridMap.rows + 8;
+    const p2Row = rowLoop - ((timeSec * 0.5 + 2) % rowLoop) - 1.2;
+    this.drawPedestrian(ctx, -0.75, p2Row, '#0ea5e9', '#78350f', timeSec + 1.5);
+  }
+
+  private drawPedestrian(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    shirtColor: string,
+    hairColor: string,
+    timeSec: number,
+  ): void {
+    const p = this.projector.gridToScreen(col, row);
+    const stepBob = Math.abs(Math.sin(timeSec * 8)) * -2.2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 24, 30, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 1, 7, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = shirtColor;
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(p.x - 5, p.y - 13 + stepBob, 10, 12, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fbd8be';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 18 + stepBob, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = hairColor;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 19.5 + stepBob, 6, Math.PI, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawParkBench(ctx: CanvasRenderingContext2D, col: number, row: number): void {
+    const p = this.projector.gridToScreen(col, row);
+    ctx.fillStyle = 'rgba(20, 40, 18, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 3, 18, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#92400e';
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(p.x - 14, p.y - 11, 28, 7, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#b45309';
+    ctx.beginPath();
+    ctx.roundRect(p.x - 14, p.y - 19, 28, 6, 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   private drawLaneDash(
@@ -179,18 +269,16 @@ export class ExteriorRenderer {
   }
 
   private drawPassingVehicles(ctx: CanvasRenderingContext2D, timeSec: number): void {
-    const colLoop = this.gridMap.cols + 14;
-    const rowLoop = this.gridMap.rows + 14;
+    const colLoop = this.gridMap.cols + 15;
+    const rowLoop = this.gridMap.rows + 15;
 
-    // Avenue 1 cars
-    const c1 = ((timeSec * 1.1) % colLoop) - 5;
+    const c1 = ((timeSec * 1.1) % colLoop) - 6;
     this.drawCuteCar(ctx, c1, -2.95, '#f472b6', '#fce7f3');
 
-    const c2 = colLoop - ((timeSec * 0.85 + 7) % colLoop) - 5;
+    const c2 = colLoop - ((timeSec * 0.85 + 7) % colLoop) - 6;
     this.drawCuteCar(ctx, c2, -2.1, '#38bdf8', '#e0f2fe');
 
-    // Avenue 2 car (left intersecting street)
-    const r1 = ((timeSec * 0.95 + 3) % rowLoop) - 5;
+    const r1 = ((timeSec * 0.95 + 3) % rowLoop) - 6;
     this.drawCuteCar(ctx, -2.2, r1, '#fbbf24', '#fef3c7');
   }
 
@@ -230,19 +318,19 @@ export class ExteriorRenderer {
     ctx.restore();
   }
 
-  private drawOutdoorNature(ctx: CanvasRenderingContext2D, timeSec: number): void {
+  private drawFrontYardNature(ctx: CanvasRenderingContext2D, timeSec: number): void {
     const { cols, rows } = this.gridMap;
     const sway = Math.sin(timeSec * 1.6) * 1.5;
 
-    // Trees placed on the sunny lawn edges (clear of both intersecting roads)
-    this.drawTree(ctx, cols + 1.35, 1.0, sway);
-    this.drawTree(ctx, cols + 1.15, rows - 0.5, -sway);
-    this.drawTree(ctx, -0.5, rows + 1.6, sway);
+    // Safely spaced outside building perimeter so ZERO trees clip into walls at 6x6, 8x8, or 10x10
+    this.drawTree(ctx, cols + 2.0, 1.4, sway);
+    this.drawTree(ctx, cols + 1.9, rows - 0.1, -sway);
+    this.drawTree(ctx, 0.4, rows + 2.0, sway);
 
-    // Flowering bushes near front lawn
-    this.drawFlowerBush(ctx, 0.7, rows + 0.9, '#f472b6');
-    this.drawFlowerBush(ctx, cols + 0.65, rows + 0.45, '#fbbf24');
-    this.drawFlowerBush(ctx, cols - 1.1, rows + 1.1, '#fb7185');
+    // Flowering bushes along front lawn
+    this.drawFlowerBush(ctx, 1.3, rows + 0.9, '#f472b6');
+    this.drawFlowerBush(ctx, cols + 0.75, rows + 0.55, '#fbbf24');
+    this.drawFlowerBush(ctx, cols - 1.1, rows + 1.15, '#fb7185');
   }
 
   private drawTree(ctx: CanvasRenderingContext2D, col: number, row: number, sway: number): void {

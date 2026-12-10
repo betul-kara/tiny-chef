@@ -1,12 +1,12 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { EconomySaveData, IEconomyService } from '../core/interfaces/IServices';
 
-const BASE_XP_PER_LEVEL = 60;
-const XP_GROWTH_FACTOR = 1.45;
+const BASE_XP_PER_LEVEL = 90;
+const XP_GROWTH_FACTOR = 1.55;
 
 export class EconomyService implements IEconomyService {
-  private _cash = 45;
-  private _gems = 5;
+  private _cash = 35;
+  private _gems = 3;
   private _xp = 0;
   private _level = 1;
   private _totalEarnedCash = 0;

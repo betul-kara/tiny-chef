@@ -9,11 +9,13 @@ export interface CharacterAppearance {
 }
 
 const CUSTOMER_WALK_SPEED = 2.3;
-const DEFAULT_PATIENCE_SECONDS = 32;
+const DEFAULT_PATIENCE_SECONDS = 34;
 const EAT_DURATION_SECONDS = 4.5;
 
 export class CustomerEntity {
   public readonly id: string;
+  public readonly name: string;
+  public readonly isTutorialGuest: boolean;
   public readonly appearance: CharacterAppearance;
   public readonly mover: PathFollower;
   public readonly tableId: string;
@@ -26,12 +28,16 @@ export class CustomerEntity {
 
   constructor(
     id: string,
+    name: string,
     spawnTile: GridPoint,
     tableId: string,
     desiredRecipeId: string,
     appearance: CharacterAppearance,
+    isTutorialGuest = false,
   ) {
     this.id = id;
+    this.name = name;
+    this.isTutorialGuest = isTutorialGuest;
     this.tableId = tableId;
     this.desiredRecipeId = desiredRecipeId;
     this.appearance = appearance;
@@ -39,6 +45,7 @@ export class CustomerEntity {
   }
 
   public get patienceRatio(): number {
+    if (this.isTutorialGuest) return 1;
     return Math.max(0, Math.min(1, this.patienceSeconds / this.maxPatienceSeconds));
   }
 

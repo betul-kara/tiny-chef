@@ -1,3 +1,4 @@
+import { ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import {
   IBoosterService,
@@ -16,6 +17,9 @@ import { TableEntity } from '../entities/TableEntity';
 const SPAWN_INTERVAL_SECONDS = 3.1;
 const FRESH_TIP_MULTIPLIER = 1.25;
 const EXACT_MATCH_BONUS = 2;
+const GUEST_NAMES: readonly string[] = [
+  'Maya', 'Leo', 'Ece', 'Sam', 'Nora', 'Can', 'Chloe', 'Mert', 'Lina', 'Eren',
+];
 
 const APPEARANCES: readonly CharacterAppearance[] = [
   { skinColor: '#f6c8a8', hairColor: '#4a2c1d', shirtColor: '#e76f51' },
@@ -41,6 +45,7 @@ export class CustomerService implements ICustomerService {
   private readonly mastery: IRecipeMasteryService;
   private readonly rushHour: IRushHourService;
   private readonly boosters: IBoosterService;
+  private readonly cafeStatus: ICafeStatusService;
   private readonly eventBus: IEventBus;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
@@ -54,6 +59,7 @@ export class CustomerService implements ICustomerService {
     mastery: IRecipeMasteryService,
     rushHour: IRushHourService,
     boosters: IBoosterService,
+    cafeStatus: ICafeStatusService,
     eventBus: IEventBus,
     audio: IAudioService,
     i18n: ILocalizationService,
@@ -66,6 +72,7 @@ export class CustomerService implements ICustomerService {
     this.mastery = mastery;
     this.rushHour = rushHour;
     this.boosters = boosters;
+    this.cafeStatus = cafeStatus;
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
@@ -157,12 +164,14 @@ export class CustomerService implements ICustomerService {
     table.serveDish(recipe.id);
     customer.startEating();
 
+    const wasFirstServe = this.cafeStatus.servedEverCount === 0;
+    this.cafeStatus.recordServed();
     this.economy.addCash(revenue, true);
     this.economy.addXp(recipe.xpReward);
     this.rushHour.registerCustomerServed();
     this.audio.playCash();
 
-    this.emitServeFeedback(tableId, revenue, isFresh);
+    this.emitServeFeedback(tableId, revenue, isFresh, wasFirstServe || Math.random() < 0.35);
     this.eventBus.emit('customer:served', { tableId, recipeId: recipe.id, revenue, wasFresh: isFresh });
     return true;
   }
@@ -200,6 +209,8 @@ export class CustomerService implements ICustomerService {
   }
 
   private updateSpawning(deltaSeconds: number): void {
+    if (!this.cafeStatus.isOpen) return;
+
     this.spawnTimer -= deltaSeconds * this.rushHour.getSpawnSpeedMultiplier();
     if (this.spawnTimer > 0) return;
 
@@ -218,8 +229,18 @@ export class CustomerService implements ICustomerService {
 
     const desiredRecipeId = this.pickDesiredRecipeId();
     const appearance = APPEARANCES[this.customerSeq % APPEARANCES.length];
+    const guestName = GUEST_NAMES[this.customerSeq % GUEST_NAMES.length];
+    const isTutorialGuest = this.cafeStatus.servedEverCount === 0 && this.customers.size === 0;
     const id = `guest_${this.customerSeq++}`;
-    const customer = new CustomerEntity(id, this.gridMap.entranceTile, openTable.furnitureId, desiredRecipeId, appearance);
+    const customer = new CustomerEntity(
+      id,
+      guestName,
+      this.gridMap.entranceTile,
+      openTable.furnitureId,
+      desiredRecipeId,
+      appearance,
+      isTutorialGuest,
+    );
     customer.mover.setPath(path);
 
     openTable.reserve(id);
@@ -235,6 +256,7 @@ export class CustomerService implements ICustomerService {
     }
 
     if (customer.state === CustomerState.WaitingForFood) {
+      if (customer.isTutorialGuest) return;
       customer.patienceSeconds = Math.max(0, customer.patienceSeconds - deltaSeconds);
       if (customer.patienceSeconds === 0) {
         this.dismissCustomer(customer, false);
@@ -274,7 +296,12 @@ export class CustomerService implements ICustomerService {
     customer.startLeaving(exitPath);
   }
 
-  private emitServeFeedback(tableId: string, revenue: number, isFresh: boolean): void {
+  private emitServeFeedback(
+    tableId: string,
+    revenue: number,
+    isFresh: boolean,
+    showQuip: boolean,
+  ): void {
     const furniture = this.gridMap.getFurnitureById(tableId);
     if (!furniture) return;
     const suffix = this.rushHour.isActive ? ' 🔥⚡' : isFresh ? ' 🔥' : '';
@@ -284,6 +311,15 @@ export class CustomerService implements ICustomerService {
       text: `+$${revenue}${suffix}`,
       color: isFresh || this.rushHour.isActive ? '#f59e0b' : '#16a34a',
     });
+    if (showQuip) {
+      const quipIdx = Math.floor(Math.random() * 4);
+      this.eventBus.emit('vfx:floatingText', {
+        col: furniture.position.col - 0.3,
+        row: furniture.position.row - 0.3,
+        text: this.i18n.t(`quip.${quipIdx}`),
+        color: '#be185d',
+      });
+    }
     if (isFresh || this.rushHour.isActive) {
       this.eventBus.emit('vfx:burst', {
         col: furniture.position.col,

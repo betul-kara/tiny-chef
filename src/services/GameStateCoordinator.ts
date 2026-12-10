@@ -1,3 +1,4 @@
+import { ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import {
   IAvatarService,
@@ -32,9 +33,11 @@ export class GameStateCoordinator {
   private readonly expansion: IExpansionService;
   private readonly avatar: IAvatarService;
   private readonly theme: IThemeService;
+  private readonly cafeStatus: ICafeStatusService;
   private readonly retention: IRetentionService;
   private readonly saveService: ISaveService;
   private readonly eventBus: IEventBus;
+  private isResetting = false;
 
   constructor(
     gridMap: IGridMap,
@@ -47,6 +50,7 @@ export class GameStateCoordinator {
     expansion: IExpansionService,
     avatar: IAvatarService,
     theme: IThemeService,
+    cafeStatus: ICafeStatusService,
     retention: IRetentionService,
     saveService: ISaveService,
     eventBus: IEventBus,
@@ -61,6 +65,7 @@ export class GameStateCoordinator {
     this.expansion = expansion;
     this.avatar = avatar;
     this.theme = theme;
+    this.cafeStatus = cafeStatus;
     this.retention = retention;
     this.saveService = saveService;
     this.eventBus = eventBus;
@@ -77,11 +82,13 @@ export class GameStateCoordinator {
   }
 
   public resetProgress(): void {
+    this.isResetting = true;
     this.saveService.clear();
     window.location.reload();
   }
 
   public saveNow(): void {
+    if (this.isResetting) return;
     this.saveService.save({
       version: 1,
       economy: this.economy.serialize(),
@@ -91,6 +98,7 @@ export class GameStateCoordinator {
       expansionTier: this.expansion.serialize(),
       avatar: this.avatar.serialize(),
       theme: this.theme.serialize(),
+      cafeStatus: this.cafeStatus.serialize(),
       retention: this.retention.serialize(),
       furniture: this.gridMap.getAllFurniture().map((item) => ({
         ...item,
@@ -131,6 +139,7 @@ export class GameStateCoordinator {
     if (saved.mastery) this.mastery.hydrate(saved.mastery);
     if (saved.avatar) this.avatar.hydrate(saved.avatar);
     if (saved.theme) this.theme.hydrate(saved.theme);
+    if (saved.cafeStatus) this.cafeStatus.hydrate(saved.cafeStatus);
     if (saved.retention) this.retention.hydrate(saved.retention);
   }
 
@@ -169,6 +178,7 @@ export class GameStateCoordinator {
     this.eventBus.on('room:expanded', () => this.saveNow());
     this.eventBus.on('avatar:changed', () => this.saveNow());
     this.eventBus.on('theme:changed', () => this.saveNow());
+    this.eventBus.on('cafe:statusChanged', () => this.saveNow());
     this.eventBus.on('retention:dailyUpdated', () => this.saveNow());
     window.addEventListener('beforeunload', () => this.saveNow());
   }

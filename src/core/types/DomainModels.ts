@@ -119,6 +119,7 @@ export interface GameEventMap {
   'room:expanded': { size: number; tier: number };
   'avatar:changed': void;
   'theme:changed': void;
+  'cafe:statusChanged': { isOpen: boolean };
   'rushHour:changed': { active: boolean; remainingSec: number; chargeRatio: number };
   'booster:changed': void;
   'mission:updated': void;

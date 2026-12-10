@@ -103,6 +103,33 @@ body {
   color: #1d4ed8;
 }
 
+.status-pill {
+  border: 2.5px solid #15803d;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.status-pill.is-open {
+  background: linear-gradient(180deg, #dcfce7, #bbf7d0);
+  color: #14532d;
+  border-color: #16a34a;
+}
+
+.status-pill.is-closed {
+  background: linear-gradient(180deg, #fee2e2, #fecaca);
+  color: #7f1d1d;
+  border-color: #dc2626;
+}
+
+.status-pill:hover {
+  transform: translateY(-1px);
+}
+
 .util-btn {
   background: var(--cream);
   border: 2px solid var(--wood-border);
@@ -312,12 +339,12 @@ body {
   white-space: nowrap;
 }
 
-/* Compact Bottom-Left Toasts (never overlaps center hints or cafe floor) */
+/* Compact Bottom-Left Toasts (never overlaps center hints or bottom dock) */
 .toast-container {
   position: fixed;
-  bottom: 16px;
+  bottom: 70px;
   left: 14px;
-  max-width: 240px;
+  max-width: 220px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -823,6 +850,44 @@ dialog.game-dialog::backdrop {
   gap: 10px;
   justify-content: center;
   flex-wrap: wrap;
+}
+
+.settings-dialog {
+  width: min(400px, calc(100vw - 28px));
+}
+
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-row-btn,
+.settings-danger-btn {
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 2px solid #d9c2a8;
+  background: #ffffff;
+  color: var(--wood-dark);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-danger-btn {
+  margin-top: 6px;
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #b91c1c;
+  text-align: center;
+}
+
+.settings-danger-btn.is-armed {
+  background: #dc2626;
+  border-color: #991b1b;
+  color: #ffffff;
 }
 
 @media (max-width: 680px) {

@@ -1,3 +1,4 @@
+import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IBuildService } from '../core/interfaces/IServices';
@@ -28,6 +29,7 @@ export class CafeSceneRenderer {
   private readonly buildService: IBuildService;
   private readonly customerService: ICustomerService;
   private readonly staffService: IStaffService;
+  private readonly chefActor: IChefActorService;
   private readonly exteriorRenderer: ExteriorRenderer;
   private readonly tileRenderer: IsoTileRenderer;
   private readonly furnitureRenderer: FurnitureRenderer;
@@ -45,6 +47,7 @@ export class CafeSceneRenderer {
     buildService: IBuildService,
     customerService: ICustomerService,
     staffService: IStaffService,
+    chefActor: IChefActorService,
     exteriorRenderer: ExteriorRenderer,
     tileRenderer: IsoTileRenderer,
     furnitureRenderer: FurnitureRenderer,
@@ -62,6 +65,7 @@ export class CafeSceneRenderer {
     this.buildService = buildService;
     this.customerService = customerService;
     this.staffService = staffService;
+    this.chefActor = chefActor;
     this.exteriorRenderer = exteriorRenderer;
     this.tileRenderer = tileRenderer;
     this.furnitureRenderer = furnitureRenderer;
@@ -137,26 +141,18 @@ export class CafeSceneRenderer {
       });
     }
 
-    // Tiny Chef avatar standing proudly in the kitchen zone
+    // Live moving Tiny Chef avatar
     queue.push({
-      depth: 1.15 + 1.15,
-      draw: (c) => this.characterRenderer.renderChef(c, 1.1, 1.1, this.elapsedSec),
+      depth: this.chefActor.position.col + this.chefActor.position.row + 0.12,
+      draw: (c) => this.characterRenderer.renderChef(c, this.elapsedSec),
     });
 
-    // Visual Sous-Chef & Busboy NPCs when hired
+    // Visual Sous-Chef NPCs near the kitchen when hired
     for (let i = 0; i < this.staffService.sousChefCount; i += 1) {
       const row = 2.0 + i * 0.9;
       queue.push({
         depth: 0.9 + row,
-        draw: (c) => this.characterRenderer.renderHelperNpc(c, 0.9, row, this.elapsedSec, 'sousChef'),
-      });
-    }
-    for (let i = 0; i < this.staffService.busboyCount; i += 1) {
-      const col = this.gridMap.cols - 1.2;
-      const row = 1.2 + i * 1.1;
-      queue.push({
-        depth: col + row,
-        draw: (c) => this.characterRenderer.renderHelperNpc(c, col, row, this.elapsedSec, 'busboy'),
+        draw: (c) => this.characterRenderer.renderHelperNpc(c, 0.9, row, this.elapsedSec),
       });
     }
 

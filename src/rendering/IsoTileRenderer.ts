@@ -1,3 +1,4 @@
+import { ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IThemeService } from '../core/interfaces/IThemeAndMusic';
@@ -17,6 +18,7 @@ export class IsoTileRenderer {
   private readonly buildService: IBuildService;
   private readonly rushHour: IRushHourService;
   private readonly themeService: IThemeService;
+  private readonly cafeStatus: ICafeStatusService;
   private readonly i18n: ILocalizationService;
 
   constructor(
@@ -25,6 +27,7 @@ export class IsoTileRenderer {
     buildService: IBuildService,
     rushHour: IRushHourService,
     themeService: IThemeService,
+    cafeStatus: ICafeStatusService,
     i18n: ILocalizationService,
   ) {
     this.gridMap = gridMap;
@@ -32,6 +35,7 @@ export class IsoTileRenderer {
     this.buildService = buildService;
     this.rushHour = rushHour;
     this.themeService = themeService;
+    this.cafeStatus = cafeStatus;
     this.i18n = i18n;
   }
 
@@ -102,13 +106,15 @@ export class IsoTileRenderer {
     ctx.lineTo(corner.x, corner.y - WALL_HEIGHT);
     ctx.stroke();
 
-    // Windows scale neatly with room width
+    // Windows & charming red-and-cream striped cafe awning along right wall
     this.drawWindowOnRightWall(ctx, 1.3);
     this.drawWindowOnRightWall(ctx, Math.min(cols - 1.7, 3.6));
     if (cols >= 8) {
       this.drawWindowOnRightWall(ctx, cols - 2.1);
     }
+    this.drawCafeAwning(ctx, 0.9, Math.min(cols - 0.5, 5.2));
     this.drawWallMenuBoard(ctx, 2.1);
+    this.drawCafeSignPlaque(ctx, 0.45);
   }
 
   private drawWallQuad(
@@ -288,15 +294,67 @@ export class IsoTileRenderer {
     );
   }
 
+  private drawCafeAwning(ctx: CanvasRenderingContext2D, colStart: number, colEnd: number): void {
+    const stripes = 6;
+    const step = (colEnd - colStart) / stripes;
+    for (let i = 0; i < stripes; i += 1) {
+      const a = this.projector.gridToScreen(colStart + i * step, 0);
+      const b = this.projector.gridToScreen(colStart + (i + 1) * step, 0);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y - WALL_HEIGHT + 4);
+      ctx.lineTo(b.x, b.y - WALL_HEIGHT + 4);
+      ctx.lineTo(b.x + 8, b.y - WALL_HEIGHT + 21);
+      ctx.lineTo(a.x + 8, a.y - WALL_HEIGHT + 21);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? '#dc2626' : '#fff7ed';
+      ctx.fill();
+      ctx.strokeStyle = '#7f1d1d';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
+  private drawCafeSignPlaque(ctx: CanvasRenderingContext2D, rowStart: number): void {
+    const a = this.projector.gridToScreen(0, rowStart);
+    const b = this.projector.gridToScreen(0, rowStart + 1.35);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - 54);
+    ctx.lineTo(b.x, b.y - 54);
+    ctx.lineTo(b.x, b.y - 78);
+    ctx.lineTo(a.x, a.y - 78);
+    ctx.closePath();
+    ctx.fillStyle = '#78350f';
+    ctx.fill();
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    const midX = (a.x + b.x) * 0.5;
+    const midY = (a.y + b.y) * 0.5 - 66;
+    ctx.save();
+    ctx.translate(midX, midY);
+    ctx.rotate(-0.46);
+    ctx.fillStyle = '#fffbeb';
+    ctx.font = '800 9px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TINY CHEF', 0, 0);
+    ctx.restore();
+  }
+
   private drawEntranceMat(ctx: CanvasRenderingContext2D): void {
     const tile = this.gridMap.entranceTile;
     const center = this.projector.gridToScreen(tile.col + 0.5, tile.row + 0.5);
     const scale = this.projector.tileWidth / 96;
-    IsoDrawHelpers.drawDiamond(ctx, center, 62 * scale, 31 * scale, '#c8553d', '#8c3422', 2);
+    const isOpen = this.cafeStatus.isOpen;
+    const fill = isOpen ? '#c8553d' : '#64748b';
+    const stroke = isOpen ? '#8c3422' : '#334155';
+    const key = isOpen ? 'world.openMat' : 'world.closedMat';
+    IsoDrawHelpers.drawDiamond(ctx, center, 62 * scale, 31 * scale, fill, stroke, 2);
     ctx.fillStyle = '#fff5eb';
     ctx.font = `700 ${Math.max(8, Math.round(10 * scale))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(this.i18n.t('world.openMat'), center.x, center.y);
+    ctx.fillText(this.i18n.t(key), center.x, center.y);
   }
 }

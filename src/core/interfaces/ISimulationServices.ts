@@ -45,12 +45,11 @@ export interface ICustomerService extends IUpdatable {
   cleanTable(tableId: string): boolean;
 }
 
-export type StaffType = 'waiter' | 'sousChef' | 'busboy';
+export type StaffType = 'waiter' | 'sousChef';
 
 export interface IStaffService extends IUpdatable {
   readonly waiterLevel: number;
   readonly sousChefCount: number;
-  readonly busboyCount: number;
   getWaiters(): readonly WaiterEntity[];
   getCount(type: StaffType): number;
   getHireCost(type: StaffType): number;
@@ -65,7 +64,6 @@ export interface IStaffService extends IUpdatable {
 export interface StaffSaveData {
   waiterCount: number;
   sousChefCount: number;
-  busboyCount: number;
   waiterLevel: number;
 }
 
@@ -79,6 +77,7 @@ export interface GameSaveSnapshot {
   expansionTier?: number;
   avatar?: AvatarSaveData;
   theme?: RoomThemeSaveData;
+  cafeStatus?: { isOpen: boolean; servedEverCount: number };
   retention?: RetentionSaveData;
 }
 

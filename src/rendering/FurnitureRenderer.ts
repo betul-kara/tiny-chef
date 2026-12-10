@@ -1,10 +1,10 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
-import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, StoveState } from '../core/types/GameEnums';
 import { ScreenPoint } from '../core/types/GridPoint';
+import { DishIconRenderer } from './DishIconRenderer';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 
 const BOUNCE_DURATION_MS = 240;
@@ -17,20 +17,17 @@ export class FurnitureRenderer {
   private readonly projector: IIsometricProjector;
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
-  private readonly recipeRepo: IRecipeRepository;
   private readonly bounceStartMs = new Map<string, number>();
 
   constructor(
     projector: IIsometricProjector,
     cookingService: ICookingService,
     customerService: ICustomerService,
-    recipeRepo: IRecipeRepository,
     eventBus: IEventBus,
   ) {
     this.projector = projector;
     this.cookingService = cookingService;
     this.customerService = customerService;
-    this.recipeRepo = recipeRepo;
 
     eventBus.on('vfx:bounce', ({ instanceId }) => {
       this.bounceStartMs.set(instanceId, performance.now());
@@ -239,20 +236,14 @@ export class FurnitureRenderer {
       return;
     }
 
-    const recipe = stove.activeRecipeId ? this.recipeRepo.getById(stove.activeRecipeId) : undefined;
-    const icon = recipe?.icon ?? '🍲';
-
     if (stove.state === StoveState.Cooking) {
-      this.drawProgressRing(ctx, center.x, center.y - 60, stove.progress, '#f97316', icon);
+      this.drawProgressRing(ctx, center.x, center.y - 60, stove.progress, '#f97316', stove.activeRecipeId ?? 'espresso');
     } else {
       const bob = Math.sin(timeSec * 6) * 4;
       const borderColor = stove.isFresh ? '#f59e0b' : '#22c55e';
       const fillColor = stove.isFresh ? '#fef3c7' : '#dcfce7';
       IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 66 + bob, 44, 30, 15, fillColor, borderColor);
-      ctx.font = '18px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(icon, center.x, center.y - 65 + bob);
+      DishIconRenderer.drawDish(ctx, stove.activeRecipeId ?? 'espresso', center.x, center.y - 66 + bob, 0.92);
     }
   }
 
@@ -274,9 +265,6 @@ export class FurnitureRenderer {
     const counter = this.cookingService.getCounters().find((c) => c.furnitureId === instanceId);
     if (!counter?.stock) return;
 
-    const recipe = this.recipeRepo.getById(counter.stock.recipeId);
-    const icon = recipe?.icon ?? '🍽️';
-
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.ellipse(center.x, center.y - 32, 16, 8, 0, 0, Math.PI * 2);
@@ -285,15 +273,14 @@ export class FurnitureRenderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = '20px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(icon, center.x, center.y - 40);
+    DishIconRenderer.drawDish(ctx, counter.stock.recipeId, center.x, center.y - 38, 1.0);
 
     const badgeColor = counter.stock.isFresh ? '#f59e0b' : '#2563eb';
     IsoDrawHelpers.drawRoundedPill(ctx, center.x + 20, center.y - 48, 28, 18, 9, badgeColor, '#ffffff');
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText(`x${counter.stock.portions}`, center.x + 20, center.y - 48);
   }
 
@@ -332,11 +319,7 @@ export class FurnitureRenderer {
     if (!table) return;
 
     if (table.servedRecipeId) {
-      const recipe = this.recipeRepo.getById(table.servedRecipeId);
-      ctx.font = '18px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(recipe?.icon ?? '🍽️', center.x, center.y - 26);
+      DishIconRenderer.drawDish(ctx, table.servedRecipeId, center.x, center.y - 26, 0.9);
     } else if (table.isDirty) {
       const bob = Math.sin(timeSec * 5) * 2.5;
       IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 44 + bob, 36, 24, 12, '#fef2f2', '#ef4444');
@@ -471,7 +454,7 @@ export class FurnitureRenderer {
     y: number,
     progress: number,
     color: string,
-    icon: string,
+    recipeId: string,
   ): void {
     const radius = 18;
     ctx.fillStyle = '#ffffff';
@@ -491,9 +474,6 @@ export class FurnitureRenderer {
     ctx.arc(x, y, radius, -Math.PI * 0.5, -Math.PI * 0.5 + progress * Math.PI * 2);
     ctx.stroke();
 
-    ctx.font = '16px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(icon, x, y + 1);
+    DishIconRenderer.drawDish(ctx, recipeId, x, y, 0.72);
   }
 }

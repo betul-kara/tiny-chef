@@ -17,25 +17,26 @@ import { WaiterEntity } from '../entities/WaiterEntity';
 const MAX_BY_ROLE: Record<StaffType, number> = {
   waiter: 3,
   sousChef: 2,
-  busboy: 2,
 };
 
 const BASE_COST_BY_ROLE: Record<StaffType, number> = {
-  waiter: 70,
-  sousChef: 140,
-  busboy: 100,
+  waiter: 120,
+  sousChef: 260,
 };
 
-const BASE_UPGRADE_COST = 95;
+const COST_STEP_BY_ROLE: Record<StaffType, number> = {
+  waiter: 160,
+  sousChef: 260,
+};
+
+const BASE_UPGRADE_COST = 160;
 const BASE_WALK_SPEED = 2.45;
 
 export class StaffService implements IStaffService {
   private readonly waiters: WaiterEntity[] = [];
   private _sousChefCount = 0;
-  private _busboyCount = 0;
   private _waiterLevel = 1;
   private sousChefTimer = 1.5;
-  private busboyTimer = 1.2;
 
   private readonly gridMap: IGridMap;
   private readonly pathfinder: IPathfinder;
@@ -80,26 +81,20 @@ export class StaffService implements IStaffService {
     return this._sousChefCount;
   }
 
-  public get busboyCount(): number {
-    return this._busboyCount;
-  }
-
   public getWaiters(): readonly WaiterEntity[] {
     return this.waiters;
   }
 
   public getCount(type: StaffType): number {
-    if (type === 'waiter') return this.waiters.length;
-    if (type === 'sousChef') return this._sousChefCount;
-    return this._busboyCount;
+    return type === 'waiter' ? this.waiters.length : this._sousChefCount;
   }
 
   public getHireCost(type: StaffType): number {
-    return BASE_COST_BY_ROLE[type] + this.getCount(type) * 110;
+    return BASE_COST_BY_ROLE[type] + this.getCount(type) * COST_STEP_BY_ROLE[type];
   }
 
   public getUpgradeCost(): number {
-    return Math.round(BASE_UPGRADE_COST * Math.pow(1.65, this._waiterLevel - 1));
+    return Math.round(BASE_UPGRADE_COST * Math.pow(1.7, this._waiterLevel - 1));
   }
 
   public canHireMore(type: StaffType): boolean {
@@ -116,22 +111,15 @@ export class StaffService implements IStaffService {
 
     if (type === 'waiter') {
       this.spawnWaiter();
-    } else if (type === 'sousChef') {
-      this._sousChefCount += 1;
     } else {
-      this._busboyCount += 1;
+      this._sousChefCount += 1;
     }
 
     this.audio.playMissionComplete();
     this.eventBus.emit('staff:hired', { count: this.totalStaffCount() });
     this.eventBus.emit('staff:changed', undefined);
 
-    const toastKey =
-      type === 'waiter'
-        ? 'toast.waiterHired'
-        : type === 'sousChef'
-          ? 'toast.sousChefHired'
-          : 'toast.busboyHired';
+    const toastKey = type === 'waiter' ? 'toast.waiterHired' : 'toast.sousChefHired';
     this.eventBus.emit('ui:toast', { message: this.i18n.t(toastKey), tone: 'success' });
     return true;
   }
@@ -161,14 +149,12 @@ export class StaffService implements IStaffService {
       this.updateWaiter(waiter, deltaSeconds, speed);
     }
     this.updateSousChefs(deltaSeconds);
-    this.updateBusboys(deltaSeconds);
   }
 
   public serialize(): StaffSaveData {
     return {
       waiterCount: this.waiters.length,
       sousChefCount: this._sousChefCount,
-      busboyCount: this._busboyCount,
       waiterLevel: this._waiterLevel,
     };
   }
@@ -176,7 +162,6 @@ export class StaffService implements IStaffService {
   public hydrate(data: StaffSaveData): void {
     this.waiters.length = 0;
     this._sousChefCount = data.sousChefCount ?? 0;
-    this._busboyCount = data.busboyCount ?? 0;
     this._waiterLevel = Math.max(1, data.waiterLevel ?? 1);
     for (let i = 0; i < (data.waiterCount ?? 0); i += 1) {
       this.spawnWaiter();
@@ -185,7 +170,7 @@ export class StaffService implements IStaffService {
   }
 
   private totalStaffCount(): number {
-    return this.waiters.length + this._sousChefCount + this._busboyCount;
+    return this.waiters.length + this._sousChefCount;
   }
 
   private spawnWaiter(): void {
@@ -195,21 +180,18 @@ export class StaffService implements IStaffService {
 
   private updateSousChefs(deltaSeconds: number): void {
     if (this._sousChefCount <= 0) return;
-    // Pause auto-production cleanly whenever all serving counters are full (zero error spam).
     if (!this.cooking.hasEmptyCounter()) return;
 
     this.sousChefTimer -= deltaSeconds * (1 + (this._waiterLevel - 1) * 0.25) * this.boosters.getSpeedMultiplier();
     if (this.sousChefTimer > 0) return;
     this.sousChefTimer = Math.max(1.2, 3.2 - this._sousChefCount * 0.7);
 
-    // 1. Auto-collect ready dishes silently if a counter is open
     for (const stove of this.cooking.getStoves()) {
       if (stove.isReady && this.cooking.collectFromStove(stove.furnitureId, true)) {
         return;
       }
     }
 
-    // 2. Auto-start cooking on an idle stove only while counter capacity exists
     const idleStove = this.cooking.findIdleStove();
     if (!idleStove) return;
 
@@ -232,20 +214,6 @@ export class StaffService implements IStaffService {
     return 'espresso';
   }
 
-  private updateBusboys(deltaSeconds: number): void {
-    if (this._busboyCount <= 0) return;
-    this.busboyTimer -= deltaSeconds * (1 + (this._waiterLevel - 1) * 0.25) * this.boosters.getSpeedMultiplier();
-    if (this.busboyTimer > 0) return;
-    this.busboyTimer = Math.max(1.0, 2.8 - this._busboyCount * 0.7);
-
-    const dirty = this.customerService.findDirtyTable(true);
-    if (!dirty) return;
-    if (this.customerService.cleanTable(dirty.furnitureId)) {
-      const tip = 3 + this._waiterLevel;
-      this.economy.addCash(tip, true);
-    }
-  }
-
   private updateWaiter(waiter: WaiterEntity, deltaSeconds: number, speed: number): void {
     if (waiter.state === WaiterState.Idle) {
       this.tryAssignTask(waiter);
@@ -266,9 +234,7 @@ export class StaffService implements IStaffService {
 
   private tryAssignTask(waiter: WaiterEntity): void {
     if (this.tryAssignServeTask(waiter)) return;
-    if (this._busboyCount === 0) {
-      this.tryAssignCleanTask(waiter);
-    }
+    this.tryAssignCleanTask(waiter);
   }
 
   private tryAssignServeTask(waiter: WaiterEntity): boolean {

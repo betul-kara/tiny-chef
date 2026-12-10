@@ -28,15 +28,17 @@
 
         <div class="currency-pill gem-pill">
           <span>💎</span>
-          <strong id="hud-gems">5</strong>
+          <strong id="hud-gems">3</strong>
         </div>
+
+        <button id="btn-cafe-status" type="button" class="status-pill is-open">🟢 OPEN</button>
       </div>
 
       <div class="hud-utility-group">
         <button id="btn-music" type="button" class="util-btn" aria-label="Toggle Music">🎵</button>
         <button id="btn-sound" type="button" class="util-btn" aria-label="Toggle Sound">🔊</button>
         <button id="btn-lang" type="button" class="util-btn" aria-label="Toggle Language">EN</button>
-        <button id="btn-reset" type="button" class="util-btn util-danger">Reset</button>
+        <button id="btn-settings" type="button" class="util-btn" aria-label="Settings">⚙️</button>
       </div>
     </header>
 
@@ -166,6 +168,22 @@
       <div class="offline-actions">
         <button id="btn-offline-claim" type="button" class="dock-btn build-btn">Collect</button>
         <button id="btn-offline-double" type="button" class="dock-btn waiter-btn">Watch Ad x2</button>
+      </div>
+    </dialog>
+
+    <!-- Settings Modal (houses Reset safely off the main HUD) -->
+    <dialog id="settings-dialog" class="game-dialog settings-dialog" closedby="any" aria-labelledby="settings-dialog-title">
+      <div class="dialog-header">
+        <h1 id="settings-dialog-title">Settings</h1>
+        <form method="dialog">
+          <button id="settings-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div class="settings-rows">
+        <button id="btn-settings-sound" type="button" class="settings-row-btn">🔊 Sound</button>
+        <button id="btn-settings-music" type="button" class="settings-row-btn">🎵 Music</button>
+        <button id="btn-settings-lang" type="button" class="settings-row-btn">🌐 Language</button>
+        <button id="btn-settings-reset" type="button" class="settings-danger-btn">🗑️ Reset Progress</button>
       </div>
     </dialog>
 

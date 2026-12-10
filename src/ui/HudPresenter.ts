@@ -1,3 +1,4 @@
+import { ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IBoosterService, IPlatformService, IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IMusicService } from '../core/interfaces/IThemeAndMusic';
@@ -13,7 +14,8 @@ import { ICookingService, ICustomerService, IStaffService } from '../core/interf
 import { StoveState } from '../core/types/GameEnums';
 
 /**
- * Manages top HUD counters, mission card, Rush Hour meter, optional rewarded boosters, and onboarding hints.
+ * Manages top HUD counters, OPEN/CLOSED toggle, mission card, Rush Hour meter,
+ * optional rewarded boosters, and onboarding hints.
  */
 export class HudPresenter implements IUpdatable {
   private readonly economy: IEconomyService;
@@ -24,17 +26,18 @@ export class HudPresenter implements IUpdatable {
   private readonly buildService: IBuildService;
   private readonly rushHour: IRushHourService;
   private readonly boosters: IBoosterService;
+  private readonly cafeStatus: ICafeStatusService;
   private readonly platform: IPlatformService;
   private readonly audio: IAudioService;
   private readonly music: IMusicService;
   private readonly i18n: ILocalizationService;
   private readonly eventBus: IEventBus;
-  private readonly onReset: () => void;
 
   private readonly levelEl: HTMLElement;
   private readonly xpFillEl: HTMLElement;
   private readonly cashEl: HTMLElement;
   private readonly gemsEl: HTMLElement;
+  private readonly statusBtn: HTMLButtonElement;
   private readonly missionTitleEl: HTMLElement;
   private readonly missionFillEl: HTMLElement;
   private readonly missionCountEl: HTMLElement;
@@ -50,7 +53,6 @@ export class HudPresenter implements IUpdatable {
   private readonly soundBtn: HTMLButtonElement;
   private readonly musicBtn: HTMLButtonElement;
   private readonly langBtn: HTMLButtonElement;
-  private readonly resetBtn: HTMLButtonElement;
   private readonly hintBannerEl: HTMLElement;
 
   private hintRefreshTimer = 0;
@@ -64,12 +66,12 @@ export class HudPresenter implements IUpdatable {
     buildService: IBuildService,
     rushHour: IRushHourService,
     boosters: IBoosterService,
+    cafeStatus: ICafeStatusService,
     platform: IPlatformService,
     audio: IAudioService,
     music: IMusicService,
     i18n: ILocalizationService,
     eventBus: IEventBus,
-    onReset: () => void,
   ) {
     this.economy = economy;
     this.missions = missions;
@@ -79,17 +81,18 @@ export class HudPresenter implements IUpdatable {
     this.buildService = buildService;
     this.rushHour = rushHour;
     this.boosters = boosters;
+    this.cafeStatus = cafeStatus;
     this.platform = platform;
     this.audio = audio;
     this.music = music;
     this.i18n = i18n;
     this.eventBus = eventBus;
-    this.onReset = onReset;
 
     this.levelEl = this.requireElement('hud-level');
     this.xpFillEl = this.requireElement('hud-xp-fill');
     this.cashEl = this.requireElement('hud-cash');
     this.gemsEl = this.requireElement('hud-gems');
+    this.statusBtn = this.requireElement('btn-cafe-status') as HTMLButtonElement;
     this.missionTitleEl = this.requireElement('mission-title');
     this.missionFillEl = this.requireElement('mission-progress-fill');
     this.missionCountEl = this.requireElement('mission-count');
@@ -105,7 +108,6 @@ export class HudPresenter implements IUpdatable {
     this.soundBtn = this.requireElement('btn-sound') as HTMLButtonElement;
     this.musicBtn = this.requireElement('btn-music') as HTMLButtonElement;
     this.langBtn = this.requireElement('btn-lang') as HTMLButtonElement;
-    this.resetBtn = this.requireElement('btn-reset') as HTMLButtonElement;
     this.hintBannerEl = this.requireElement('onboarding-hint');
   }
 
@@ -124,6 +126,7 @@ export class HudPresenter implements IUpdatable {
   }
 
   private bindControls(): void {
+    this.statusBtn.addEventListener('click', () => this.cafeStatus.toggleOpen());
     this.missionClaimBtn.addEventListener('click', () => {
       if (this.missions.claimActiveMission()) {
         this.platform.happytime();
@@ -139,13 +142,11 @@ export class HudPresenter implements IUpdatable {
       this.music.toggle();
       this.renderUtilityButtons();
     });
-    // Start cozy café background music softly upon the first user click (browser autoplay compliant)
     window.addEventListener('pointerdown', () => this.music.startIfAllowed(), { once: true });
     this.langBtn.addEventListener('click', () => {
       const next = this.i18n.getLocale() === 'en' ? 'tr' : 'en';
       this.i18n.setLocale(next);
     });
-    this.resetBtn.addEventListener('click', () => this.onReset());
   }
 
   private subscribeEvents(): void {
@@ -157,6 +158,7 @@ export class HudPresenter implements IUpdatable {
         tone: 'success',
       });
     });
+    this.eventBus.on('cafe:statusChanged', () => this.renderCafeStatus());
     this.eventBus.on('mission:updated', () => this.renderMission());
     this.eventBus.on('rushHour:changed', () => this.renderRushHour());
     this.eventBus.on('booster:changed', () => this.renderBoosters());
@@ -166,6 +168,7 @@ export class HudPresenter implements IUpdatable {
 
   private renderAll(): void {
     this.renderEconomy();
+    this.renderCafeStatus();
     this.renderMission();
     this.renderRushHour();
     this.renderBoosters();
@@ -180,6 +183,15 @@ export class HudPresenter implements IUpdatable {
     this.xpFillEl.style.width = `${pct}%`;
     this.cashEl.textContent = `$${this.economy.cash}`;
     this.gemsEl.textContent = `${this.economy.gems}`;
+  }
+
+  private renderCafeStatus(): void {
+    const open = this.cafeStatus.isOpen;
+    this.statusBtn.classList.toggle('is-open', open);
+    this.statusBtn.classList.toggle('is-closed', !open);
+    this.statusBtn.textContent = open
+      ? `🟢 ${this.i18n.t('hud.open')}`
+      : `🔴 ${this.i18n.t('hud.closed')}`;
   }
 
   private renderMission(): void {
@@ -226,8 +238,7 @@ export class HudPresenter implements IUpdatable {
   }
 
   private renderDockLabels(): void {
-    const totalStaff =
-      this.staff.getCount('waiter') + this.staff.getCount('sousChef') + this.staff.getCount('busboy');
+    const totalStaff = this.staff.getCount('waiter') + this.staff.getCount('sousChef');
     this.staffOpenBtn.textContent = `👥 ${this.i18n.t('hud.staffBtn')} (${totalStaff})`;
     this.avatarOpenBtn.innerHTML = `<span>🎩</span><small>${this.i18n.t('hud.avatarBtn')}</small>`;
     this.dailyOpenBtn.innerHTML = `<span>🎁</span><small>${this.i18n.t('hud.dailyBtn')}</small>`;
@@ -239,7 +250,6 @@ export class HudPresenter implements IUpdatable {
     this.musicBtn.textContent = this.music.isEnabled() ? '🎵' : '🎵✕';
     this.musicBtn.title = this.i18n.t(this.music.isEnabled() ? 'hud.musicOn' : 'hud.musicOff');
     this.langBtn.textContent = this.i18n.getLocale().toUpperCase();
-    this.resetBtn.textContent = this.i18n.t('hud.resetSave');
   }
 
   private renderOnboardingHint(): void {
@@ -264,7 +274,7 @@ export class HudPresenter implements IUpdatable {
 
     const hasFood = Boolean(this.cooking.findCounterWithFood());
     if (hasFood && this.customers.findWaitingCustomer()) return 'hint.serveCustomer';
-    if (this.customers.findDirtyTable() && this.staff.getWaiters().length === 0 && this.staff.busboyCount === 0) {
+    if (this.customers.findDirtyTable() && this.staff.getWaiters().length === 0) {
       return 'hint.cleanTable';
     }
     if (!hasFood && stoves.every((s) => s.state === StoveState.Idle)) return 'hint.clickStove';

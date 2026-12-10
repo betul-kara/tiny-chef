@@ -14,7 +14,6 @@ interface RoleViewSpec {
 const ROLES: readonly RoleViewSpec[] = [
   { type: 'waiter', icon: '🤵', titleKey: 'staff.waiterTitle', descKey: 'staff.waiterDesc' },
   { type: 'sousChef', icon: '👩‍🍳', titleKey: 'staff.sousChefTitle', descKey: 'staff.sousChefDesc' },
-  { type: 'busboy', icon: '🧹', titleKey: 'staff.busboyTitle', descKey: 'staff.busboyDesc' },
 ];
 
 export class StaffModalPresenter {
@@ -81,8 +80,7 @@ export class StaffModalPresenter {
       this.listEl.appendChild(this.createRoleRow(role));
     }
 
-    const totalHired =
-      this.staff.getCount('waiter') + this.staff.getCount('sousChef') + this.staff.getCount('busboy');
+    const totalHired = this.staff.getCount('waiter') + this.staff.getCount('sousChef');
     const upgCost = this.staff.getUpgradeCost();
     this.upgradeBtn.textContent = `⚡ ${this.i18n.t('staff.upgradeAll', {
       level: this.staff.waiterLevel + 1,
