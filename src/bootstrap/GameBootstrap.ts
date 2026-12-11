@@ -33,6 +33,7 @@ import { CrazyGamesPlatformService } from '../services/CrazyGamesPlatformService
 import { CustomerService } from '../services/CustomerService';
 import { EconomyService } from '../services/EconomyService';
 import { ExpansionService } from '../services/ExpansionService';
+import { FeatureUnlockService } from '../services/FeatureUnlockService';
 import { GameStateCoordinator } from '../services/GameStateCoordinator';
 import { LocalSaveService } from '../services/LocalSaveService';
 import { LocalizationService } from '../services/LocalizationService';
@@ -90,12 +91,13 @@ export class GameBootstrap {
 
     // 4. Domain services (constructor-injected interfaces)
     const economy = new EconomyService(eventBus);
+    const cafeStatus = new CafeStatusService(eventBus, audio, i18n);
+    const featureUnlocks = new FeatureUnlockService(economy, cafeStatus, eventBus, audio, i18n);
     const mastery = new RecipeMasteryService(recipeRepo, eventBus, i18n);
-    const rushHour = new RushHourService(eventBus, audio, i18n, platform);
+    const rushHour = new RushHourService(featureUnlocks, eventBus, audio, i18n, platform);
     const boosters = new BoosterService(platform, eventBus, audio, i18n);
     const avatar = new AvatarService(avatarRepo, economy, eventBus, audio, i18n);
     const theme = new ThemeService(themeRepo, economy, eventBus, audio, i18n);
-    const cafeStatus = new CafeStatusService(eventBus, audio, i18n);
     const expansion = new ExpansionService(
       gridMap,
       expansionRepo,
@@ -192,6 +194,7 @@ export class GameBootstrap {
       theme,
       cafeStatus,
       reputation,
+      featureUnlocks,
       retention,
       buildService,
       achievements,
@@ -220,9 +223,11 @@ export class GameBootstrap {
       projector,
       furnitureRepo,
       buildService,
+      cooking,
       customers,
       staff,
       chefActor,
+      cafeStatus,
       exteriorRenderer,
       tileRenderer,
       furnitureRenderer,
@@ -255,6 +260,7 @@ export class GameBootstrap {
       boosters,
       cafeStatus,
       reputation,
+      featureUnlocks,
       platform,
       audio,
       music,

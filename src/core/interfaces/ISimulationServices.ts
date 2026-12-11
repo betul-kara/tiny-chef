@@ -3,7 +3,7 @@ import { CustomerEntity } from '../../entities/CustomerEntity';
 import { StoveEntity } from '../../entities/StoveEntity';
 import { TableEntity } from '../../entities/TableEntity';
 import { WaiterEntity } from '../../entities/WaiterEntity';
-import { CookingStationType, PlacedFurniture, RecipeDefinition } from '../types/DomainModels';
+import { CookingStationType, PlacedFurniture, RecipeDefinition, UnlockableFeatureId } from '../types/DomainModels';
 import { CafeReputationSaveData, CafeStatusSaveData } from './ICafeSoulServices';
 import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
 import { AchievementSaveData } from './IPhase4Services';
@@ -133,6 +133,7 @@ export interface GameSaveSnapshot {
   retention?: RetentionSaveData;
   inventory?: Record<string, number>;
   achievements?: AchievementSaveData;
+  unlockedFeatures?: UnlockableFeatureId[];
 }
 
 export interface ISaveService {

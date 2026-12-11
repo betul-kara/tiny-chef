@@ -1,3 +1,4 @@
+import { IFeatureUnlockService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IAudioService, ILocalizationService } from '../core/interfaces/IServices';
@@ -8,17 +9,20 @@ const RUSH_DURATION_SECONDS = 40;
 export class RushHourService implements IRushHourService {
   private charge = 0;
   private _remainingSeconds = 0;
+  private readonly featureUnlocks: IFeatureUnlockService;
   private readonly eventBus: IEventBus;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
   private readonly platform: IPlatformService;
 
   constructor(
+    featureUnlocks: IFeatureUnlockService,
     eventBus: IEventBus,
     audio: IAudioService,
     i18n: ILocalizationService,
     platform: IPlatformService,
   ) {
+    this.featureUnlocks = featureUnlocks;
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
@@ -47,7 +51,7 @@ export class RushHourService implements IRushHourService {
   }
 
   public registerCustomerServed(): void {
-    if (this.isActive) return;
+    if (this.isActive || !this.featureUnlocks.isUnlocked('rushHour')) return;
     this.charge += 1;
     if (this.charge >= CUSTOMERS_TO_TRIGGER) {
       this.charge = 0;

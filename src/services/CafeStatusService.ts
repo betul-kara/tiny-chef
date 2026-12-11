@@ -10,7 +10,7 @@ const MAX_NAME_LENGTH = 20;
  * and first-guest onboarding grace state.
  */
 export class CafeStatusService implements ICafeStatusService {
-  private _isOpen = true;
+  private _isOpen = false;
   private _servedEverCount = 0;
   private _cafeName = DEFAULT_CAFE_NAME;
 

@@ -199,6 +199,7 @@ export class ChefActorService implements IChefActorService {
     if (table.isDirty) {
       if (this.hasQueuedTaskFor('clean_table', tableId)) return;
       table.claimedByWaiterId = 'chef';
+      this.eventBus.emit('chef:claimedTable', { tableId });
       this.pushTask({ kind: 'clean_table', tableId });
       return;
     }
@@ -221,6 +222,7 @@ export class ChefActorService implements IChefActorService {
 
     if (this.hasQueuedTaskFor('deliver_plate', tableId)) return;
     table.claimedByWaiterId = 'chef';
+    this.eventBus.emit('chef:claimedTable', { tableId });
     this.pushTask({ kind: 'deliver_plate', tableId });
   }
 
@@ -246,12 +248,21 @@ export class ChefActorService implements IChefActorService {
       }
     }
 
+    this.pruneInvalidTasks();
+
     if (!this.activeTask) {
       this.startNextQueuedTask();
       if (!this.activeTask) return;
     }
 
     if (this.activeTask.kind === 'clean_table' && !this.mover.isMoving) {
+      if (!this.customers.getTable(this.activeTask.tableId)?.isDirty) {
+        this.releaseTableClaim(this.activeTask.tableId);
+        this.activeTask = null;
+        this.cleanElapsed = 0;
+        this.startNextQueuedTask();
+        return;
+      }
       this.cleanElapsed += deltaSeconds;
       if (this.cleanElapsed >= this.cleanTotal) {
         this.finishCleanTable(this.activeTask.tableId);
@@ -274,6 +285,16 @@ export class ChefActorService implements IChefActorService {
     this.eventBus.on('customer:walkedOut', ({ tableId }) => {
       this.returnCarriedPlateForTable(tableId);
       this.cancelTasksForFurniture(tableId);
+    });
+    this.eventBus.on('customer:served', ({ tableId }) => {
+      this.returnCarriedPlateForTable(tableId);
+      this.cancelServeTasksForTable(tableId);
+    });
+    this.eventBus.on('table:cleaned', ({ tableId }) => {
+      this.cancelCleanTasksForTable(tableId);
+    });
+    this.eventBus.on('cooking:started', ({ stoveId }) => {
+      this.cancelStartCookForStove(stoveId);
     });
   }
 
@@ -483,6 +504,12 @@ export class ChefActorService implements IChefActorService {
     }
 
     if (task.kind === 'clean_table') {
+      if (!this.customers.getTable(task.tableId)?.isDirty) {
+        this.releaseTableClaim(task.tableId);
+        this.activeTask = null;
+        this.startNextQueuedTask();
+        return;
+      }
       this.cleanElapsed = 0;
       this.cleanTotal = this.upgrades.getChefCleanDuration();
     }
@@ -564,6 +591,76 @@ export class ChefActorService implements IChefActorService {
     if (idx !== -1) {
       const [plate] = this.carriedPlates.splice(idx, 1);
       this.cooking.returnPortionToCounter(plate.recipeId, plate.isFresh);
+    }
+  }
+
+  private pruneInvalidTasks(): void {
+    for (let i = this.queue.length - 1; i >= 0; i -= 1) {
+      if (!this.isTaskStillValid(this.queue[i])) {
+        this.abortSingleTask(this.queue[i]);
+        this.queue.splice(i, 1);
+      }
+    }
+
+    if (this.activeTask && !this.isTaskStillValid(this.activeTask)) {
+      this.abortSingleTask(this.activeTask);
+      this.activeTask = null;
+      this.cleanElapsed = 0;
+      this.mover.setPath([]);
+    }
+  }
+
+  private isTaskStillValid(task: ChefTask): boolean {
+    switch (task.kind) {
+      case 'walk_tile':
+        return this.gridMap.isWalkable(task.tile);
+      case 'start_cook':
+        return this.cooking.getStove(task.stoveId)?.state === StoveState.Idle;
+      case 'collect_stove':
+        return Boolean(this.cooking.getStove(task.stoveId)?.isReady);
+      case 'deposit_counter':
+        return true;
+      case 'pickup_plate':
+      case 'deliver_plate':
+        return Boolean(this.customers.getWaitingCustomerAtTable(task.tableId));
+      case 'clean_table':
+        return Boolean(this.customers.getTable(task.tableId)?.isDirty);
+    }
+  }
+
+  private abortSingleTask(task: ChefTask): void {
+    if (task.kind === 'pickup_plate' || task.kind === 'deliver_plate') {
+      this.returnCarriedPlateForTable(task.tableId);
+    }
+    this.releaseClaimForTask(task);
+  }
+
+  private cancelServeTasksForTable(tableId: string): void {
+    this.cancelMatchingTasks(
+      (t) => (t.kind === 'pickup_plate' || t.kind === 'deliver_plate') && t.tableId === tableId,
+    );
+  }
+
+  private cancelCleanTasksForTable(tableId: string): void {
+    this.cancelMatchingTasks((t) => t.kind === 'clean_table' && t.tableId === tableId);
+  }
+
+  private cancelStartCookForStove(stoveId: string): void {
+    this.cancelMatchingTasks((t) => t.kind === 'start_cook' && t.stoveId === stoveId);
+  }
+
+  private cancelMatchingTasks(predicate: (task: ChefTask) => boolean): void {
+    if (this.activeTask && predicate(this.activeTask)) {
+      this.abortSingleTask(this.activeTask);
+      this.activeTask = null;
+      this.cleanElapsed = 0;
+      this.mover.setPath([]);
+    }
+    for (let i = this.queue.length - 1; i >= 0; i -= 1) {
+      if (predicate(this.queue[i])) {
+        this.abortSingleTask(this.queue[i]);
+        this.queue.splice(i, 1);
+      }
     }
   }
 

@@ -1,4 +1,8 @@
-import { ICafeReputationService, ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
+import {
+  ICafeReputationService,
+  ICafeStatusService,
+  IFeatureUnlockService,
+} from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IBoosterService, IPlatformService, IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
@@ -12,7 +16,7 @@ import {
   IUpdatable,
 } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
-import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
+import { CookingStationType, RecipeDefinition, UnlockableFeatureId } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
 
 const STATION_NAME_KEYS: Record<CookingStationType, string> = {
@@ -22,8 +26,8 @@ const STATION_NAME_KEYS: Record<CookingStationType, string> = {
 };
 
 /**
- * Manages top HUD counters, Popularity 👍 & Combo badge, Unassigned Dish reminder card,
- * OPEN/CLOSED toggle, mission card, Rush Hour meter, boosters, and onboarding hints.
+ * Manages top HUD counters, Popularity 👍 & Combo badge, Progressive UI Unlock visibility,
+ * Closed-start Grand Opening guidance, Unassigned Dish reminder, Rush Hour, and boosters.
  */
 export class HudPresenter implements IUpdatable {
   private readonly economy: IEconomyService;
@@ -37,6 +41,7 @@ export class HudPresenter implements IUpdatable {
   private readonly boosters: IBoosterService;
   private readonly cafeStatus: ICafeStatusService;
   private readonly reputation: ICafeReputationService;
+  private readonly featureUnlocks: IFeatureUnlockService;
   private readonly platform: IPlatformService;
   private readonly audio: IAudioService;
   private readonly music: IMusicService;
@@ -62,6 +67,7 @@ export class HudPresenter implements IUpdatable {
   private readonly boostCashBtn: HTMLButtonElement;
   private readonly boostSpeedBtn: HTMLButtonElement;
   private readonly staffOpenBtn: HTMLButtonElement;
+  private readonly buildToggleBtn: HTMLButtonElement;
   private readonly avatarOpenBtn: HTMLButtonElement;
   private readonly dailyOpenBtn: HTMLButtonElement;
   private readonly achievementsOpenBtn: HTMLButtonElement;
@@ -84,6 +90,7 @@ export class HudPresenter implements IUpdatable {
     boosters: IBoosterService,
     cafeStatus: ICafeStatusService,
     reputation: ICafeReputationService,
+    featureUnlocks: IFeatureUnlockService,
     platform: IPlatformService,
     audio: IAudioService,
     music: IMusicService,
@@ -101,6 +108,7 @@ export class HudPresenter implements IUpdatable {
     this.boosters = boosters;
     this.cafeStatus = cafeStatus;
     this.reputation = reputation;
+    this.featureUnlocks = featureUnlocks;
     this.platform = platform;
     this.audio = audio;
     this.music = music;
@@ -126,6 +134,7 @@ export class HudPresenter implements IUpdatable {
     this.boostCashBtn = this.requireElement('btn-boost-cash') as HTMLButtonElement;
     this.boostSpeedBtn = this.requireElement('btn-boost-speed') as HTMLButtonElement;
     this.staffOpenBtn = this.requireElement('btn-staff-open') as HTMLButtonElement;
+    this.buildToggleBtn = this.requireElement('btn-build-toggle') as HTMLButtonElement;
     this.avatarOpenBtn = this.requireElement('btn-avatar') as HTMLButtonElement;
     this.dailyOpenBtn = this.requireElement('btn-daily') as HTMLButtonElement;
     this.achievementsOpenBtn = this.requireElement('btn-achievements') as HTMLButtonElement;
@@ -144,7 +153,8 @@ export class HudPresenter implements IUpdatable {
   public update(deltaSeconds: number): void {
     this.hintRefreshTimer -= deltaSeconds;
     if (this.hintRefreshTimer <= 0) {
-      this.hintRefreshTimer = 0.4;
+      this.hintRefreshTimer = 0.25;
+      this.renderCafeStatus();
       this.renderOnboardingHint();
     }
   }
@@ -185,7 +195,23 @@ export class HudPresenter implements IUpdatable {
       this.announceUnlockedRecipes(level);
       this.renderUnassignedCard();
     });
-    this.eventBus.on('cafe:statusChanged', () => this.renderCafeStatus());
+    this.eventBus.on('cafe:statusChanged', () => {
+      this.renderCafeStatus();
+      this.renderOnboardingHint();
+    });
+    this.eventBus.on('cooking:collected', () => {
+      this.renderCafeStatus();
+      this.renderOnboardingHint();
+    });
+    this.eventBus.on('customer:served', () => {
+      this.renderCafeStatus();
+      this.renderOnboardingHint();
+    });
+    this.eventBus.on('feature:unlocked', ({ feature }) => {
+      this.renderFeatureVisibility();
+      this.renderUnassignedCard();
+      this.pulseUnlockedFeature(feature);
+    });
     this.eventBus.on('reputation:changed', () => this.renderPopularity());
     this.eventBus.on('counter:assigned', () => {
       this.renderUnassignedCard();
@@ -217,6 +243,7 @@ export class HudPresenter implements IUpdatable {
   }
 
   private renderAll(): void {
+    this.renderFeatureVisibility();
     this.renderEconomy();
     this.renderCafeStatus();
     this.renderPopularity();
@@ -227,6 +254,37 @@ export class HudPresenter implements IUpdatable {
     this.renderDockLabels();
     this.renderUtilityButtons();
     this.renderOnboardingHint();
+  }
+
+  private renderFeatureVisibility(): void {
+    this.buildToggleBtn.hidden = !this.featureUnlocks.isUnlocked('build');
+    this.staffOpenBtn.hidden = !this.featureUnlocks.isUnlocked('staff');
+    this.achievementsOpenBtn.hidden = !this.featureUnlocks.isUnlocked('achievements');
+    this.rushCardEl.hidden = !this.featureUnlocks.isUnlocked('rushHour');
+    this.avatarOpenBtn.hidden = !this.featureUnlocks.isUnlocked('avatar');
+    this.dailyOpenBtn.hidden = !this.featureUnlocks.isUnlocked('daily');
+
+    const boostersUnlocked = this.featureUnlocks.isUnlocked('boosters');
+    this.boostCashBtn.hidden = !boostersUnlocked;
+    this.boostSpeedBtn.hidden = !boostersUnlocked;
+  }
+
+  private pulseUnlockedFeature(feature: UnlockableFeatureId): void {
+    const targetMap: Record<UnlockableFeatureId, HTMLElement[]> = {
+      build: [this.buildToggleBtn],
+      staff: [this.staffOpenBtn],
+      achievements: [this.achievementsOpenBtn],
+      rushHour: [this.rushCardEl],
+      avatar: [this.avatarOpenBtn],
+      daily: [this.dailyOpenBtn],
+      boosters: [this.boostCashBtn, this.boostSpeedBtn],
+    };
+    for (const el of targetMap[feature]) {
+      el.classList.add('is-newly-unlocked');
+      const clear = (): void => el.classList.remove('is-newly-unlocked');
+      el.addEventListener('click', clear, { once: true });
+      window.setTimeout(clear, 6000);
+    }
   }
 
   private renderEconomy(): void {
@@ -244,6 +302,12 @@ export class HudPresenter implements IUpdatable {
     this.statusBtn.textContent = open
       ? `🟢 ${this.i18n.t('hud.open')}`
       : `🔴 ${this.i18n.t('hud.closed')}`;
+
+    const showOpenArrow =
+      this.cafeStatus.servedEverCount === 0 &&
+      !open &&
+      Boolean(this.cooking.findCounterWithFood());
+    this.statusBtn.classList.toggle('has-tutorial-arrow', showOpenArrow);
   }
 
   private renderPopularity(): void {
@@ -265,7 +329,7 @@ export class HudPresenter implements IUpdatable {
   }
 
   private renderUnassignedCard(): void {
-    if (this.buildService.isBuildMode) {
+    if (this.buildService.isBuildMode || !this.featureUnlocks.isUnlocked('build')) {
       this.unassignedCardBtn.hidden = true;
       return;
     }
@@ -389,9 +453,21 @@ export class HudPresenter implements IUpdatable {
   }
 
   private resolveCurrentHintKey(): string | null {
-    if (this.cooking.findUnassignedCounter()) return 'hint.assignCounter';
-
     const stoves = this.cooking.getStoves();
+    const hasFood = Boolean(this.cooking.findCounterWithFood());
+
+    if (this.cafeStatus.servedEverCount === 0) {
+      if (!hasFood) {
+        if (stoves.some((s) => s.isReady)) return 'hint.openingStep2Collect';
+        if (stoves.some((s) => s.state === StoveState.Cooking)) return 'hint.openingBrewing';
+        return 'hint.openingStep1Brew';
+      }
+      if (!this.cafeStatus.isOpen) return 'hint.openingStep3Open';
+      if (this.customers.getWaitingCustomers().length > 0) return 'hint.serveFirstGuest';
+      return 'hint.waitingFirstGuest';
+    }
+
+    if (this.cooking.findUnassignedCounter()) return 'hint.assignCounter';
     if (stoves.some((s) => s.isReady)) return 'hint.collectStove';
 
     const canServeMatch = this.customers
@@ -399,7 +475,6 @@ export class HudPresenter implements IUpdatable {
       .some((c) => Boolean(this.cooking.findCounterWithExactRecipe(c.desiredRecipeId)));
     if (canServeMatch) return 'hint.serveCustomer';
 
-    const hasFood = Boolean(this.cooking.findCounterWithFood());
     if (this.customers.findDirtyTable() && this.staff.getWaiters().length === 0) {
       return 'hint.cleanTable';
     }

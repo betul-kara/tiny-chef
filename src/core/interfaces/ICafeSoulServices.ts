@@ -1,3 +1,4 @@
+import { UnlockableFeatureId } from '../types/DomainModels';
 import { GridPoint, WorldPosition } from '../types/GridPoint';
 import { IUpdatable } from './IServices';
 
@@ -70,4 +71,11 @@ export interface IChefActorService extends IUpdatable {
   enqueueCollectStove(stoveId: string): void;
   enqueueServeOrCleanTable(tableId: string): void;
   cancelTasksForFurniture(furnitureId: string): void;
+}
+
+export interface IFeatureUnlockService {
+  isUnlocked(feature: UnlockableFeatureId): boolean;
+  evaluateProgress(silent?: boolean): void;
+  serialize(): UnlockableFeatureId[];
+  hydrate(unlocked: UnlockableFeatureId[] | undefined): void;
 }

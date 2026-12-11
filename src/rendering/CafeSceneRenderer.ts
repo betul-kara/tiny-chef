@@ -1,9 +1,10 @@
-import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
+import { ICafeStatusService, IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IBuildService } from '../core/interfaces/IServices';
-import { ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
+import { ICookingService, ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
+import { StoveState } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
 import { IsometricProjector } from '../engine/IsometricProjector';
 import { CharacterRenderer } from './CharacterRenderer';
@@ -27,9 +28,11 @@ export class CafeSceneRenderer {
   private readonly projector: IsometricProjector;
   private readonly furnitureRepo: IFurnitureRepository;
   private readonly buildService: IBuildService;
+  private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
   private readonly staffService: IStaffService;
   private readonly chefActor: IChefActorService;
+  private readonly cafeStatus: ICafeStatusService;
   private readonly exteriorRenderer: ExteriorRenderer;
   private readonly tileRenderer: IsoTileRenderer;
   private readonly furnitureRenderer: FurnitureRenderer;
@@ -45,9 +48,11 @@ export class CafeSceneRenderer {
     projector: IsometricProjector,
     furnitureRepo: IFurnitureRepository,
     buildService: IBuildService,
+    cookingService: ICookingService,
     customerService: ICustomerService,
     staffService: IStaffService,
     chefActor: IChefActorService,
+    cafeStatus: ICafeStatusService,
     exteriorRenderer: ExteriorRenderer,
     tileRenderer: IsoTileRenderer,
     furnitureRenderer: FurnitureRenderer,
@@ -63,9 +68,11 @@ export class CafeSceneRenderer {
     this.projector = projector;
     this.furnitureRepo = furnitureRepo;
     this.buildService = buildService;
+    this.cookingService = cookingService;
     this.customerService = customerService;
     this.staffService = staffService;
     this.chefActor = chefActor;
+    this.cafeStatus = cafeStatus;
     this.exteriorRenderer = exteriorRenderer;
     this.tileRenderer = tileRenderer;
     this.furnitureRenderer = furnitureRenderer;
@@ -103,8 +110,68 @@ export class CafeSceneRenderer {
     this.renderWalkableFloorDecor();
     this.renderDepthSortedWorld();
     this.renderChefTaskQueue();
+    this.renderGrandOpeningArrow();
     this.renderBuildGhost();
     this.particles.render(this.ctx);
+  }
+
+  private renderGrandOpeningArrow(): void {
+    if (this.buildService.isBuildMode || this.cafeStatus.servedEverCount >= 1) return;
+
+    const target = this.resolveGrandOpeningTarget();
+    if (!target) return;
+
+    const p = this.projector.gridToScreen(target.col + 0.5, target.row + 0.5);
+    const scale = this.projector.tileWidth / 96;
+    const bounce = Math.sin(this.elapsedSec * 6) * 5.5 * scale;
+    const pulse = 0.55 + Math.sin(this.elapsedSec * 5) * 0.25;
+
+    this.ctx.save();
+    // Pulsing golden tile halo
+    this.ctx.strokeStyle = `rgba(245, 158, 11, ${pulse.toFixed(2)})`;
+    this.ctx.lineWidth = 3 * scale;
+    this.ctx.beginPath();
+    this.ctx.ellipse(p.x, p.y + 2 * scale, 26 * scale, 13 * scale, 0, 0, Math.PI * 2);
+    this.ctx.stroke();
+
+    // Crisp bouncing golden vector down-arrow
+    const tipY = p.y - 78 * scale + bounce;
+    const topY = tipY - 26 * scale;
+    const hw = 7 * scale;
+    const headW = 14 * scale;
+    const headY = tipY - 12 * scale;
+
+    this.ctx.fillStyle = '#fbbf24';
+    this.ctx.strokeStyle = '#78350f';
+    this.ctx.lineWidth = 2.2 * scale;
+    this.ctx.beginPath();
+    this.ctx.moveTo(p.x, tipY);
+    this.ctx.lineTo(p.x - headW, headY);
+    this.ctx.lineTo(p.x - hw, headY);
+    this.ctx.lineTo(p.x - hw, topY);
+    this.ctx.lineTo(p.x + hw, topY);
+    this.ctx.lineTo(p.x + hw, headY);
+    this.ctx.lineTo(p.x + headW, headY);
+    this.ctx.closePath();
+    this.ctx.fill();
+    this.ctx.stroke();
+    this.ctx.restore();
+  }
+
+  private resolveGrandOpeningTarget(): { col: number; row: number } | null {
+    const hasFood = Boolean(this.cookingService.findCounterWithFood());
+    if (!hasFood) {
+      const espresso = this.cookingService.getStove('espresso_1') ?? this.cookingService.getStoves()[0];
+      if (!espresso || (espresso.state !== StoveState.Idle && !espresso.isReady)) return null;
+      return this.gridMap.getFurnitureById(espresso.furnitureId)?.position ?? null;
+    }
+
+    if (this.cafeStatus.isOpen) {
+      const waiting = this.customerService.findWaitingCustomer();
+      if (waiting) return waiting.mover.position;
+    }
+
+    return null;
   }
 
   private renderChefTaskQueue(): void {

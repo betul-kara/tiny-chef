@@ -1,4 +1,8 @@
-import { ICafeReputationService, ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
+import {
+  ICafeReputationService,
+  ICafeStatusService,
+  IFeatureUnlockService,
+} from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import {
   IAvatarService,
@@ -36,6 +40,7 @@ export class GameStateCoordinator {
   private readonly theme: IThemeService;
   private readonly cafeStatus: ICafeStatusService;
   private readonly reputation: ICafeReputationService;
+  private readonly featureUnlocks: IFeatureUnlockService;
   private readonly retention: IRetentionService;
   private readonly buildService: IBuildService;
   private readonly achievements: IAchievementService;
@@ -56,6 +61,7 @@ export class GameStateCoordinator {
     theme: IThemeService,
     cafeStatus: ICafeStatusService,
     reputation: ICafeReputationService,
+    featureUnlocks: IFeatureUnlockService,
     retention: IRetentionService,
     buildService: IBuildService,
     achievements: IAchievementService,
@@ -74,6 +80,7 @@ export class GameStateCoordinator {
     this.theme = theme;
     this.cafeStatus = cafeStatus;
     this.reputation = reputation;
+    this.featureUnlocks = featureUnlocks;
     this.retention = retention;
     this.buildService = buildService;
     this.achievements = achievements;
@@ -111,6 +118,7 @@ export class GameStateCoordinator {
       cafeStatus: this.cafeStatus.serialize(),
       reputation: this.reputation.serialize(),
       counterAssignments: this.cooking.serializeCounters(),
+      unlockedFeatures: this.featureUnlocks.serialize(),
       retention: this.retention.serialize(),
       inventory: this.buildService.serializeInventory(),
       achievements: this.achievements.serialize(),
@@ -136,6 +144,7 @@ export class GameStateCoordinator {
       this.registerPlacedItem(item);
     }
     this.cooking.assignCounterRecipe('counter_1', 'espresso');
+    this.featureUnlocks.evaluateProgress(true);
   }
 
   private restoreSnapshot(saved: NonNullable<ReturnType<ISaveService['load']>>): void {
@@ -157,6 +166,7 @@ export class GameStateCoordinator {
     if (saved.theme) this.theme.hydrate(saved.theme);
     if (saved.cafeStatus) this.cafeStatus.hydrate(saved.cafeStatus);
     if (saved.reputation) this.reputation.hydrate(saved.reputation);
+    this.featureUnlocks.hydrate(saved.unlockedFeatures);
     if (saved.counterAssignments) {
       this.cooking.hydrateCounters(saved.counterAssignments);
     } else {
@@ -221,6 +231,7 @@ export class GameStateCoordinator {
     this.eventBus.on('theme:changed', () => this.saveNow());
     this.eventBus.on('cafe:statusChanged', () => this.saveNow());
     this.eventBus.on('cafe:nameChanged', () => this.saveNow());
+    this.eventBus.on('feature:unlocked', () => this.saveNow());
     this.eventBus.on('counter:assigned', () => this.saveNow());
     this.eventBus.on('reputation:changed', () => this.saveNow());
     this.eventBus.on('chef:upgraded', () => this.saveNow());

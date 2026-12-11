@@ -64,6 +64,8 @@ export class StaffService implements IStaffService {
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
+
+    this.eventBus.on('chef:claimedTable', ({ tableId }) => this.yieldTableToChef(tableId));
   }
 
   public get waiterLevel(): number {
@@ -241,6 +243,11 @@ export class StaffService implements IStaffService {
       return;
     }
 
+    if (!this.isWaiterTaskValid(waiter)) {
+      this.abortWaiterTask(waiter);
+      return;
+    }
+
     const arrived = waiter.mover.advance(deltaSeconds, speed);
     if (!arrived) return;
 
@@ -251,6 +258,40 @@ export class StaffService implements IStaffService {
     } else if (waiter.state === WaiterState.WalkingToClean) {
       this.handleArrivedAtDirtyTable(waiter);
     }
+  }
+
+  private yieldTableToChef(tableId: string): void {
+    for (const waiter of this.waiters) {
+      if (waiter.state !== WaiterState.Idle && waiter.targetTableId === tableId) {
+        if (waiter.carrying) {
+          this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
+        }
+        waiter.resetToIdle();
+      }
+    }
+  }
+
+  private isWaiterTaskValid(waiter: WaiterEntity): boolean {
+    const table = waiter.targetTableId ? this.customerService.getTable(waiter.targetTableId) : undefined;
+    if (!table || table.claimedByWaiterId !== waiter.id) return false;
+
+    if (waiter.state === WaiterState.WalkingToClean) {
+      return table.isDirty;
+    }
+    return Boolean(this.customerService.getWaitingCustomerAtTable(table.furnitureId));
+  }
+
+  private abortWaiterTask(waiter: WaiterEntity): void {
+    if (waiter.carrying) {
+      this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
+    }
+    if (waiter.targetTableId) {
+      const table = this.customerService.getTable(waiter.targetTableId);
+      if (table && table.claimedByWaiterId === waiter.id) {
+        table.claimedByWaiterId = null;
+      }
+    }
+    waiter.resetToIdle();
   }
 
   private tryAssignTask(waiter: WaiterEntity): void {

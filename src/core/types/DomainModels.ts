@@ -3,6 +3,15 @@ import { GridPoint } from './GridPoint';
 
 export type CookingStationType = 'espresso_machine' | 'bakery_oven' | 'stove';
 
+export type UnlockableFeatureId =
+  | 'build'
+  | 'staff'
+  | 'achievements'
+  | 'rushHour'
+  | 'avatar'
+  | 'daily'
+  | 'boosters';
+
 export interface RecipeDefinition {
   readonly id: string;
   readonly nameKey: string;
@@ -136,10 +145,12 @@ export interface GameEventMap {
   'customer:served': { tableId: string; recipeId: string; revenue: number; wasFresh: boolean; wasVip: boolean };
   'customer:walkedOut': { tableId: string; recipeId: string };
   'table:cleaned': { tableId: string };
+  'chef:claimedTable': { tableId: string };
   'staff:changed': void;
   'staff:hired': { count: number };
   'staff:upgraded': { level: number };
   'chef:upgraded': void;
+  'feature:unlocked': { feature: UnlockableFeatureId };
   'reputation:changed': void;
   'build:modeChanged': { active: boolean };
   'build:itemPlaced': { definitionId: string; isNewPurchase: boolean };
