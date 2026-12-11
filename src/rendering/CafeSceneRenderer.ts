@@ -104,11 +104,12 @@ export class CafeSceneRenderer {
     const height = window.innerHeight;
     this.updateCameraScaleAndOrigin(width, height);
 
-    this.exteriorRenderer.render(this.ctx, width, height, this.elapsedSec);
+    this.exteriorRenderer.renderBackground(this.ctx, width, height, this.elapsedSec);
     this.tileRenderer.renderRoomShell(this.ctx, this.hoveredTile);
     this.renderClickRipple();
     this.renderWalkableFloorDecor();
     this.renderDepthSortedWorld();
+    this.exteriorRenderer.renderForeground(this.ctx, this.elapsedSec);
     this.renderChefTaskQueue();
     this.renderGrandOpeningArrow();
     this.renderBuildGhost();
@@ -219,17 +220,23 @@ export class CafeSceneRenderer {
   private updateCameraScaleAndOrigin(width: number, height: number): void {
     const span = this.gridMap.cols + this.gridMap.rows;
     const isBuild = this.buildService.isBuildMode;
-    const topReserve = isBuild ? 124 : 112;
-    const bottomReserve = isBuild ? 214 : 96;
-    const availH = Math.max(180, height - topReserve - bottomReserve);
+    const topMargin = 58;
+    let bottomReserve = 96;
+    if (isBuild) {
+      const dockRect = document.querySelector('.bottom-dock')?.getBoundingClientRect();
+      bottomReserve = dockRect && dockRect.height > 0 ? Math.max(248, height - dockRect.top + 24) : 268;
+    }
 
-    const maxTileW = Math.min(96, Math.floor((width * 0.8) / (span * 0.5)));
-    const maxTileH = Math.min(48, Math.floor(availH / (span * 0.5)));
-    const tileW = Math.max(46, Math.min(maxTileW, maxTileH * 2));
+    const availTotalH = Math.max(180, height - topMargin - bottomReserve);
+    const maxTileWByWidth = Math.min(96, Math.floor((width * 0.82) / (span * 0.5)));
+    const maxTileWByHeight = Math.min(96, Math.floor((availTotalH - 16) / (1 + span * 0.25)));
+    const tileW = Math.max(32, Math.min(maxTileWByWidth, maxTileWByHeight));
     this.projector.setTileSize(tileW, tileW * 0.5);
 
-    const gridPixelHeight = span * (this.projector.tileHeight * 0.5);
-    const originY = topReserve + Math.max(0, (availH - gridPixelHeight) * 0.5);
+    const wallH = tileW;
+    const floorH = span * (this.projector.tileHeight * 0.5);
+    const totalUsedH = wallH + floorH + 16;
+    const originY = topMargin + wallH + Math.max(0, (availTotalH - totalUsedH) * 0.5);
     this.projector.setOrigin(width * 0.5, originY);
   }
 

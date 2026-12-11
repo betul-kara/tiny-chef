@@ -131,13 +131,13 @@ export class GameStateCoordinator {
 
   private seedStarterCafe(): void {
     const starterItems: PlacedFurniture[] = [
-      this.createItem('espresso_1', 'espresso_machine', FurnitureCategory.Stove, 0, 1),
-      this.createItem('oven_1', 'bakery_oven', FurnitureCategory.Stove, 0, 2),
-      this.createItem('counter_1', 'counter', FurnitureCategory.Counter, 1, 0, FacingDirection.West),
-      this.createItem('table_1', 'table', FurnitureCategory.Table, 3, 2),
-      this.createItem('table_2', 'table', FurnitureCategory.Table, 4, 4),
-      this.createItem('plant_1', 'plant', FurnitureCategory.Decor, 5, 0),
+      this.createItem('espresso_1', 'espresso_machine', FurnitureCategory.Stove, 1, 0, FacingDirection.West),
+      this.createItem('oven_1', 'bakery_oven', FurnitureCategory.Stove, 2, 0, FacingDirection.West),
+      this.createItem('counter_1', 'counter', FurnitureCategory.Counter, 3, 0, FacingDirection.West),
+      this.createItem('table_1', 'table', FurnitureCategory.Table, 2, 3, FacingDirection.West),
+      this.createItem('table_2', 'table', FurnitureCategory.Table, 4, 3, FacingDirection.West),
       this.createItem('rug_1', 'rug', FurnitureCategory.Decor, 3, 3),
+      this.createItem('plant_1', 'plant', FurnitureCategory.Decor, 5, 0, FacingDirection.West),
     ];
 
     for (const item of starterItems) {
@@ -158,6 +158,7 @@ export class GameStateCoordinator {
       };
       this.registerPlacedItem(hydrated);
     }
+    this.relocateIfBlockingEntrance();
     this.economy.hydrate(saved.economy);
     this.missions.hydrate(saved.missions);
     this.staff.hydrate(saved.staff);
@@ -165,6 +166,9 @@ export class GameStateCoordinator {
     if (saved.avatar) this.avatar.hydrate(saved.avatar);
     if (saved.theme) this.theme.hydrate(saved.theme);
     if (saved.cafeStatus) this.cafeStatus.hydrate(saved.cafeStatus);
+    if (saved.economy.level > 1 || (saved.cafeStatus?.servedEverCount ?? 0) > 0) {
+      this.avatar.completeSetup();
+    }
     if (saved.reputation) this.reputation.hydrate(saved.reputation);
     this.featureUnlocks.hydrate(saved.unlockedFeatures);
     if (saved.counterAssignments) {
@@ -199,6 +203,24 @@ export class GameStateCoordinator {
       this.cooking.registerCounter(item.instanceId);
     } else if (item.category === FurnitureCategory.Table) {
       this.customers.registerTable(item.instanceId);
+    }
+  }
+
+  private relocateIfBlockingEntrance(): void {
+    const door = this.gridMap.entranceTile;
+    if (!this.gridMap.isTileOccupiedByBlockingFurniture(door)) return;
+
+    const blocker = this.gridMap.getFurnitureAt(door);
+    if (!blocker) return;
+
+    for (let row = 0; row < this.gridMap.rows; row += 1) {
+      for (let col = 1; col < this.gridMap.cols; col += 1) {
+        const candidate = new GridPoint(col, row);
+        if (!this.gridMap.isTileOccupiedByBlockingFurniture(candidate)) {
+          this.gridMap.moveFurniture(blocker.instanceId, candidate);
+          return;
+        }
+      }
     }
   }
 

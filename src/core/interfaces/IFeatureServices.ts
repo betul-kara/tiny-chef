@@ -1,4 +1,4 @@
-import { AvatarLoadout, OfflineEarningsPayload, RoomExpansionTier } from '../types/DomainModels';
+import { AvatarLoadout, ChefGender, OfflineEarningsPayload, RoomExpansionTier } from '../types/DomainModels';
 import { IUpdatable } from './IServices';
 
 export interface IRecipeMasteryService {
@@ -55,7 +55,10 @@ export interface IExpansionService {
 }
 
 export interface IAvatarService {
+  readonly hasCompletedSetup: boolean;
   getLoadout(): AvatarLoadout;
+  setGender(gender: ChefGender): void;
+  completeSetup(): void;
   isUnlocked(itemId: string): boolean;
   buyOrEquip(itemId: string): boolean;
   serialize(): AvatarSaveData;

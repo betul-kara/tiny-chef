@@ -67,9 +67,12 @@ export interface AchievementSnapshot {
   readonly isClaimed: boolean;
 }
 
+export type ChefGender = 'female' | 'male';
+export type AvatarSlot = 'skin' | 'hair' | 'hat' | 'apron';
+
 export interface AvatarItemDefinition {
   readonly id: string;
-  readonly slot: 'hair' | 'hat' | 'apron';
+  readonly slot: AvatarSlot;
   readonly nameKey: string;
   readonly color: string;
   readonly style: string;
@@ -78,9 +81,12 @@ export interface AvatarItemDefinition {
 }
 
 export interface AvatarLoadout {
+  gender: ChefGender;
+  skinId: string;
   hairId: string;
   hatId: string;
   apronId: string;
+  hasCompletedSetup?: boolean;
 }
 
 export interface RoomExpansionTier {

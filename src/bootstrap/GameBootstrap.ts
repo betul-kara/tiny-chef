@@ -55,9 +55,10 @@ import { RetentionModalPresenter } from '../ui/RetentionModalPresenter';
 import { SettingsModalPresenter } from '../ui/SettingsModalPresenter';
 import { StaffModalPresenter } from '../ui/StaffModalPresenter';
 import { ToastPresenter } from '../ui/ToastPresenter';
+import { WelcomeModalPresenter } from '../ui/WelcomeModalPresenter';
 
 const INITIAL_GRID_SIZE = 6;
-const ENTRANCE_TILE = new GridPoint(2, 5);
+const ENTRANCE_TILE = new GridPoint(0, 3);
 
 /**
  * Composition Root (Dependency Injection Container).
@@ -290,6 +291,7 @@ export class GameBootstrap {
       eventBus,
     ).init();
     new ToastPresenter(eventBus).init();
+    new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
 
     // 8. Start simulation loop
     const loop = new GameLoop(

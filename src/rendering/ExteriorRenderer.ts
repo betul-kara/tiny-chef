@@ -1,11 +1,12 @@
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IIsometricProjector } from '../core/interfaces/IServices';
+import { IsoDrawHelpers } from './IsoDrawHelpers';
 
 /**
- * Renders the Goodgame-Cafe-inspired intersecting twin-avenue neighborhood:
- * two perpendicular isometric roads meeting behind the cafe corner, wraparound sidewalks,
- * crosswalk stripes, glowing streetlamps, strolling pedestrians, passing cars,
- * and lush upper & front park areas with zero wall overlap.
+ * Renders the cozy bistro neighborhood inspired by classic isometric cafes:
+ * sunlit striped lawn, wraparound terracotta-cream paved patio with benches,
+ * stone-planter trees, classic streetlamps, twin intersecting asphalt avenues,
+ * crosswalks, strolling pedestrians, and passing cars.
  */
 export class ExteriorRenderer {
   private readonly gridMap: IGridMap;
@@ -16,88 +17,383 @@ export class ExteriorRenderer {
     this.projector = projector;
   }
 
-  public render(ctx: CanvasRenderingContext2D, width: number, height: number, timeSec: number): void {
-    this.drawSunlitLawn(ctx, width, height);
-    this.drawIntersectingRoadsAndSidewalks(ctx);
-    this.drawUpperParkProps(ctx, timeSec);
-    this.drawStreetLamps(ctx, timeSec);
-    this.drawPassingVehicles(ctx, timeSec);
-    this.drawStrollingPedestrians(ctx, timeSec);
-    this.drawFrontYardNature(ctx, timeSec);
+  public renderBackground(ctx: CanvasRenderingContext2D, width: number, height: number, timeSec: number): void {
+    const { cols, rows } = this.gridMap;
+    const scale = this.projector.tileWidth / 96;
+    this.drawSunlitLawn(ctx, width, height, scale);
+    this.drawRoadsAndPatio(ctx, scale);
+    this.drawUpperAndFarNature(ctx, timeSec, scale);
+    this.drawStreetLampAt(ctx, cols * 0.5, -1.35, timeSec, scale);
+    this.drawStreetLampAt(ctx, -1.35, 0.05, timeSec, scale);
+    this.drawPlanterTreeAt(ctx, -0.85, 0.35, timeSec, scale);
+    this.drawBackLeftPatioProps(ctx, scale);
+    this.drawPassingVehicles(ctx, timeSec, scale);
+
+    // Pedestrians on upper-right & behind back-left wall
+    const colLoop = cols + 8;
+    const p2Col = colLoop - ((timeSec * 0.5 + 3) % colLoop) - 1.5;
+    this.drawPedestrian(ctx, p2Col, -1.05, '#0ea5e9', '#1e293b', timeSec + 1.2, scale);
+
+    const rowLoop = rows + 8;
+    const p1Row = ((timeSec * 0.55) % rowLoop) - 1.5;
+    if (p1Row < rows) {
+      this.drawPedestrian(ctx, -1.05, p1Row, '#f43f5e', '#451a03', timeSec, scale);
+    }
   }
 
-  private drawSunlitLawn(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    const grad = ctx.createLinearGradient(0, 0, width * 0.6, height);
-    grad.addColorStop(0, '#9bd66e');
-    grad.addColorStop(0.5, '#86c95b');
-    grad.addColorStop(1, '#6eb449');
+  public renderForeground(ctx: CanvasRenderingContext2D, timeSec: number): void {
+    const { cols, rows } = this.gridMap;
+    const scale = this.projector.tileWidth / 96;
+    const sway = Math.sin(timeSec * 1.6) * 1.4 * scale;
+
+    this.drawFlowerBush(ctx, 1.2, rows + 2.1, '#f472b6', scale);
+    this.drawFlowerBush(ctx, cols + 2.1, rows + 1.5, '#fbbf24', scale);
+    this.drawRoundTree(ctx, cols + 2.4, 2.4, -sway, scale);
+
+    this.drawPlanterTreeAt(ctx, -0.45, rows + 0.45, timeSec, scale);
+    this.drawPlanterTreeAt(ctx, cols + 0.55, 0.55, timeSec, scale);
+    this.drawFrontPatioProps(ctx, scale);
+
+    const rowLoop = rows + 8;
+    const p1Row = ((timeSec * 0.55) % rowLoop) - 1.5;
+    if (p1Row >= rows) {
+      this.drawPedestrian(ctx, -1.05, p1Row, '#f43f5e', '#451a03', timeSec, scale);
+    }
+
+    const frontLamps: readonly [number, number][] = [
+      [-1.15, rows + 0.15],
+      [cols + 0.45, rows + 0.55],
+      [cols + 1.05, 0.15],
+    ];
+    for (const [col, row] of frontLamps) {
+      this.drawStreetLampAt(ctx, col, row, timeSec, scale);
+    }
+  }
+
+  private drawSunlitLawn(ctx: CanvasRenderingContext2D, width: number, height: number, scale: number): void {
+    const grad = ctx.createLinearGradient(0, 0, width * 0.7, height);
+    grad.addColorStop(0, '#9bd86c');
+    grad.addColorStop(0.55, '#85c858');
+    grad.addColorStop(1, '#6eb447');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
+
+    // Subtle sunlit diagonal lawn stripes
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    const stripeW = Math.max(24, 42 * scale);
+    for (let x = -height; x < width + height; x += stripeW * 2) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + stripeW, 0);
+      ctx.lineTo(x + stripeW - height * 0.7, height);
+      ctx.lineTo(x - height * 0.7, height);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
-  private drawIntersectingRoadsAndSidewalks(ctx: CanvasRenderingContext2D): void {
-    const colSpan = this.gridMap.cols + 18;
-    const rowSpan = this.gridMap.rows + 18;
-
-    // Wraparound sidewalks hugging BOTH back walls
-    this.drawIsoStrip(ctx, -1.5, colSpan, -1.5, 0, '#e5dfd5', '#c9bfb0');
-    this.drawIsoStrip(ctx, -1.5, 0, -1.5, rowSpan, '#e5dfd5', '#c9bfb0');
-
-    // Outer sidewalk strips extending cleanly off-screen across both roads
-    this.drawIsoStrip(ctx, -18, colSpan + 1, -4.6, -3.7, '#ddd5c9', '#c2b6a6');
-    this.drawIsoStrip(ctx, -4.6, -3.7, -18, rowSpan + 1, '#ddd5c9', '#c2b6a6');
-
-    // Avenue 1 (top-left -> bottom-right)
-    this.drawIsoStrip(ctx, -18, colSpan + 1, -3.7, -1.5, '#4c5460', '#39404a');
-    // Avenue 2 (top-right -> bottom-left)
-    this.drawIsoStrip(ctx, -3.7, -1.5, -18, rowSpan + 1, '#4c5460', '#39404a');
-
-    // Seamless intersection square
-    this.drawIsoStrip(ctx, -3.7, -1.5, -3.7, -1.5, '#4c5460', '#4c5460');
-
-    this.drawLaneDash(ctx, -18, -2.6, -4.0, -2.6);
-    this.drawLaneDash(ctx, -1.2, -2.6, colSpan, -2.6);
-    this.drawLaneDash(ctx, -2.6, -18, -2.6, -4.0);
-    this.drawLaneDash(ctx, -2.6, -1.2, -2.6, rowSpan);
-
-    this.drawCrosswalk(ctx, -1.35, -3.45, -1.35, -1.75, true);
-    this.drawCrosswalk(ctx, -3.45, -1.35, -1.75, -1.35, false);
-
-    // Front welcome walkway leading to the cafe entrance
-    const doorCol = this.gridMap.entranceTile.col;
-    const rows = this.gridMap.rows;
-    this.drawIsoStrip(ctx, doorCol - 0.15, doorCol + 1.15, rows, rows + 3.5, '#e8dfd1', '#cbbca6');
-  }
-
-  private drawUpperParkProps(ctx: CanvasRenderingContext2D, timeSec: number): void {
+  private drawRoadsAndPatio(ctx: CanvasRenderingContext2D, scale: number): void {
     const { cols, rows } = this.gridMap;
-    const sway = Math.sin(timeSec * 1.6) * 1.4;
+    const roadExtent = Math.max(cols, rows) + 18;
 
-    // Upper park corner behind the intersection (kept well inside viewport)
-    this.drawParkBench(ctx, -5.2, -5.0);
-    this.drawTree(ctx, -4.8, -6.1, sway);
-    this.drawFlowerBush(ctx, -5.8, -4.9, '#f472b6');
+    // Intersecting asphalt avenues (Left entrance avenue + Back-right avenue)
+    this.drawIsoStrip(ctx, -18, roadExtent, -4.15, -1.65, '#646d7a', '#4d5561');
+    this.drawIsoStrip(ctx, -4.15, -1.65, -18, roadExtent, '#646d7a', '#4d5561');
+    this.drawIsoStrip(ctx, -4.15, -1.65, -4.15, -1.65, '#646d7a', '#646d7a');
 
-    // Far-side lawn across Avenue 1 (row = -5.6)
-    this.drawTree(ctx, 1.2, -5.5, -sway);
-    this.drawFlowerBush(ctx, 2.8, -5.1, '#fbbf24');
-    this.drawTree(ctx, cols - 0.8, -5.6, sway);
-    this.drawFlowerBush(ctx, cols + 1.2, -5.1, '#fb7185');
+    // Curb edging along avenues
+    this.drawIsoStrip(ctx, -18, roadExtent, -4.45, -4.15, '#e2d8cc', '#c7b8a8');
+    this.drawIsoStrip(ctx, -4.45, -4.15, -18, roadExtent, '#e2d8cc', '#c7b8a8');
 
-    // Far-side lawn across Avenue 2 (col = -5.6)
-    this.drawTree(ctx, -5.6, 1.6, sway);
-    this.drawFlowerBush(ctx, -5.1, 3.2, '#f472b6');
-    this.drawFlowerBush(ctx, -5.2, rows - 0.5, '#a855f7');
+    // Center road dashes & zebra crosswalks near entrance avenue
+    this.drawLaneDash(ctx, -18, -2.9, -4.5, -2.9, scale);
+    this.drawLaneDash(ctx, -1.3, -2.9, roadExtent, -2.9, scale);
+    this.drawLaneDash(ctx, -2.9, -18, -2.9, -4.5, scale);
+    this.drawLaneDash(ctx, -2.9, -1.3, -2.9, roadExtent, scale);
+
+    this.drawCrosswalk(ctx, -1.5, -3.85, -1.5, -1.95, true, scale);
+    this.drawCrosswalk(ctx, -3.85, -1.5, -1.95, -1.5, false, scale);
+
+    // Wraparound warm terracotta-cream tiled patio terrace hugging all 4 sides
+    this.drawIsoStrip(ctx, -1.65, cols + 1.25, -1.65, rows + 1.15, '#edd9c7', '#c5aa92');
+
+    // Subtle isometric patio paver lines
+    ctx.save();
+    ctx.strokeStyle = 'rgba(186, 140, 114, 0.25)';
+    ctx.lineWidth = 1;
+    for (let c = -1; c <= cols + 1; c += 0.65) {
+      const a = this.projector.gridToScreen(c, -1.65);
+      const b = this.projector.gridToScreen(c, rows + 1.15);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    for (let r = -1; r <= rows + 1; r += 0.65) {
+      const a = this.projector.gridToScreen(-1.65, r);
+      const b = this.projector.gridToScreen(cols + 1.25, r);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
-  private drawStrollingPedestrians(ctx: CanvasRenderingContext2D, timeSec: number): void {
-    const colLoop = this.gridMap.cols + 8;
-    const p1Col = ((timeSec * 0.55) % colLoop) - 1.2;
-    this.drawPedestrian(ctx, p1Col, -0.75, '#f43f5e', '#1e293b', timeSec);
+  private drawUpperAndFarNature(ctx: CanvasRenderingContext2D, timeSec: number, scale: number): void {
+    const { cols, rows } = this.gridMap;
+    const sway = Math.sin(timeSec * 1.6) * 1.4 * scale;
 
-    const rowLoop = this.gridMap.rows + 8;
-    const p2Row = rowLoop - ((timeSec * 0.5 + 2) % rowLoop) - 1.2;
-    this.drawPedestrian(ctx, -0.75, p2Row, '#0ea5e9', '#78350f', timeSec + 1.5);
+    this.drawFlowerBush(ctx, -5.2, -4.9, '#f472b6', scale);
+    this.drawFlowerBush(ctx, 1.5, -5.1, '#fbbf24', scale);
+    this.drawFlowerBush(ctx, cols + 1.8, -5.0, '#fb7185', scale);
+    this.drawFlowerBush(ctx, -5.1, 2.2, '#f472b6', scale);
+    this.drawFlowerBush(ctx, -5.1, rows - 0.3, '#a855f7', scale);
+
+    this.drawRoundTree(ctx, -5.2, -5.9, sway, scale);
+  }
+
+  private drawBackLeftPatioProps(ctx: CanvasRenderingContext2D, scale: number): void {
+    const { rows } = this.gridMap;
+    const doorRow = this.gridMap.entranceTile.row;
+
+    // Bench & welcome chalkboard outside back-left wall render behind the room shell
+    this.drawIsoBench(ctx, -0.95, Math.min(rows - 0.35, doorRow + 1.75), scale, true);
+
+    const signP = this.projector.gridToScreen(-0.55, doorRow - 0.35);
+    ctx.save();
+    ctx.translate(signP.x, signP.y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(42, 26, 14, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 10, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-8, -20, 16, 20, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-4, -14);
+    ctx.lineTo(4, -14);
+    ctx.moveTo(-4, -9);
+    ctx.lineTo(3, -9);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawFrontPatioProps(ctx: CanvasRenderingContext2D, scale: number): void {
+    const { cols, rows } = this.gridMap;
+
+    // Front terrace bench & herb/flower planter boxes render in front of room slab
+    this.drawIsoBench(ctx, 2.1, rows + 0.55, scale, false);
+    this.drawPatioFlowerBox(ctx, cols + 0.55, 2.2, scale, '#f472b6');
+    this.drawPatioFlowerBox(ctx, cols + 0.55, 3.6, scale, '#fbbf24');
+  }
+
+  private drawPlanterTreeAt(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    timeSec: number,
+    scale: number,
+  ): void {
+    const sway = Math.sin(timeSec * 1.5) * 1.2 * scale;
+    const p = this.projector.gridToScreen(col, row);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+
+    // Cream stone planter box + soil diamond
+    IsoDrawHelpers.drawIsoBox(ctx, { x: 0, y: 0 }, 34, 17, 11, '#f5ebe0', '#d6c8ba', '#bfa996', '#785a40');
+    IsoDrawHelpers.drawDiamond(ctx, { x: 0, y: -11 }, 24, 12, '#784829');
+
+    // Trunk + lush 3-puff crown
+    ctx.fillStyle = '#7c4d2b';
+    ctx.strokeStyle = '#4a2e1b';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-4, -36, 8, 25, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const puffs: readonly [number, number, number, string][] = [
+      [-11 + sway, -43, 14, '#3c9d4e'],
+      [11 + sway, -41, 13, '#348c44'],
+      [sway, -53, 17, '#4bb55d'],
+    ];
+    for (const [cx, cy, r, color] of puffs) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#256b32';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawIsoPrism(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    lenRight: number,
+    lenLeft: number,
+    height: number,
+    topFill: string,
+    leftFill: string,
+    rightFill: string,
+    stroke: string,
+  ): void {
+    const rx = lenRight * 2;
+    const ry = lenRight;
+    const lx = -lenLeft * 2;
+    const ly = lenLeft;
+
+    const top = { x: cx - (rx + lx) * 0.5, y: cy - (ry + ly) * 0.5 };
+    const right = { x: top.x + rx, y: top.y + ry };
+    const bottom = { x: right.x + lx, y: right.y + ly };
+    const left = { x: top.x + lx, y: top.y + ly };
+
+    const topT = { x: top.x, y: top.y - height };
+    const rightT = { x: right.x, y: right.y - height };
+    const bottomT = { x: bottom.x, y: bottom.y - height };
+    const leftT = { x: left.x, y: left.y - height };
+
+    const fillAndStrokeQuad = (pts: readonly { x: number; y: number }[], fill: string): void => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    };
+
+    fillAndStrokeQuad([leftT, bottomT, bottom, left], leftFill);
+    fillAndStrokeQuad([bottomT, rightT, right, bottom], rightFill);
+    fillAndStrokeQuad([topT, rightT, bottomT, leftT], topFill);
+  }
+
+  private drawIsoBench(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    scale: number,
+    alongLeftSide: boolean,
+  ): void {
+    const p = this.projector.gridToScreen(col, row);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = 'rgba(42, 26, 14, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 3, 22, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!alongLeftSide) {
+      this.drawIsoPrism(ctx, -9, -4.5, 1.6, 5.2, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
+      this.drawIsoPrism(ctx, 9, 4.5, 1.6, 5.2, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
+      this.drawIsoPrism(ctx, 0, -5, 14, 5.5, 3.5, '#e59838', '#c26d18', '#9a4e12', '#451a03');
+      this.drawIsoPrism(ctx, 3.8, -10.4, 14, 1.6, 8, '#d97706', '#b45309', '#78350f', '#451a03');
+    } else {
+      this.drawIsoPrism(ctx, 9, -4.5, 5.2, 1.6, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
+      this.drawIsoPrism(ctx, -9, 4.5, 5.2, 1.6, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
+      this.drawIsoPrism(ctx, 0, -5, 5.5, 14, 3.5, '#e59838', '#c26d18', '#9a4e12', '#451a03');
+      this.drawIsoPrism(ctx, 3.8, -6.6, 1.6, 14, 8, '#d97706', '#b45309', '#78350f', '#451a03');
+    }
+
+    ctx.restore();
+  }
+
+  private drawPatioFlowerBox(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    scale: number,
+    flowerColor: string,
+  ): void {
+    const p = this.projector.gridToScreen(col, row);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+
+    this.drawIsoPrism(ctx, 0, 0, 4.2, 10.5, 8, '#f5ebe0', '#d6a87c', '#b07d4f', '#5c3a21');
+    this.drawIsoPrism(ctx, 0, -8, 3.0, 9.0, 0.8, '#6b3e26', '#6b3e26', '#6b3e26', '#4a2a18');
+
+    for (const t of [-3, -1, 1, 3]) {
+      const dx = -t * 2;
+      const dy = t - 10;
+      ctx.fillStyle = '#2d936c';
+      ctx.beginPath();
+      ctx.arc(dx, dy + 1.5, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = flowerColor;
+      ctx.beginPath();
+      ctx.arc(dx - 1.4, dy - 1.2, 2.3, 0, Math.PI * 2);
+      ctx.arc(dx + 1.5, dy - 0.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(dx, dy - 0.8, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawStreetLampAt(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    timeSec: number,
+    scale: number,
+  ): void {
+    const p = this.projector.gridToScreen(col, row);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = 'rgba(30, 35, 42, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 7, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -44);
+    ctx.stroke();
+
+    const glow = 0.18 + Math.sin(timeSec * 2.5 + col) * 0.04;
+    ctx.fillStyle = `rgba(254, 240, 138, ${glow.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(0, -47, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-4.5, -52, 9, 9, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawPedestrian(
@@ -107,54 +403,38 @@ export class ExteriorRenderer {
     shirtColor: string,
     hairColor: string,
     timeSec: number,
+    scale: number,
   ): void {
     const p = this.projector.gridToScreen(col, row);
     const stepBob = Math.abs(Math.sin(timeSec * 8)) * -2.2;
     ctx.save();
-    ctx.fillStyle = 'rgba(20, 24, 30, 0.22)';
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = 'rgba(20, 24, 30, 0.20)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 1, 7, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 1, 7, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = shirtColor;
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(p.x - 5, p.y - 13 + stepBob, 10, 12, 4);
+    ctx.roundRect(-5, -13 + stepBob, 10, 12, 4);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#fbd8be';
     ctx.beginPath();
-    ctx.arc(p.x, p.y - 18 + stepBob, 6, 0, Math.PI * 2);
+    ctx.arc(0, -18 + stepBob, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = hairColor;
     ctx.beginPath();
-    ctx.arc(p.x, p.y - 19.5 + stepBob, 6, Math.PI, 0);
+    ctx.arc(0, -19.5 + stepBob, 6, Math.PI, 0);
     ctx.fill();
     ctx.restore();
-  }
-
-  private drawParkBench(ctx: CanvasRenderingContext2D, col: number, row: number): void {
-    const p = this.projector.gridToScreen(col, row);
-    ctx.fillStyle = 'rgba(20, 40, 18, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, 18, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#92400e';
-    ctx.strokeStyle = '#451a03';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.roundRect(p.x - 14, p.y - 11, 28, 7, 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#b45309';
-    ctx.beginPath();
-    ctx.roundRect(p.x - 14, p.y - 19, 28, 6, 2);
-    ctx.fill();
-    ctx.stroke();
   }
 
   private drawLaneDash(
@@ -163,11 +443,12 @@ export class ExteriorRenderer {
     r1: number,
     c2: number,
     r2: number,
+    scale: number,
   ): void {
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 245, 210, 0.72)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([16, 14]);
+    ctx.strokeStyle = 'rgba(255, 245, 210, 0.78)';
+    ctx.lineWidth = Math.max(1.8, 3 * scale);
+    ctx.setLineDash([16 * scale, 14 * scale]);
     const a = this.projector.gridToScreen(c1, r1);
     const b = this.projector.gridToScreen(c2, r2);
     ctx.beginPath();
@@ -184,10 +465,11 @@ export class ExteriorRenderer {
     c2: number,
     r2: number,
     vertical: boolean,
+    scale: number,
   ): void {
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.lineWidth = Math.max(2.2, 4 * scale);
     for (let i = 0; i < 4; i += 1) {
       const t = i / 3;
       const col = c1 + (c2 - c1) * t;
@@ -231,55 +513,18 @@ export class ExteriorRenderer {
     ctx.stroke();
   }
 
-  private drawStreetLamps(ctx: CanvasRenderingContext2D, timeSec: number): void {
-    const { cols, rows } = this.gridMap;
-    const spots: readonly [number, number][] = [
-      [-1.05, -1.05],
-      [cols * 0.6, -1.05],
-      [-1.05, rows * 0.65],
-    ];
-    for (const [col, row] of spots) {
-      const p = this.projector.gridToScreen(col, row);
-      ctx.fillStyle = 'rgba(30, 35, 42, 0.25)';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 2, 8, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x, p.y - 36);
-      ctx.stroke();
-
-      const glow = 0.16 + Math.sin(timeSec * 2.5 + col) * 0.03;
-      ctx.fillStyle = `rgba(254, 240, 138, ${glow.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 38, 14, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#fef08a';
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 38, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-
-  private drawPassingVehicles(ctx: CanvasRenderingContext2D, timeSec: number): void {
+  private drawPassingVehicles(ctx: CanvasRenderingContext2D, timeSec: number, scale: number): void {
     const colLoop = this.gridMap.cols + 15;
     const rowLoop = this.gridMap.rows + 15;
 
     const c1 = ((timeSec * 1.1) % colLoop) - 6;
-    this.drawCuteCar(ctx, c1, -2.95, '#f472b6', '#fce7f3');
+    this.drawCuteCar(ctx, c1, -3.35, '#f472b6', '#fce7f3', scale);
 
     const c2 = colLoop - ((timeSec * 0.85 + 7) % colLoop) - 6;
-    this.drawCuteCar(ctx, c2, -2.1, '#38bdf8', '#e0f2fe');
+    this.drawCuteCar(ctx, c2, -2.4, '#38bdf8', '#e0f2fe', scale);
 
     const r1 = ((timeSec * 0.95 + 3) % rowLoop) - 6;
-    this.drawCuteCar(ctx, -2.2, r1, '#fbbf24', '#fef3c7');
+    this.drawCuteCar(ctx, -2.55, r1, '#fbbf24', '#fef3c7', scale);
   }
 
   private drawCuteCar(
@@ -288,70 +533,69 @@ export class ExteriorRenderer {
     row: number,
     bodyColor: string,
     roofColor: string,
+    scale: number,
   ): void {
     const p = this.projector.gridToScreen(col, row);
     ctx.save();
-    ctx.fillStyle = 'rgba(20, 24, 30, 0.28)';
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = 'rgba(20, 24, 30, 0.24)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 5, 21, 9.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 5, 20, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = bodyColor;
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(p.x - 18, p.y - 12, 36, 15, 6);
+    ctx.roundRect(-17, -12, 34, 15, 6);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = roofColor;
     ctx.beginPath();
-    ctx.roundRect(p.x - 10, p.y - 19, 20, 9, 4);
+    ctx.roundRect(-9, -19, 18, 9, 4);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#1e293b';
     ctx.beginPath();
-    ctx.arc(p.x - 9, p.y + 4, 3.8, 0, Math.PI * 2);
-    ctx.arc(p.x + 9, p.y + 4, 3.8, 0, Math.PI * 2);
+    ctx.arc(-8, 4, 3.6, 0, Math.PI * 2);
+    ctx.arc(8, 4, 3.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  private drawFrontYardNature(ctx: CanvasRenderingContext2D, timeSec: number): void {
-    const { cols, rows } = this.gridMap;
-    const sway = Math.sin(timeSec * 1.6) * 1.5;
-
-    // Safely spaced outside building perimeter so ZERO trees clip into walls at 6x6, 8x8, or 10x10
-    this.drawTree(ctx, cols + 2.0, 1.4, sway);
-    this.drawTree(ctx, cols + 1.9, rows - 0.1, -sway);
-    this.drawTree(ctx, 0.4, rows + 2.0, sway);
-
-    // Flowering bushes along front lawn
-    this.drawFlowerBush(ctx, 1.3, rows + 0.9, '#f472b6');
-    this.drawFlowerBush(ctx, cols + 0.75, rows + 0.55, '#fbbf24');
-    this.drawFlowerBush(ctx, cols - 1.1, rows + 1.15, '#fb7185');
-  }
-
-  private drawTree(ctx: CanvasRenderingContext2D, col: number, row: number, sway: number): void {
+  private drawRoundTree(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    sway: number,
+    scale: number,
+  ): void {
     const p = this.projector.gridToScreen(col, row);
-    ctx.fillStyle = 'rgba(30, 58, 26, 0.24)';
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = 'rgba(30, 58, 26, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(p.x + 6, p.y + 4, 24, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(6, 4, 22, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#8b5a2b';
     ctx.strokeStyle = '#5c3a1d';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(p.x - 5, p.y - 26, 10, 28, 3);
+    ctx.roundRect(-5, -26, 10, 28, 3);
     ctx.fill();
     ctx.stroke();
 
     const puffs: readonly [number, number, number, string][] = [
-      [p.x - 13 + sway, p.y - 36, 16, '#3c9d4e'],
-      [p.x + 13 + sway, p.y - 34, 15, '#348c44'],
-      [p.x + sway, p.y - 48, 20, '#4bb55d'],
+      [-12 + sway, -36, 15, '#3c9d4e'],
+      [12 + sway, -34, 14, '#348c44'],
+      [sway, -47, 19, '#4bb55d'],
     ];
     for (const [cx, cy, r, color] of puffs) {
       ctx.beginPath();
@@ -362,22 +606,33 @@ export class ExteriorRenderer {
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
+    ctx.restore();
   }
 
-  private drawFlowerBush(ctx: CanvasRenderingContext2D, col: number, row: number, petalColor: string): void {
+  private drawFlowerBush(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    petalColor: string,
+    scale: number,
+  ): void {
     const p = this.projector.gridToScreen(col, row);
-    ctx.fillStyle = 'rgba(30, 58, 26, 0.2)';
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = 'rgba(30, 58, 26, 0.18)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 3, 18, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 3, 17, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#3ea353';
     ctx.strokeStyle = '#276d35';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(p.x - 7, p.y - 4, 9, 0, Math.PI * 2);
-    ctx.arc(p.x + 7, p.y - 4, 9, 0, Math.PI * 2);
-    ctx.arc(p.x, p.y - 9, 10, 0, Math.PI * 2);
+    ctx.arc(-7, -4, 8.5, 0, Math.PI * 2);
+    ctx.arc(7, -4, 8.5, 0, Math.PI * 2);
+    ctx.arc(0, -9, 9.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -388,8 +643,9 @@ export class ExteriorRenderer {
       [0, -2],
     ]) {
       ctx.beginPath();
-      ctx.arc(p.x + dx, p.y + dy, 2.7, 0, Math.PI * 2);
+      ctx.arc(dx, dy, 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
   }
 }

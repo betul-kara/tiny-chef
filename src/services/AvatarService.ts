@@ -2,15 +2,28 @@ import { IEventBus } from '../core/interfaces/IEventBus';
 import { AvatarSaveData, IAvatarService } from '../core/interfaces/IFeatureServices';
 import { IAvatarRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
-import { AvatarLoadout } from '../core/types/DomainModels';
+import { AvatarLoadout, ChefGender } from '../core/types/DomainModels';
 
-const DEFAULT_UNLOCKED = ['hair_brown', 'hat_toque', 'apron_white'];
+const DEFAULT_UNLOCKED = [
+  'skin_porcelain',
+  'skin_peach',
+  'skin_olive',
+  'skin_cocoa',
+  'hair_brown',
+  'hair_ebony',
+  'hat_toque',
+  'hat_none',
+  'apron_white',
+];
 
 export class AvatarService implements IAvatarService {
   private loadout: AvatarLoadout = {
+    gender: 'female',
+    skinId: 'skin_peach',
     hairId: 'hair_brown',
     hatId: 'hat_toque',
     apronId: 'apron_white',
+    hasCompletedSetup: false,
   };
   private readonly unlocked = new Set<string>(DEFAULT_UNLOCKED);
 
@@ -34,8 +47,25 @@ export class AvatarService implements IAvatarService {
     this.i18n = i18n;
   }
 
+  public get hasCompletedSetup(): boolean {
+    return Boolean(this.loadout.hasCompletedSetup);
+  }
+
   public getLoadout(): AvatarLoadout {
     return { ...this.loadout };
+  }
+
+  public setGender(gender: ChefGender): void {
+    if (this.loadout.gender === gender) return;
+    this.loadout.gender = gender;
+    this.audio.playClick();
+    this.eventBus.emit('avatar:changed', undefined);
+  }
+
+  public completeSetup(): void {
+    if (this.loadout.hasCompletedSetup) return;
+    this.loadout.hasCompletedSetup = true;
+    this.eventBus.emit('avatar:changed', undefined);
   }
 
   public isUnlocked(itemId: string): boolean {
@@ -58,7 +88,8 @@ export class AvatarService implements IAvatarService {
       this.audio.playClick();
     }
 
-    if (item.slot === 'hair') this.loadout.hairId = item.id;
+    if (item.slot === 'skin') this.loadout.skinId = item.id;
+    else if (item.slot === 'hair') this.loadout.hairId = item.id;
     else if (item.slot === 'hat') this.loadout.hatId = item.id;
     else this.loadout.apronId = item.id;
 
@@ -74,10 +105,18 @@ export class AvatarService implements IAvatarService {
   }
 
   public hydrate(data: AvatarSaveData): void {
-    this.loadout = { ...data.loadout };
+    const raw = data.loadout as Partial<AvatarLoadout> | undefined;
+    this.loadout = {
+      gender: raw?.gender ?? 'female',
+      skinId: raw?.skinId ?? 'skin_peach',
+      hairId: raw?.hairId ?? 'hair_brown',
+      hatId: raw?.hatId ?? 'hat_toque',
+      apronId: raw?.apronId ?? 'apron_white',
+      hasCompletedSetup: raw?.hasCompletedSetup ?? false,
+    };
     this.unlocked.clear();
     for (const id of DEFAULT_UNLOCKED) this.unlocked.add(id);
-    for (const id of data.unlockedIds) this.unlocked.add(id);
+    for (const id of data.unlockedIds ?? []) this.unlocked.add(id);
     this.eventBus.emit('avatar:changed', undefined);
   }
 }

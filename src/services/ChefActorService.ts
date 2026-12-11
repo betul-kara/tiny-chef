@@ -90,7 +90,7 @@ export class ChefActorService implements IChefActorService {
     this.audio = audio;
     this.i18n = i18n;
     this.eventBus = eventBus;
-    this.mover = new PathFollower(new GridPoint(1, 1));
+    this.mover = new PathFollower(new GridPoint(2, 1));
 
     this.subscribeLifecycleEvents();
   }

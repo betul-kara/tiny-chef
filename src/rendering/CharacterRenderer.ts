@@ -7,6 +7,7 @@ import { CustomerState } from '../core/types/GameEnums';
 import { ScreenPoint } from '../core/types/GridPoint';
 import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
 import { WaiterEntity } from '../entities/WaiterEntity';
+import { ChefAvatarRenderer } from './ChefAvatarRenderer';
 import { DishIconRenderer } from './DishIconRenderer';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 
@@ -52,45 +53,12 @@ export class CharacterRenderer {
     const tilt = isBusy && !isMoving ? Math.sin(timeSec * 7) * 0.06 : 0;
     const loadout = this.avatarService.getLoadout();
 
-    const hair = this.avatarRepo.getById(loadout.hairId);
-    const hat = this.avatarRepo.getById(loadout.hatId);
-    const apron = this.avatarRepo.getById(loadout.apronId);
-
     ctx.save();
     ctx.translate(pos.x, pos.y + bob);
     ctx.rotate(tilt);
     ctx.scale(scale, scale);
 
-    this.drawCartoonBody(
-      ctx,
-      { x: 0, y: 0 },
-      {
-        skinColor: '#fbd8be',
-        hairColor: hair?.color ?? '#5c3317',
-        shirtColor: apron?.color ?? '#ffffff',
-      },
-      false,
-    );
-
-    // Chef double-breasted buttons
-    ctx.fillStyle = '#64748b';
-    ctx.beginPath();
-    ctx.arc(-3, -12, 1.3, 0, Math.PI * 2);
-    ctx.arc(3, -12, 1.3, 0, Math.PI * 2);
-    ctx.arc(-3, -7, 1.3, 0, Math.PI * 2);
-    ctx.arc(3, -7, 1.3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Red neckerchief
-    ctx.fillStyle = '#e63946';
-    ctx.beginPath();
-    ctx.moveTo(-6, -22);
-    ctx.lineTo(6, -22);
-    ctx.lineTo(0, -14);
-    ctx.closePath();
-    ctx.fill();
-
-    this.drawHat(ctx, hat?.style ?? 'toque', hat?.color ?? '#ffffff');
+    ChefAvatarRenderer.drawChef(ctx, 0, 0, 1, loadout, this.avatarRepo, true);
 
     if (this.chefActor.carriedItems.length > 0) {
       this.drawChefCarriedTray(ctx, this.chefActor.carriedItems);
@@ -124,7 +92,7 @@ export class CharacterRenderer {
     this.drawCartoonBody(ctx, { x: 0, y: 0 }, customer.appearance, isEating);
 
     if (customer.isVip) {
-      this.drawHat(ctx, 'crown', '#fbbf24');
+      ChefAvatarRenderer.drawHat(ctx, 'crown', '#fbbf24');
     }
 
     if (customer.state === CustomerState.WaitingForFood) {
@@ -222,67 +190,6 @@ export class CharacterRenderer {
     ctx.fill();
     ctx.stroke();
     DishIconRenderer.drawDish(ctx, recipeId, x, y - 6, 0.72);
-  }
-
-  private drawHat(ctx: CanvasRenderingContext2D, style: string, color: string): void {
-    ctx.strokeStyle = '#3a2a22';
-    ctx.lineWidth = 1.6;
-    ctx.fillStyle = color;
-
-    if (style === 'beret') {
-      ctx.beginPath();
-      ctx.ellipse(2, -45, 13, 6, -0.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      return;
-    }
-
-    if (style === 'cap') {
-      ctx.beginPath();
-      ctx.arc(0, -41, 12, Math.PI, 0);
-      ctx.lineTo(17, -41);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      return;
-    }
-
-    if (style === 'cat') {
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * 4, -43);
-        ctx.lineTo(side * 11, -55);
-        ctx.lineTo(side * 12, -41);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      return;
-    }
-
-    if (style === 'crown') {
-      ctx.beginPath();
-      ctx.moveTo(-10, -42);
-      ctx.lineTo(-10, -53);
-      ctx.lineTo(-4, -47);
-      ctx.lineTo(0, -55);
-      ctx.lineTo(4, -47);
-      ctx.lineTo(10, -53);
-      ctx.lineTo(10, -42);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      return;
-    }
-
-    ctx.beginPath();
-    ctx.arc(-6, -48, 7, 0, Math.PI * 2);
-    ctx.arc(6, -48, 7, 0, Math.PI * 2);
-    ctx.arc(0, -52, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillRect(-9, -46, 18, 9);
-    ctx.strokeRect(-9, -46, 18, 9);
   }
 
   private drawCartoonBody(

@@ -159,15 +159,57 @@
       <button id="btn-staff-upgrade" type="button" class="staff-upgrade-btn">⚡ Upgrade Team Speed</button>
     </dialog>
 
-    <!-- Chef Avatar Wardrobe Modal -->
-    <dialog id="avatar-dialog" class="game-dialog" closedby="any" aria-labelledby="avatar-dialog-title">
+    <!-- Chef Avatar Wardrobe Modal (Live Side-by-Side Dressing Room) -->
+    <dialog id="avatar-dialog" class="game-dialog avatar-studio-dialog" closedby="any" aria-labelledby="avatar-dialog-title">
       <div class="dialog-header">
         <h1 id="avatar-dialog-title">Tiny Chef Wardrobe</h1>
         <form method="dialog">
           <button id="avatar-close-btn" type="submit" class="dialog-close-btn">Close</button>
         </form>
       </div>
-      <div id="avatar-content" class="avatar-content"></div>
+      <div class="avatar-studio">
+        <div class="avatar-preview-pane">
+          <canvas id="avatar-preview-canvas" class="avatar-preview-canvas"></canvas>
+          <div class="avatar-gender-toggle">
+            <button id="btn-wardrobe-female" type="button" class="mini-btn gender-chip">👩‍🍳 Female</button>
+            <button id="btn-wardrobe-male" type="button" class="mini-btn gender-chip">👨‍🍳 Male</button>
+          </div>
+        </div>
+        <div class="avatar-picker-pane">
+          <div id="avatar-slot-tabs" class="avatar-slot-tabs"></div>
+          <div id="avatar-content" class="avatar-content"></div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- First-Visit Welcome & Chef Character Selection Modal -->
+    <dialog id="welcome-dialog" class="game-dialog welcome-dialog" closedby="any" aria-labelledby="welcome-title">
+      <div class="welcome-top-bar">
+        <span class="welcome-brand-tag">☕ Tiny Chef</span>
+        <button id="btn-welcome-lang" type="button" class="util-btn">EN</button>
+      </div>
+      <div id="welcome-step-intro" class="welcome-step">
+        <canvas id="welcome-hero-canvas" class="welcome-hero-canvas"></canvas>
+        <h1 id="welcome-title">Welcome to Tiny Chef!</h1>
+        <p id="welcome-subtitle" class="welcome-subtitle"></p>
+        <label id="welcome-name-label" for="welcome-cafe-name" class="welcome-label"></label>
+        <input id="welcome-cafe-name" type="text" maxlength="20" class="rename-input" />
+        <button id="btn-welcome-next" type="button" class="daily-claim-btn">Next →</button>
+      </div>
+      <div id="welcome-step-gender" class="welcome-step" hidden>
+        <h1 id="welcome-gender-title">Choose Your Chef</h1>
+        <div class="welcome-gender-grid">
+          <button id="btn-gender-female" type="button" class="welcome-gender-card is-selected">
+            <canvas id="welcome-female-canvas" class="welcome-gender-canvas"></canvas>
+            <strong id="welcome-female-label">👩‍🍳 Female Chef</strong>
+          </button>
+          <button id="btn-gender-male" type="button" class="welcome-gender-card">
+            <canvas id="welcome-male-canvas" class="welcome-gender-canvas"></canvas>
+            <strong id="welcome-male-label">👨‍🍳 Male Chef</strong>
+          </button>
+        </div>
+        <button id="btn-welcome-start" type="button" class="daily-claim-btn">☕ Start My Cafe!</button>
+      </div>
     </dialog>
 
     <!-- 7-Day Daily Rewards Modal -->

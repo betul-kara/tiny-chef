@@ -41,7 +41,8 @@ export class GridMap implements IGridMap {
   public expand(newCols: number, newRows: number): void {
     this._cols = Math.max(this._cols, newCols);
     this._rows = Math.max(this._rows, newRows);
-    this._entranceTile = new GridPoint(Math.floor(this._cols * 0.4), this._rows - 1);
+    const doorRow = Math.min(this._rows - 2, Math.max(3, Math.floor(this._rows * 0.5)));
+    this._entranceTile = new GridPoint(0, doorRow);
   }
 
   public isInsideBounds(point: GridPoint): boolean {
