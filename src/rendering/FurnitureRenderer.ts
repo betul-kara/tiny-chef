@@ -1,8 +1,8 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IDayCycleService } from '../core/interfaces/IPhase4Services';
-import { IIsometricProjector } from '../core/interfaces/IServices';
+import { IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
-import { PlacedFurniture } from '../core/types/DomainModels';
+import { CookingStationType, PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { ScreenPoint } from '../core/types/GridPoint';
 import { DishIconRenderer } from './DishIconRenderer';
@@ -19,6 +19,7 @@ export class FurnitureRenderer {
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
   private readonly dayCycle: IDayCycleService;
+  private readonly i18n: ILocalizationService;
   private readonly bounceStartMs = new Map<string, number>();
 
   constructor(
@@ -26,12 +27,14 @@ export class FurnitureRenderer {
     cookingService: ICookingService,
     customerService: ICustomerService,
     dayCycle: IDayCycleService,
+    i18n: ILocalizationService,
     eventBus: IEventBus,
   ) {
     this.projector = projector;
     this.cookingService = cookingService;
     this.customerService = customerService;
     this.dayCycle = dayCycle;
+    this.i18n = i18n;
 
     eventBus.on('vfx:bounce', ({ instanceId }) => {
       this.bounceStartMs.set(instanceId, performance.now());
@@ -359,6 +362,41 @@ export class FurnitureRenderer {
     if (!stove) return;
 
     if (stove.state === StoveState.Idle) {
+      const stationType: CookingStationType =
+        definitionId === 'espresso_machine' || definitionId === 'bakery_oven' || definitionId === 'stove'
+          ? definitionId
+          : 'stove';
+      const uncooked = this.cookingService.getUncookedUnlockedRecipesForStation(stationType);
+      if (uncooked.length > 0) {
+        const bob = Math.sin(timeSec * 3.5) * 2.5;
+        const newlyUnlocked = uncooked.find((r) => r.unlockLevel > 1);
+        ctx.save();
+        ctx.font = '800 10.5px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        if (newlyUnlocked) {
+          const label = `✨ ${this.i18n.t('station.newTag')} ${newlyUnlocked.icon}`;
+          const pillW = Math.max(70, ctx.measureText(label).width + 18);
+          IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 68 + bob, pillW, 22, 11, '#ecfdf5', '#10b981');
+          ctx.fillStyle = '#065f46';
+          ctx.fillText(label, center.x, center.y - 68 + bob);
+        } else {
+          const starterLabel =
+            stationType === 'espresso_machine'
+              ? `☕ ${this.i18n.t('station.hintCoffee')}`
+              : stationType === 'bakery_oven'
+                ? `🥐 ${this.i18n.t('station.hintPastry')}`
+                : `🍳 ${this.i18n.t('station.hintStove')}`;
+          const pillW = Math.max(76, ctx.measureText(starterLabel).width + 18);
+          IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 68 + bob, pillW, 22, 11, '#fff7ed', '#f97316');
+          ctx.fillStyle = '#9a3412';
+          ctx.fillText(starterLabel, center.x, center.y - 68 + bob);
+        }
+        ctx.restore();
+        return;
+      }
+
       const pulse = 0.85 + Math.sin(timeSec * 4) * 0.15;
       const idleIcon = definitionId === 'espresso_machine' ? '☕' : definitionId === 'bakery_oven' ? '🥐' : '🍳';
       ctx.save();

@@ -1,6 +1,7 @@
 import { ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IBoosterService, IPlatformService, IRushHourService } from '../core/interfaces/IFeatureServices';
+import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IMusicService } from '../core/interfaces/IThemeAndMusic';
 import {
   IAudioService,
@@ -11,7 +12,14 @@ import {
   IUpdatable,
 } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
+import { CookingStationType } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
+
+const STATION_NAME_KEYS: Record<CookingStationType, string> = {
+  espresso_machine: 'furniture.espressoMachine',
+  bakery_oven: 'furniture.bakeryOven',
+  stove: 'furniture.stove',
+};
 
 /**
  * Manages top HUD counters, OPEN/CLOSED toggle, mission card, Rush Hour meter,
@@ -22,6 +30,7 @@ export class HudPresenter implements IUpdatable {
   private readonly missions: IMissionService;
   private readonly staff: IStaffService;
   private readonly cooking: ICookingService;
+  private readonly recipeRepo: IRecipeRepository;
   private readonly customers: ICustomerService;
   private readonly buildService: IBuildService;
   private readonly rushHour: IRushHourService;
@@ -62,6 +71,7 @@ export class HudPresenter implements IUpdatable {
     missions: IMissionService,
     staff: IStaffService,
     cooking: ICookingService,
+    recipeRepo: IRecipeRepository,
     customers: ICustomerService,
     buildService: IBuildService,
     rushHour: IRushHourService,
@@ -77,6 +87,7 @@ export class HudPresenter implements IUpdatable {
     this.missions = missions;
     this.staff = staff;
     this.cooking = cooking;
+    this.recipeRepo = recipeRepo;
     this.customers = customers;
     this.buildService = buildService;
     this.rushHour = rushHour;
@@ -157,6 +168,7 @@ export class HudPresenter implements IUpdatable {
         message: this.i18n.t('toast.levelUp', { level }),
         tone: 'success',
       });
+      this.announceUnlockedRecipes(level);
     });
     this.eventBus.on('cafe:statusChanged', () => this.renderCafeStatus());
     this.eventBus.on('mission:updated', () => this.renderMission());
@@ -164,6 +176,23 @@ export class HudPresenter implements IUpdatable {
     this.eventBus.on('booster:changed', () => this.renderBoosters());
     this.eventBus.on('staff:changed', () => this.renderDockLabels());
     this.eventBus.on('locale:changed', () => this.renderAll());
+  }
+
+  private announceUnlockedRecipes(level: number): void {
+    const newlyUnlocked = this.recipeRepo.getAll().filter((r) => r.unlockLevel === level);
+    if (newlyUnlocked.length === 0) return;
+
+    const ownedStations = this.cooking.getOwnedStationTypes();
+    for (const recipe of newlyUnlocked) {
+      const key = ownedStations.has(recipe.station) ? 'toast.recipeUnlocked' : 'toast.recipeUnlockedBuyStation';
+      this.eventBus.emit('ui:toast', {
+        message: this.i18n.t(key, {
+          recipe: this.i18n.t(recipe.nameKey),
+          station: this.i18n.t(STATION_NAME_KEYS[recipe.station]),
+        }),
+        tone: 'info',
+      });
+    }
   }
 
   private renderAll(): void {

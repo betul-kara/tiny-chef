@@ -12,7 +12,8 @@ export class BuildService implements IBuildService {
   private _isBuildMode = false;
   private _selectedCatalogId: string | null = null;
   private _movingInstanceId: string | null = null;
-  private _previewFacing: FacingDirection = FacingDirection.South;
+  private _previewFacing: FacingDirection = FacingDirection.West;
+  private manualRotationLocked = false;
   private instanceSeq = 100;
   private readonly inventory = new Map<string, number>();
 
@@ -97,6 +98,8 @@ export class BuildService implements IBuildService {
   public selectCatalogItem(definitionId: string): void {
     this._selectedCatalogId = definitionId;
     this._movingInstanceId = null;
+    this._previewFacing = FacingDirection.West;
+    this.manualRotationLocked = false;
     this.audio.playClick();
   }
 
@@ -106,18 +109,32 @@ export class BuildService implements IBuildService {
     this._movingInstanceId = instanceId;
     this._selectedCatalogId = null;
     this._previewFacing = existing.facing;
+    this.manualRotationLocked = true;
     this.audio.playClick();
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
 
   public rotatePreview(): void {
+    this.manualRotationLocked = true;
     this._previewFacing = ((this._previewFacing + 1) % 4) as FacingDirection;
     this.audio.playClick();
+  }
+
+  public updateHoverTile(tile: GridPoint | null): void {
+    if (!this._isBuildMode || this.manualRotationLocked || !this._selectedCatalogId || !tile) return;
+    if (tile.row === 0 && tile.col > 0) {
+      this._previewFacing = FacingDirection.West;
+    } else if (tile.col === 0 && tile.row > 0) {
+      this._previewFacing = FacingDirection.South;
+    } else {
+      this._previewFacing = FacingDirection.West;
+    }
   }
 
   public cancelSelection(): void {
     this._selectedCatalogId = null;
     this._movingInstanceId = null;
+    this.manualRotationLocked = false;
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
 

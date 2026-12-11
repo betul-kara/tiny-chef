@@ -3,7 +3,7 @@ import { CustomerEntity } from '../../entities/CustomerEntity';
 import { StoveEntity } from '../../entities/StoveEntity';
 import { TableEntity } from '../../entities/TableEntity';
 import { WaiterEntity } from '../../entities/WaiterEntity';
-import { CookingStationType, PlacedFurniture } from '../types/DomainModels';
+import { CookingStationType, PlacedFurniture, RecipeDefinition } from '../types/DomainModels';
 import { CafeStatusSaveData } from './ICafeSoulServices';
 import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
 import { AchievementSaveData } from './IPhase4Services';
@@ -34,6 +34,9 @@ export interface ICookingService extends IUpdatable, ICounterStorage {
   findIdleStove(): StoveEntity | undefined;
   findIdleStoveForStation(station: CookingStationType): StoveEntity | undefined;
   hasEmptyCounter(): boolean;
+  canAcceptRecipeOnCounters(recipeId: string): boolean;
+  getTotalStockForRecipe(recipeId: string): number;
+  getUncookedUnlockedRecipesForStation(station: CookingStationType): readonly RecipeDefinition[];
   hasActiveCooking(): boolean;
   handleStoveClick(furnitureId: string): void;
   startCooking(stoveId: string, recipeId: string): boolean;

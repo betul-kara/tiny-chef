@@ -200,7 +200,7 @@ export class GameBootstrap {
       dayCycle,
       i18n,
     );
-    const furnitureRenderer = new FurnitureRenderer(projector, cooking, customers, dayCycle, eventBus);
+    const furnitureRenderer = new FurnitureRenderer(projector, cooking, customers, dayCycle, i18n, eventBus);
     const characterRenderer = new CharacterRenderer(projector, avatar, avatarRepo, cooking, rushHour, chefActor);
     const sceneRenderer = new CafeSceneRenderer(
       canvas,
@@ -237,6 +237,7 @@ export class GameBootstrap {
       missions,
       staff,
       cooking,
+      recipeRepo,
       customers,
       buildService,
       rushHour,

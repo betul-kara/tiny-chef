@@ -91,6 +91,7 @@ export class RecipeModalPresenter {
 
   private createRecipeCard(recipe: RecipeDefinition): HTMLElement {
     const isUnlocked = recipe.unlockLevel <= this.economy.level;
+    const isNew = isUnlocked && this.mastery.getCookCount(recipe.id) === 0;
     const stars = this.mastery.getStars(recipe.id);
     const starText = '★'.repeat(stars) + '☆'.repeat(3 - stars);
     const effectiveTime = Math.max(2, Math.round(recipe.cookSeconds * this.mastery.getCookTimeMultiplier(recipe.id)));
@@ -98,7 +99,7 @@ export class RecipeModalPresenter {
 
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `recipe-card${isUnlocked ? '' : ' is-locked'}`;
+    card.className = `recipe-card${isUnlocked ? '' : ' is-locked'}${isNew ? ' is-new' : ''}`;
     card.disabled = !isUnlocked || !this.economy.canAfford(recipe.cookCost);
 
     const ctaLabel = !isUnlocked
@@ -110,6 +111,7 @@ export class RecipeModalPresenter {
     const canvas = this.createDishCanvas(recipe.id);
 
     card.innerHTML = `
+      ${isNew ? `<span class="recipe-new-badge">${this.i18n.t('recipe.newBadge')}</span>` : ''}
       <span class="recipe-stars">${starText}</span>
       <span class="recipe-name">${this.i18n.t(recipe.nameKey)}</span>
       <span class="recipe-meta">
@@ -119,7 +121,7 @@ export class RecipeModalPresenter {
       <span class="recipe-profit">${this.i18n.t('recipe.profit', { price: effectivePrice })}</span>
       <span class="recipe-cta">${ctaLabel}</span>
     `;
-    card.insertBefore(canvas, card.children[1]);
+    card.querySelector('.recipe-stars')?.after(canvas);
 
     card.addEventListener('click', () => {
       if (this.activeStoveId && this.cookingService.startCooking(this.activeStoveId, recipe.id)) {

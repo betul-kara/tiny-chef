@@ -80,6 +80,7 @@ export interface IBuildService {
   selectCatalogItem(definitionId: string): void;
   startMovingItem(instanceId: string): void;
   rotatePreview(): void;
+  updateHoverTile(tile: GridPoint | null): void;
   cancelSelection(): void;
   canPlaceAt(tile: GridPoint): { valid: boolean; reasonKey?: string };
   tryPlaceAt(tile: GridPoint): boolean;

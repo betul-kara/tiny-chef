@@ -53,11 +53,14 @@ export class InputController {
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
     const tile = this.pointerToGrid(event);
-    this.renderer.setHoveredTile(this.gridMap.isInsideBounds(tile) ? tile : null);
+    const hovered = this.gridMap.isInsideBounds(tile) ? tile : null;
+    this.renderer.setHoveredTile(hovered);
+    this.buildService.updateHoverTile(hovered);
   };
 
   private readonly handlePointerLeave = (): void => {
     this.renderer.setHoveredTile(null);
+    this.buildService.updateHoverTile(null);
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {

@@ -120,7 +120,7 @@ export class GameStateCoordinator {
     const starterItems: PlacedFurniture[] = [
       this.createItem('espresso_1', 'espresso_machine', FurnitureCategory.Stove, 0, 1),
       this.createItem('oven_1', 'bakery_oven', FurnitureCategory.Stove, 0, 2),
-      this.createItem('counter_1', 'counter', FurnitureCategory.Counter, 1, 0),
+      this.createItem('counter_1', 'counter', FurnitureCategory.Counter, 1, 0, FacingDirection.West),
       this.createItem('table_1', 'table', FurnitureCategory.Table, 3, 2),
       this.createItem('table_2', 'table', FurnitureCategory.Table, 4, 4),
       this.createItem('plant_1', 'plant', FurnitureCategory.Decor, 5, 0),
@@ -180,13 +180,14 @@ export class GameStateCoordinator {
     category: FurnitureCategory,
     col: number,
     row: number,
+    facing: FacingDirection = FacingDirection.South,
   ): PlacedFurniture {
     return {
       instanceId,
       definitionId,
       category,
       position: new GridPoint(col, row),
-      facing: FacingDirection.South,
+      facing,
     };
   }
 

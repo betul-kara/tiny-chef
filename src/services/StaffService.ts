@@ -32,6 +32,7 @@ const COST_STEP_BY_ROLE: Record<StaffType, number> = {
 
 const BASE_UPGRADE_COST = 160;
 const BASE_WALK_SPEED = 2.45;
+const LOW_STOCK_THRESHOLD = 3;
 
 export class StaffService implements IStaffService {
   private readonly waiters: WaiterEntity[] = [];
@@ -181,14 +182,18 @@ export class StaffService implements IStaffService {
 
   private updateSousChefs(deltaSeconds: number): void {
     if (this._sousChefCount <= 0) return;
-    if (!this.cooking.hasEmptyCounter()) return;
 
     this.sousChefTimer -= deltaSeconds * (1 + (this._waiterLevel - 1) * 0.25) * this.boosters.getSpeedMultiplier();
     if (this.sousChefTimer > 0) return;
     this.sousChefTimer = Math.max(1.2, 3.2 - this._sousChefCount * 0.7);
 
     for (const stove of this.cooking.getStoves()) {
-      if (stove.isReady && this.cooking.collectFromStove(stove.furnitureId, true)) {
+      if (
+        stove.isReady &&
+        stove.activeRecipeId &&
+        this.cooking.canAcceptRecipeOnCounters(stove.activeRecipeId) &&
+        this.cooking.collectFromStove(stove.furnitureId, true)
+      ) {
         return;
       }
     }
@@ -205,7 +210,6 @@ export class StaffService implements IStaffService {
   }
 
   private pickSousChefRecipe(station: CookingStationType): string | null {
-    const stocked = new Set(this.cooking.getStockedRecipeIds());
     const cookingNow = new Set(
       this.cooking
         .getStoves()
@@ -213,28 +217,43 @@ export class StaffService implements IStaffService {
         .filter((id): id is string => Boolean(id)),
     );
 
-    // Prioritize cooking what waiting guests ordered on this matching machine
+    const eligible = this.recipeRepo
+      .getUnlocked(this.economy.level)
+      .filter(
+        (r) =>
+          r.station === station &&
+          !cookingNow.has(r.id) &&
+          this.economy.canAfford(r.cookCost) &&
+          this.cooking.canAcceptRecipeOnCounters(r.id),
+      );
+    if (eligible.length === 0) return null;
+
+    const eligibleById = new Map(eligible.map((r) => [r.id, r]));
+
+    // Tier 1: Urgent guest demand with zero counter stock
     for (const guest of this.customerService.getWaitingCustomers()) {
-      const recipe = this.recipeRepo.getById(guest.desiredRecipeId);
-      if (
-        recipe &&
-        recipe.station === station &&
-        !stocked.has(recipe.id) &&
-        !cookingNow.has(recipe.id) &&
-        this.economy.canAfford(recipe.cookCost)
-      ) {
-        return recipe.id;
+      if (eligibleById.has(guest.desiredRecipeId) && this.cooking.getTotalStockForRecipe(guest.desiredRecipeId) === 0) {
+        return guest.desiredRecipeId;
       }
     }
 
-    const stationRecipes = this.recipeRepo
-      .getUnlocked(this.economy.level)
-      .filter((r) => r.station === station && this.economy.canAfford(r.cookCost));
-    if (stationRecipes.length === 0) return null;
+    // Tier 2: Full menu coverage (cook unstocked unlocked recipes first)
+    const unstocked = eligible.filter((r) => this.cooking.getTotalStockForRecipe(r.id) === 0);
+    if (unstocked.length > 0) {
+      return unstocked[Math.floor(Math.random() * unstocked.length)].id;
+    }
 
-    const unstocked = stationRecipes.filter((r) => !stocked.has(r.id) && !cookingNow.has(r.id));
-    const pool = unstocked.length > 0 ? unstocked : stationRecipes;
-    return pool[Math.floor(Math.random() * pool.length)].id;
+    // Tier 3: Restock lowest-portion dish only when at or below LOW_STOCK_THRESHOLD
+    const lowStock = eligible
+      .map((r) => ({ recipe: r, stock: this.cooking.getTotalStockForRecipe(r.id) }))
+      .filter((entry) => entry.stock <= LOW_STOCK_THRESHOLD)
+      .sort((a, b) => a.stock - b.stock);
+    if (lowStock.length > 0) {
+      return lowStock[0].recipe.id;
+    }
+
+    // Tier 4: Pause calmly and save cash when all dishes have > 3 portions
+    return null;
   }
 
   private updateWaiter(waiter: WaiterEntity, deltaSeconds: number, speed: number): void {

@@ -670,6 +670,7 @@ dialog.game-dialog::backdrop {
 }
 
 .recipe-card {
+  position: relative;
   background: #ffffff;
   border: 2px solid #e0cbb3;
   border-radius: 16px;
@@ -681,6 +682,23 @@ dialog.game-dialog::backdrop {
   cursor: pointer;
   color: var(--wood-dark);
   transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.recipe-card.is-new {
+  border-color: #10b981;
+  background: #f0fdf4;
+}
+
+.recipe-new-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
 }
 
 .recipe-card:hover:not(:disabled) {

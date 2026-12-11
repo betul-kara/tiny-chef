@@ -4,7 +4,7 @@ import { IGridMap } from '../core/interfaces/IGridMap';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
-import { CookingStationType } from '../core/types/DomainModels';
+import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
 import { CounterEntity } from '../entities/CounterEntity';
 import { StoveEntity } from '../entities/StoveEntity';
@@ -110,6 +110,26 @@ export class CookingService implements ICookingService {
     return this.findEmptyCounter() !== undefined;
   }
 
+  public canAcceptRecipeOnCounters(recipeId: string): boolean {
+    return this.findTargetCounterForRecipe(recipeId) !== undefined;
+  }
+
+  public getTotalStockForRecipe(recipeId: string): number {
+    let total = 0;
+    for (const counter of this.counters.values()) {
+      if (!counter.isEmpty && counter.stock?.recipeId === recipeId) {
+        total += counter.stock.portions;
+      }
+    }
+    return total;
+  }
+
+  public getUncookedUnlockedRecipesForStation(station: CookingStationType): readonly RecipeDefinition[] {
+    return this.recipeRepo
+      .getByStation(station)
+      .filter((r) => r.unlockLevel <= this.economy.level && this.mastery.getCookCount(r.id) === 0);
+  }
+
   public hasActiveCooking(): boolean {
     for (const stove of this.stoves.values()) {
       if (stove.state === StoveState.Cooking) return true;
@@ -201,7 +221,7 @@ export class CookingService implements ICookingService {
     const stove = this.stoves.get(stoveId);
     if (!stove || !stove.isReady || !stove.activeRecipeId) return false;
 
-    const targetCounter = this.findEmptyCounter();
+    const targetCounter = this.findTargetCounterForRecipe(stove.activeRecipeId);
     if (!targetCounter) {
       if (!silent) {
         this.audio.playError();
@@ -214,7 +234,7 @@ export class CookingService implements ICookingService {
     if (!recipe) return false;
 
     const isFresh = stove.isFresh;
-    targetCounter.placeStock(recipe.id, recipe.portions, isFresh);
+    if (!targetCounter.addStock(recipe.id, recipe.portions, isFresh)) return false;
     stove.clear();
 
     this.mastery.recordBatchCooked(recipe.id);
@@ -290,6 +310,15 @@ export class CookingService implements ICookingService {
       color: '#f59e0b',
     });
     this.eventBus.emit('vfx:burst', { col: item.position.col, row: item.position.row, kind: 'sparkle' });
+  }
+
+  private findTargetCounterForRecipe(recipeId: string): CounterEntity | undefined {
+    for (const counter of this.counters.values()) {
+      if (!counter.isEmpty && counter.stock?.recipeId === recipeId && counter.canAccept(recipeId)) {
+        return counter;
+      }
+    }
+    return this.findEmptyCounter();
   }
 
   private findEmptyCounter(): CounterEntity | undefined {
