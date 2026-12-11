@@ -1,5 +1,4 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
-import { IDayCycleService } from '../core/interfaces/IPhase4Services';
 import { IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { CookingStationType, PlacedFurniture } from '../core/types/DomainModels';
@@ -18,7 +17,6 @@ export class FurnitureRenderer {
   private readonly projector: IIsometricProjector;
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
-  private readonly dayCycle: IDayCycleService;
   private readonly i18n: ILocalizationService;
   private readonly bounceStartMs = new Map<string, number>();
 
@@ -26,14 +24,12 @@ export class FurnitureRenderer {
     projector: IIsometricProjector,
     cookingService: ICookingService,
     customerService: ICustomerService,
-    dayCycle: IDayCycleService,
     i18n: ILocalizationService,
     eventBus: IEventBus,
   ) {
     this.projector = projector;
     this.cookingService = cookingService;
     this.customerService = customerService;
-    this.dayCycle = dayCycle;
     this.i18n = i18n;
 
     eventBus.on('vfx:bounce', ({ instanceId }) => {
@@ -158,7 +154,7 @@ export class FurnitureRenderer {
     if (item.category === FurnitureCategory.Stove) {
       this.drawStoveOverlay(ctx, origin, item.instanceId, item.definitionId, timeSec);
     } else if (item.definitionId === 'counter') {
-      this.drawCounterOverlay(ctx, origin, item.instanceId);
+      this.drawCounterOverlay(ctx, origin, item.instanceId, timeSec);
     } else if (item.definitionId === 'table') {
       this.drawTableOverlay(ctx, origin, item.instanceId, timeSec);
     } else if (item.definitionId === 'jukebox') {
@@ -254,7 +250,7 @@ export class FurnitureRenderer {
 
     const stove = this.cookingService.getStove(instanceId);
     const isCooking = stove?.state === StoveState.Cooking;
-    const glowBoost = isCooking ? 1 : this.dayCycle.eveningGlowStrength * 0.4;
+    const glowBoost = isCooking ? 1 : 0;
 
     // Arched bakery oven window on front-right face
     ctx.fillStyle = isCooking ? '#f97316' : '#334155';
@@ -446,27 +442,62 @@ export class FurnitureRenderer {
     ctx.stroke();
   }
 
-  private drawCounterOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string): void {
-    const counter = this.cookingService.getCounters().find((c) => c.furnitureId === instanceId);
-    if (!counter?.stock) return;
+  private drawCounterOverlay(
+    ctx: CanvasRenderingContext2D,
+    center: ScreenPoint,
+    instanceId: string,
+    timeSec: number,
+  ): void {
+    const counter = this.cookingService.getCounter(instanceId);
+    if (!counter) return;
 
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(center.x, center.y - 32, 16, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    if (counter.stock && counter.stock.portions > 0) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(center.x, center.y - 32, 16, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
 
-    DishIconRenderer.drawDish(ctx, counter.stock.recipeId, center.x, center.y - 36, 1.0, false);
+      DishIconRenderer.drawDish(ctx, counter.stock.recipeId, center.x, center.y - 36, 1.0, false);
 
-    const badgeColor = counter.stock.isFresh ? '#f59e0b' : '#2563eb';
-    IsoDrawHelpers.drawRoundedPill(ctx, center.x + 20, center.y - 48, 28, 18, 9, badgeColor, '#ffffff');
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 11px system-ui, sans-serif';
+      const badgeColor = counter.stock.isFresh ? '#f59e0b' : '#2563eb';
+      IsoDrawHelpers.drawRoundedPill(ctx, center.x + 20, center.y - 48, 28, 18, 9, badgeColor, '#ffffff');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`x${counter.stock.portions}`, center.x + 20, center.y - 48);
+      return;
+    }
+
+    if (counter.assignedRecipeId) {
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(center.x, center.y - 32, 15, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      DishIconRenderer.drawDish(ctx, counter.assignedRecipeId, center.x, center.y - 36, 0.92, false);
+      ctx.restore();
+
+      IsoDrawHelpers.drawRoundedPill(ctx, center.x + 20, center.y - 48, 26, 17, 8, '#64748b', '#ffffff');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 10.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('x0', center.x + 20, center.y - 48);
+      return;
+    }
+
+    const bob = Math.sin(timeSec * 3.5) * 2.5;
+    IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 48 + bob, 44, 21, 10, '#eff6ff', '#3b82f6');
+    ctx.fillStyle = '#1d4ed8';
+    ctx.font = '800 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`x${counter.stock.portions}`, center.x + 20, center.y - 48);
+    ctx.fillText('+ 🍽️', center.x, center.y - 48 + bob);
   }
 
   private drawTableBody(
@@ -623,11 +654,10 @@ export class FurnitureRenderer {
     ctx.lineTo(center.x, center.y - 46);
     ctx.stroke();
 
-    const eveningBoost = this.dayCycle.eveningGlowStrength * 0.25;
-    const glowAlpha = 0.22 + eveningBoost + Math.sin(timeSec * 3) * 0.05;
+    const glowAlpha = 0.22 + Math.sin(timeSec * 3) * 0.05;
     ctx.fillStyle = `rgba(255, 214, 102, ${glowAlpha.toFixed(2)})`;
     ctx.beginPath();
-    ctx.arc(center.x, center.y - 48, 30 + this.dayCycle.eveningGlowStrength * 12, 0, Math.PI * 2);
+    ctx.arc(center.x, center.y - 48, 30, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#f4a261';
@@ -682,7 +712,7 @@ export class FurnitureRenderer {
     this.drawContactShadow(ctx, 27, 14, 4);
     IsoDrawHelpers.drawIsoBox(ctx, center, 46, 23, 38, '#b45309', '#92400e', '#78350f');
 
-    const neonPulse = 0.78 + this.dayCycle.eveningGlowStrength * 0.2 + Math.sin(timeSec * 5) * 0.16;
+    const neonPulse = 0.78 + Math.sin(timeSec * 5) * 0.16;
     ctx.fillStyle = `rgba(251, 146, 60, ${Math.min(1, neonPulse).toFixed(2)})`;
     ctx.strokeStyle = '#fde047';
     ctx.lineWidth = 2.6;

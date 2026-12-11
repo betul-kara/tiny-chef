@@ -2,7 +2,6 @@ import { IEventBus } from '../core/interfaces/IEventBus';
 import { IBoosterService } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IPathfinder } from '../core/interfaces/IPathfinder';
-import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import {
   ICookingService,
@@ -11,40 +10,34 @@ import {
   StaffSaveData,
   StaffType,
 } from '../core/interfaces/ISimulationServices';
-import { CookingStationType } from '../core/types/DomainModels';
 import { WaiterState } from '../core/types/GameEnums';
 import { WaiterEntity } from '../entities/WaiterEntity';
 
-const MAX_BY_ROLE: Record<StaffType, number> = {
-  waiter: 3,
-  sousChef: 2,
-};
+const MAX_WAITERS = 3;
+const MAX_CHEF_SPEED_LEVEL = 5;
+const MAX_CHEF_TRAY_LEVEL = 3;
+const MAX_WAITER_LEVEL = 5;
 
-const BASE_COST_BY_ROLE: Record<StaffType, number> = {
-  waiter: 120,
-  sousChef: 260,
-};
+const BASE_WAITER_COST = 120;
+const WAITER_COST_STEP = 150;
+const BASE_WAITER_UPGRADE_COST = 140;
+const BASE_WAITER_WALK_SPEED = 2.45;
+const BASE_CHEF_WALK_SPEED = 3.3;
 
-const COST_STEP_BY_ROLE: Record<StaffType, number> = {
-  waiter: 160,
-  sousChef: 260,
-};
-
-const BASE_UPGRADE_COST = 160;
-const BASE_WALK_SPEED = 2.45;
-const LOW_STOCK_THRESHOLD = 3;
-
+/**
+ * Manages Waiters (who auto-serve stocked dishes & clean dirty tables)
+ * plus Tiny Chef physical upgrades (Walk/Clean Speed & Multi-Plate Tray Capacity).
+ */
 export class StaffService implements IStaffService {
   private readonly waiters: WaiterEntity[] = [];
-  private _sousChefCount = 0;
   private _waiterLevel = 1;
-  private sousChefTimer = 1.5;
+  private _chefSpeedLevel = 1;
+  private _chefTrayLevel = 1;
 
   private readonly gridMap: IGridMap;
   private readonly pathfinder: IPathfinder;
   private readonly cooking: ICookingService;
   private readonly customerService: ICustomerService;
-  private readonly recipeRepo: IRecipeRepository;
   private readonly economy: IEconomyService;
   private readonly boosters: IBoosterService;
   private readonly eventBus: IEventBus;
@@ -56,7 +49,6 @@ export class StaffService implements IStaffService {
     pathfinder: IPathfinder,
     cooking: ICookingService,
     customerService: ICustomerService,
-    recipeRepo: IRecipeRepository,
     economy: IEconomyService,
     boosters: IBoosterService,
     eventBus: IEventBus,
@@ -67,7 +59,6 @@ export class StaffService implements IStaffService {
     this.pathfinder = pathfinder;
     this.cooking = cooking;
     this.customerService = customerService;
-    this.recipeRepo = recipeRepo;
     this.economy = economy;
     this.boosters = boosters;
     this.eventBus = eventBus;
@@ -79,28 +70,64 @@ export class StaffService implements IStaffService {
     return this._waiterLevel;
   }
 
-  public get sousChefCount(): number {
-    return this._sousChefCount;
+  public get chefSpeedLevel(): number {
+    return this._chefSpeedLevel;
+  }
+
+  public get chefTrayLevel(): number {
+    return this._chefTrayLevel;
+  }
+
+  public get maxChefSpeedLevel(): number {
+    return MAX_CHEF_SPEED_LEVEL;
+  }
+
+  public get maxChefTrayLevel(): number {
+    return MAX_CHEF_TRAY_LEVEL;
+  }
+
+  public get maxWaiterLevel(): number {
+    return MAX_WAITER_LEVEL;
   }
 
   public getWaiters(): readonly WaiterEntity[] {
     return this.waiters;
   }
 
-  public getCount(type: StaffType): number {
-    return type === 'waiter' ? this.waiters.length : this._sousChefCount;
+  public getCount(_type: StaffType): number {
+    return this.waiters.length;
   }
 
-  public getHireCost(type: StaffType): number {
-    return BASE_COST_BY_ROLE[type] + this.getCount(type) * COST_STEP_BY_ROLE[type];
+  public getHireCost(_type: StaffType): number {
+    return BASE_WAITER_COST + this.waiters.length * WAITER_COST_STEP;
   }
 
   public getUpgradeCost(): number {
-    return Math.round(BASE_UPGRADE_COST * Math.pow(1.7, this._waiterLevel - 1));
+    return Math.round(BASE_WAITER_UPGRADE_COST * Math.pow(1.7, this._waiterLevel - 1));
   }
 
-  public canHireMore(type: StaffType): boolean {
-    return this.getCount(type) < MAX_BY_ROLE[type];
+  public getChefSpeedUpgradeCost(): number {
+    return Math.round(75 * Math.pow(1.75, this._chefSpeedLevel - 1));
+  }
+
+  public getChefTrayUpgradeCost(): number {
+    return this._chefTrayLevel === 1 ? 110 : 240;
+  }
+
+  public getChefWalkSpeed(): number {
+    return (BASE_CHEF_WALK_SPEED + (this._chefSpeedLevel - 1) * 0.55) * this.boosters.getSpeedMultiplier();
+  }
+
+  public getChefCleanDuration(): number {
+    return Math.max(0.24, (0.62 - (this._chefSpeedLevel - 1) * 0.08) / this.boosters.getSpeedMultiplier());
+  }
+
+  public getChefTrayCapacity(): number {
+    return this._chefTrayLevel;
+  }
+
+  public canHireMore(_type: StaffType): boolean {
+    return this.waiters.length < MAX_WAITERS;
   }
 
   public hireStaff(type: StaffType): boolean {
@@ -111,23 +138,16 @@ export class StaffService implements IStaffService {
       return false;
     }
 
-    if (type === 'waiter') {
-      this.spawnWaiter();
-    } else {
-      this._sousChefCount += 1;
-    }
-
+    this.spawnWaiter();
     this.audio.playMissionComplete();
-    this.eventBus.emit('staff:hired', { count: this.totalStaffCount() });
+    this.eventBus.emit('staff:hired', { count: this.waiters.length });
     this.eventBus.emit('staff:changed', undefined);
-
-    const toastKey = type === 'waiter' ? 'toast.waiterHired' : 'toast.sousChefHired';
-    this.eventBus.emit('ui:toast', { message: this.i18n.t(toastKey), tone: 'success' });
+    this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.waiterHired'), tone: 'success' });
     return true;
   }
 
   public upgradeStaff(): boolean {
-    if (this.totalStaffCount() === 0) return false;
+    if (this.waiters.length === 0 || this._waiterLevel >= MAX_WAITER_LEVEL) return false;
     if (!this.economy.spend(this.getUpgradeCost())) {
       this.audio.playError();
       this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
@@ -145,115 +165,74 @@ export class StaffService implements IStaffService {
     return true;
   }
 
+  public upgradeChefSpeed(): boolean {
+    if (this._chefSpeedLevel >= MAX_CHEF_SPEED_LEVEL) return false;
+    if (!this.economy.spend(this.getChefSpeedUpgradeCost())) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
+      return false;
+    }
+
+    this._chefSpeedLevel += 1;
+    this.audio.playMissionComplete();
+    this.eventBus.emit('chef:upgraded', undefined);
+    this.eventBus.emit('staff:changed', undefined);
+    this.eventBus.emit('ui:toast', {
+      message: this.i18n.t('toast.chefSpeedUpgraded', { level: this._chefSpeedLevel }),
+      tone: 'success',
+    });
+    return true;
+  }
+
+  public upgradeChefTray(): boolean {
+    if (this._chefTrayLevel >= MAX_CHEF_TRAY_LEVEL) return false;
+    if (!this.economy.spend(this.getChefTrayUpgradeCost())) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
+      return false;
+    }
+
+    this._chefTrayLevel += 1;
+    this.audio.playMissionComplete();
+    this.eventBus.emit('chef:upgraded', undefined);
+    this.eventBus.emit('staff:changed', undefined);
+    this.eventBus.emit('ui:toast', {
+      message: this.i18n.t('toast.chefTrayUpgraded', { count: this._chefTrayLevel }),
+      tone: 'success',
+    });
+    return true;
+  }
+
   public update(deltaSeconds: number): void {
-    const speed = (BASE_WALK_SPEED + (this._waiterLevel - 1) * 0.65) * this.boosters.getSpeedMultiplier();
+    const speed = (BASE_WAITER_WALK_SPEED + (this._waiterLevel - 1) * 0.65) * this.boosters.getSpeedMultiplier();
     for (const waiter of this.waiters) {
       this.updateWaiter(waiter, deltaSeconds, speed);
     }
-    this.updateSousChefs(deltaSeconds);
   }
 
   public serialize(): StaffSaveData {
     return {
       waiterCount: this.waiters.length,
-      sousChefCount: this._sousChefCount,
       waiterLevel: this._waiterLevel,
+      chefSpeedLevel: this._chefSpeedLevel,
+      chefTrayLevel: this._chefTrayLevel,
     };
   }
 
   public hydrate(data: StaffSaveData): void {
     this.waiters.length = 0;
-    this._sousChefCount = data.sousChefCount ?? 0;
-    this._waiterLevel = Math.max(1, data.waiterLevel ?? 1);
-    for (let i = 0; i < (data.waiterCount ?? 0); i += 1) {
+    this._waiterLevel = Math.max(1, Math.min(MAX_WAITER_LEVEL, data.waiterLevel ?? 1));
+    this._chefSpeedLevel = Math.max(1, Math.min(MAX_CHEF_SPEED_LEVEL, data.chefSpeedLevel ?? 1));
+    this._chefTrayLevel = Math.max(1, Math.min(MAX_CHEF_TRAY_LEVEL, data.chefTrayLevel ?? 1));
+    for (let i = 0; i < Math.min(MAX_WAITERS, data.waiterCount ?? 0); i += 1) {
       this.spawnWaiter();
     }
     this.eventBus.emit('staff:changed', undefined);
   }
 
-  private totalStaffCount(): number {
-    return this.waiters.length + this._sousChefCount;
-  }
-
   private spawnWaiter(): void {
     const id = `waiter_${this.waiters.length + 1}`;
     this.waiters.push(new WaiterEntity(id, this.gridMap.entranceTile));
-  }
-
-  private updateSousChefs(deltaSeconds: number): void {
-    if (this._sousChefCount <= 0) return;
-
-    this.sousChefTimer -= deltaSeconds * (1 + (this._waiterLevel - 1) * 0.25) * this.boosters.getSpeedMultiplier();
-    if (this.sousChefTimer > 0) return;
-    this.sousChefTimer = Math.max(1.2, 3.2 - this._sousChefCount * 0.7);
-
-    for (const stove of this.cooking.getStoves()) {
-      if (
-        stove.isReady &&
-        stove.activeRecipeId &&
-        this.cooking.canAcceptRecipeOnCounters(stove.activeRecipeId) &&
-        this.cooking.collectFromStove(stove.furnitureId, true)
-      ) {
-        return;
-      }
-    }
-
-    const stations: readonly CookingStationType[] = ['espresso_machine', 'bakery_oven', 'stove'];
-    for (const station of stations) {
-      const idleStove = this.cooking.findIdleStoveForStation(station);
-      if (!idleStove) continue;
-      const recipeId = this.pickSousChefRecipe(station);
-      if (recipeId && this.cooking.startCooking(idleStove.furnitureId, recipeId)) {
-        return;
-      }
-    }
-  }
-
-  private pickSousChefRecipe(station: CookingStationType): string | null {
-    const cookingNow = new Set(
-      this.cooking
-        .getStoves()
-        .map((s) => s.activeRecipeId)
-        .filter((id): id is string => Boolean(id)),
-    );
-
-    const eligible = this.recipeRepo
-      .getUnlocked(this.economy.level)
-      .filter(
-        (r) =>
-          r.station === station &&
-          !cookingNow.has(r.id) &&
-          this.economy.canAfford(r.cookCost) &&
-          this.cooking.canAcceptRecipeOnCounters(r.id),
-      );
-    if (eligible.length === 0) return null;
-
-    const eligibleById = new Map(eligible.map((r) => [r.id, r]));
-
-    // Tier 1: Urgent guest demand with zero counter stock
-    for (const guest of this.customerService.getWaitingCustomers()) {
-      if (eligibleById.has(guest.desiredRecipeId) && this.cooking.getTotalStockForRecipe(guest.desiredRecipeId) === 0) {
-        return guest.desiredRecipeId;
-      }
-    }
-
-    // Tier 2: Full menu coverage (cook unstocked unlocked recipes first)
-    const unstocked = eligible.filter((r) => this.cooking.getTotalStockForRecipe(r.id) === 0);
-    if (unstocked.length > 0) {
-      return unstocked[Math.floor(Math.random() * unstocked.length)].id;
-    }
-
-    // Tier 3: Restock lowest-portion dish only when at or below LOW_STOCK_THRESHOLD
-    const lowStock = eligible
-      .map((r) => ({ recipe: r, stock: this.cooking.getTotalStockForRecipe(r.id) }))
-      .filter((entry) => entry.stock <= LOW_STOCK_THRESHOLD)
-      .sort((a, b) => a.stock - b.stock);
-    if (lowStock.length > 0) {
-      return lowStock[0].recipe.id;
-    }
-
-    // Tier 4: Pause calmly and save cash when all dishes have > 3 portions
-    return null;
   }
 
   private updateWaiter(waiter: WaiterEntity, deltaSeconds: number, speed: number): void {
@@ -336,6 +315,7 @@ export class StaffService implements IStaffService {
     const adjacent = this.gridMap.getAdjacentWalkableTile(tableItem.position);
     const path = adjacent ? this.pathfinder.findPath(waiter.mover.currentGridPoint, adjacent) : [];
     if (path.length === 0) {
+      this.cooking.returnPortionToCounter(dish.recipeId, dish.isFresh);
       this.releaseTableClaim(waiter.targetTableId);
       waiter.resetToIdle();
       return;
@@ -346,11 +326,14 @@ export class StaffService implements IStaffService {
 
   private handleArrivedAtDeliveryTable(waiter: WaiterEntity): void {
     if (waiter.targetTableId && waiter.carrying) {
-      this.customerService.deliverDishToTable(
+      const delivered = this.customerService.deliverDishToTable(
         waiter.targetTableId,
         waiter.carrying.recipeId,
         waiter.carrying.isFresh,
       );
+      if (!delivered) {
+        this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
+      }
       this.releaseTableClaim(waiter.targetTableId);
     }
     waiter.resetToIdle();

@@ -3,7 +3,7 @@ import { IBoosterService, IRecipeMasteryService } from '../core/interfaces/IFeat
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
-import { ICookingService } from '../core/interfaces/ISimulationServices';
+import { BatchPickupResult, ICookingService } from '../core/interfaces/ISimulationServices';
 import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
 import { CounterEntity } from '../entities/CounterEntity';
@@ -70,7 +70,11 @@ export class CookingService implements ICookingService {
   public unregisterCounter(furnitureId: string): boolean {
     const counter = this.counters.get(furnitureId);
     if (!counter || !counter.isEmpty) return false;
+    const hadAssignment = counter.assignedRecipeId !== null;
     this.counters.delete(furnitureId);
+    if (hadAssignment) {
+      this.eventBus.emit('counter:assigned', { counterId: furnitureId, recipeId: null });
+    }
     return true;
   }
 
@@ -80,6 +84,10 @@ export class CookingService implements ICookingService {
 
   public getStove(furnitureId: string): StoveEntity | undefined {
     return this.stoves.get(furnitureId);
+  }
+
+  public getCounter(furnitureId: string): CounterEntity | undefined {
+    return this.counters.get(furnitureId);
   }
 
   public getOwnedStationTypes(): Set<CookingStationType> {
@@ -107,7 +115,47 @@ export class CookingService implements ICookingService {
   }
 
   public hasEmptyCounter(): boolean {
-    return this.findEmptyCounter() !== undefined;
+    return this.findUnassignedCounter() !== undefined;
+  }
+
+  public findUnassignedCounter(): CounterEntity | undefined {
+    for (const counter of this.counters.values()) {
+      if (counter.assignedRecipeId === null && counter.isEmpty) return counter;
+    }
+    return undefined;
+  }
+
+  public assignCounterRecipe(counterId: string, recipeId: string | null): boolean {
+    const counter = this.counters.get(counterId);
+    if (!counter) return false;
+    counter.assignRecipe(recipeId);
+    this.audio.playClick();
+    this.eventBus.emit('vfx:bounce', { instanceId: counterId });
+    this.eventBus.emit('counter:assigned', { counterId, recipeId });
+    return true;
+  }
+
+  public getAssignedRecipeIds(): string[] {
+    const ownedStations = this.getOwnedStationTypes();
+    const distinct = new Set<string>();
+    for (const counter of this.counters.values()) {
+      if (!counter.assignedRecipeId) continue;
+      const recipe = this.recipeRepo.getById(counter.assignedRecipeId);
+      if (recipe && (ownedStations.size === 0 || ownedStations.has(recipe.station))) {
+        distinct.add(recipe.id);
+      }
+    }
+    return Array.from(distinct);
+  }
+
+  public getUnassignedUnlockedRecipes(): readonly RecipeDefinition[] {
+    const assigned = new Set<string>();
+    for (const counter of this.counters.values()) {
+      if (counter.assignedRecipeId) {
+        assigned.add(counter.assignedRecipeId);
+      }
+    }
+    return this.recipeRepo.getUnlocked(this.economy.level).filter((r) => !assigned.has(r.id));
   }
 
   public canAcceptRecipeOnCounters(recipeId: string): boolean {
@@ -178,6 +226,13 @@ export class CookingService implements ICookingService {
     return counter ? counter.takeOnePortion() : null;
   }
 
+  public returnPortionToCounter(recipeId: string, isFresh: boolean): void {
+    const target = this.findTargetCounterForRecipe(recipeId);
+    if (target) {
+      target.addStock(recipeId, 1, isFresh);
+    }
+  }
+
   public handleStoveClick(furnitureId: string): void {
     const stove = this.stoves.get(furnitureId);
     if (!stove) return;
@@ -194,6 +249,12 @@ export class CookingService implements ICookingService {
     if (stove.isReady) {
       this.collectFromStove(furnitureId);
     }
+  }
+
+  public handleCounterClick(furnitureId: string): void {
+    if (!this.counters.has(furnitureId)) return;
+    this.audio.playClick();
+    this.eventBus.emit('ui:openCounterModal', { counterId: furnitureId });
   }
 
   public startCooking(stoveId: string, recipeId: string): boolean {
@@ -217,38 +278,109 @@ export class CookingService implements ICookingService {
     return true;
   }
 
+  public pickupReadyBatchFromStove(stoveId: string): BatchPickupResult | null {
+    const stove = this.stoves.get(stoveId);
+    if (!stove || !stove.isReady || !stove.activeRecipeId) return null;
+
+    const recipe = this.recipeRepo.getById(stove.activeRecipeId);
+    if (!recipe) return null;
+
+    const target = this.findTargetCounterForRecipe(recipe.id);
+    if (!target) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', {
+        message: this.i18n.t('toast.needAssignedCounter', { recipe: this.i18n.t(recipe.nameKey) }),
+        tone: 'warning',
+      });
+      return null;
+    }
+
+    const isFresh = stove.isFresh;
+    stove.clear();
+    this.audio.playClick();
+    this.eventBus.emit('vfx:bounce', { instanceId: stoveId });
+    return {
+      recipeId: recipe.id,
+      portions: recipe.portions,
+      isFresh,
+      targetCounterId: target.furnitureId,
+    };
+  }
+
+  public depositBatchToCounter(
+    counterId: string,
+    recipeId: string,
+    portions: number,
+    isFresh: boolean,
+    stoveId = '',
+  ): boolean {
+    const preferred = this.counters.get(counterId);
+    const target =
+      preferred && preferred.canAccept(recipeId) ? preferred : this.findTargetCounterForRecipe(recipeId);
+    if (!target) return false;
+
+    const wasUnassigned = target.assignedRecipeId === null;
+    if (!target.addStock(recipeId, portions, isFresh)) return false;
+
+    if (wasUnassigned) {
+      this.eventBus.emit('counter:assigned', { counterId: target.furnitureId, recipeId });
+    }
+    this.mastery.recordBatchCooked(recipeId);
+    this.audio.playClick();
+    this.eventBus.emit('vfx:bounce', { instanceId: target.furnitureId });
+    this.emitCollectionFeedback(target.furnitureId, isFresh);
+    this.eventBus.emit('cooking:collected', {
+      stoveId,
+      counterId: target.furnitureId,
+      recipeId,
+      isFresh,
+    });
+    return true;
+  }
+
+  public serializeCounters(): Record<string, string> {
+    const record: Record<string, string> = {};
+    for (const [id, counter] of this.counters.entries()) {
+      if (counter.assignedRecipeId) {
+        record[id] = counter.assignedRecipeId;
+      }
+    }
+    return record;
+  }
+
+  public hydrateCounters(assignments: Record<string, string>): void {
+    for (const [id, recipeId] of Object.entries(assignments)) {
+      const counter = this.counters.get(id);
+      if (counter && this.recipeRepo.getById(recipeId)) {
+        counter.assignRecipe(recipeId);
+      }
+    }
+    this.eventBus.emit('counter:assigned', { counterId: '', recipeId: null });
+  }
+
   public collectFromStove(stoveId: string, silent = false): boolean {
     const stove = this.stoves.get(stoveId);
     if (!stove || !stove.isReady || !stove.activeRecipeId) return false;
 
-    const targetCounter = this.findTargetCounterForRecipe(stove.activeRecipeId);
+    const recipe = this.recipeRepo.getById(stove.activeRecipeId);
+    if (!recipe) return false;
+
+    const targetCounter = this.findTargetCounterForRecipe(recipe.id);
     if (!targetCounter) {
       if (!silent) {
         this.audio.playError();
-        this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.noCounterSpace'), tone: 'warning' });
+        this.eventBus.emit('ui:toast', {
+          message: this.i18n.t('toast.needAssignedCounter', { recipe: this.i18n.t(recipe.nameKey) }),
+          tone: 'warning',
+        });
       }
       return false;
     }
 
-    const recipe = this.recipeRepo.getById(stove.activeRecipeId);
-    if (!recipe) return false;
-
     const isFresh = stove.isFresh;
-    if (!targetCounter.addStock(recipe.id, recipe.portions, isFresh)) return false;
     stove.clear();
-
-    this.mastery.recordBatchCooked(recipe.id);
-    this.audio.playClick();
     this.eventBus.emit('vfx:bounce', { instanceId: stoveId });
-    this.eventBus.emit('vfx:bounce', { instanceId: targetCounter.furnitureId });
-    this.emitCollectionFeedback(targetCounter.furnitureId, isFresh);
-    this.eventBus.emit('cooking:collected', {
-      stoveId,
-      counterId: targetCounter.furnitureId,
-      recipeId: recipe.id,
-      isFresh,
-    });
-    return true;
+    return this.depositBatchToCounter(targetCounter.furnitureId, recipe.id, recipe.portions, isFresh, stoveId);
   }
 
   public update(deltaSeconds: number): void {
@@ -314,17 +446,10 @@ export class CookingService implements ICookingService {
 
   private findTargetCounterForRecipe(recipeId: string): CounterEntity | undefined {
     for (const counter of this.counters.values()) {
-      if (!counter.isEmpty && counter.stock?.recipeId === recipeId && counter.canAccept(recipeId)) {
+      if (counter.assignedRecipeId === recipeId && counter.canAccept(recipeId)) {
         return counter;
       }
     }
-    return this.findEmptyCounter();
-  }
-
-  private findEmptyCounter(): CounterEntity | undefined {
-    for (const counter of this.counters.values()) {
-      if (counter.isEmpty) return counter;
-    }
-    return undefined;
+    return this.findUnassignedCounter();
   }
 }

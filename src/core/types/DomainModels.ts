@@ -26,6 +26,9 @@ export interface FurnitureDefinition {
   readonly walkable: boolean;
   readonly icon: string;
   readonly accentColor: string;
+  readonly roleKey?: string;
+  readonly patienceBonusSec?: number;
+  readonly tipBonusPct?: number;
 }
 
 export interface MissionDefinition {
@@ -128,12 +131,16 @@ export interface GameEventMap {
   'cooking:started': { stoveId: string; recipeId: string };
   'cooking:ready': { stoveId: string; recipeId: string };
   'cooking:collected': { stoveId: string; counterId: string; recipeId: string; isFresh: boolean };
+  'counter:assigned': { counterId: string; recipeId: string | null };
   'mastery:upgraded': { recipeId: string; stars: number };
   'customer:served': { tableId: string; recipeId: string; revenue: number; wasFresh: boolean; wasVip: boolean };
+  'customer:walkedOut': { tableId: string; recipeId: string };
   'table:cleaned': { tableId: string };
   'staff:changed': void;
   'staff:hired': { count: number };
   'staff:upgraded': { level: number };
+  'chef:upgraded': void;
+  'reputation:changed': void;
   'build:modeChanged': { active: boolean };
   'build:itemPlaced': { definitionId: string; isNewPurchase: boolean };
   'build:inventoryChanged': void;
@@ -150,6 +157,8 @@ export interface GameEventMap {
   'retention:offlineReady': OfflineEarningsPayload;
   'retention:dailyUpdated': void;
   'ui:openRecipeModal': { stoveId: string; stationType: CookingStationType };
+  'ui:openCounterModal': { counterId: string };
+  'ui:openBuildCategory': { tab: 'kitchen' | 'decor' | 'wall' | 'floor'; preselectId?: string };
   'ui:toast': ToastPayload;
   'vfx:floatingText': FloatingTextPayload;
   'vfx:burst': BurstEffectPayload;

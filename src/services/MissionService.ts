@@ -7,6 +7,7 @@ import {
   IMissionService,
   MissionSaveData,
 } from '../core/interfaces/IServices';
+import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { MissionSnapshot } from '../core/types/DomainModels';
 import { MissionMetric } from '../core/types/GameEnums';
 
@@ -16,6 +17,7 @@ export class MissionService implements IMissionService {
 
   private readonly missionRepo: IMissionRepository;
   private readonly economy: IEconomyService;
+  private readonly cooking: ICookingService;
   private readonly eventBus: IEventBus;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
@@ -23,12 +25,14 @@ export class MissionService implements IMissionService {
   constructor(
     missionRepo: IMissionRepository,
     economy: IEconomyService,
+    cooking: ICookingService,
     eventBus: IEventBus,
     audio: IAudioService,
     i18n: ILocalizationService,
   ) {
     this.missionRepo = missionRepo;
     this.economy = economy;
+    this.cooking = cooking;
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
@@ -100,6 +104,13 @@ export class MissionService implements IMissionService {
       if (isNewPurchase) this.increment(MissionMetric.ItemsPlaced, 1);
     });
     this.eventBus.on('staff:hired', () => this.increment(MissionMetric.WaitersHired, 1));
+    this.eventBus.on('counter:assigned', () => {
+      const variety = this.cooking.getAssignedRecipeIds().length;
+      if (variety > this.getMetricValue(MissionMetric.MenuVariety)) {
+        this.counters.set(MissionMetric.MenuVariety, variety);
+        this.eventBus.emit('mission:updated', undefined);
+      }
+    });
   }
 
   private increment(metric: MissionMetric, delta: number): void {

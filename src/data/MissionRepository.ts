@@ -40,6 +40,15 @@ const MISSIONS: readonly MissionDefinition[] = [
     xpReward: 42,
   },
   {
+    id: 'menu_two',
+    descriptionKey: 'mission.menuTwo',
+    metric: MissionMetric.MenuVariety,
+    target: 2,
+    cashReward: 60,
+    gemReward: 3,
+    xpReward: 50,
+  },
+  {
     id: 'hire_waiter',
     descriptionKey: 'mission.hireWaiter',
     metric: MissionMetric.WaitersHired,

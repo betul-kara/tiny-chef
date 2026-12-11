@@ -1,6 +1,5 @@
 import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
-import { IDayCycleService } from '../core/interfaces/IPhase4Services';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IBuildService } from '../core/interfaces/IServices';
 import { ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
@@ -31,7 +30,6 @@ export class CafeSceneRenderer {
   private readonly customerService: ICustomerService;
   private readonly staffService: IStaffService;
   private readonly chefActor: IChefActorService;
-  private readonly dayCycle: IDayCycleService;
   private readonly exteriorRenderer: ExteriorRenderer;
   private readonly tileRenderer: IsoTileRenderer;
   private readonly furnitureRenderer: FurnitureRenderer;
@@ -50,7 +48,6 @@ export class CafeSceneRenderer {
     customerService: ICustomerService,
     staffService: IStaffService,
     chefActor: IChefActorService,
-    dayCycle: IDayCycleService,
     exteriorRenderer: ExteriorRenderer,
     tileRenderer: IsoTileRenderer,
     furnitureRenderer: FurnitureRenderer,
@@ -69,7 +66,6 @@ export class CafeSceneRenderer {
     this.customerService = customerService;
     this.staffService = staffService;
     this.chefActor = chefActor;
-    this.dayCycle = dayCycle;
     this.exteriorRenderer = exteriorRenderer;
     this.tileRenderer = tileRenderer;
     this.furnitureRenderer = furnitureRenderer;
@@ -106,13 +102,33 @@ export class CafeSceneRenderer {
     this.renderClickRipple();
     this.renderWalkableFloorDecor();
     this.renderDepthSortedWorld();
+    this.renderChefTaskQueue();
     this.renderBuildGhost();
-    const ambientTint = this.dayCycle.getAmbientTint();
-    if (ambientTint) {
-      this.ctx.fillStyle = ambientTint;
-      this.ctx.fillRect(0, 0, width, height);
-    }
     this.particles.render(this.ctx);
+  }
+
+  private renderChefTaskQueue(): void {
+    if (this.buildService.isBuildMode) return;
+    const previews = this.chefActor.queuedPreviews;
+    if (previews.length === 0) return;
+
+    this.ctx.save();
+    this.ctx.font = '800 11px system-ui, sans-serif';
+    this.ctx.textAlign = 'center';
+    this.ctx.textBaseline = 'middle';
+    for (const item of previews) {
+      const p = this.projector.gridToScreen(item.col + 0.5, item.row + 0.5);
+      this.ctx.fillStyle = '#f59e0b';
+      this.ctx.strokeStyle = '#ffffff';
+      this.ctx.lineWidth = 2;
+      this.ctx.beginPath();
+      this.ctx.arc(p.x, p.y - 4, 9.5, 0, Math.PI * 2);
+      this.ctx.fill();
+      this.ctx.stroke();
+      this.ctx.fillStyle = '#ffffff';
+      this.ctx.fillText(`${item.stepNumber}`, p.x, p.y - 3.5);
+    }
+    this.ctx.restore();
   }
 
   private renderClickRipple(): void {
@@ -178,15 +194,6 @@ export class CafeSceneRenderer {
       depth: this.chefActor.position.col + this.chefActor.position.row + 0.12,
       draw: (c) => this.characterRenderer.renderChef(c, this.elapsedSec),
     });
-
-    // Visual Sous-Chef NPCs near the kitchen when hired
-    for (let i = 0; i < this.staffService.sousChefCount; i += 1) {
-      const row = 2.0 + i * 0.9;
-      queue.push({
-        depth: 0.9 + row,
-        draw: (c) => this.characterRenderer.renderHelperNpc(c, 0.9, row, this.elapsedSec),
-      });
-    }
 
     for (const customer of this.customerService.getCustomers()) {
       queue.push({

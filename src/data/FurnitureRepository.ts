@@ -6,6 +6,7 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
   {
     id: 'espresso_machine',
     nameKey: 'furniture.espressoMachine',
+    roleKey: 'furniture.roleEspresso',
     category: FurnitureCategory.Stove,
     cost: 55,
     walkable: false,
@@ -15,6 +16,7 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
   {
     id: 'bakery_oven',
     nameKey: 'furniture.bakeryOven',
+    roleKey: 'furniture.roleBakery',
     category: FurnitureCategory.Stove,
     cost: 65,
     walkable: false,
@@ -24,6 +26,7 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
   {
     id: 'stove',
     nameKey: 'furniture.stove',
+    roleKey: 'furniture.roleStove',
     category: FurnitureCategory.Stove,
     cost: 80,
     walkable: false,
@@ -33,6 +36,7 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
   {
     id: 'counter',
     nameKey: 'furniture.counter',
+    roleKey: 'furniture.roleCounter',
     category: FurnitureCategory.Counter,
     cost: 45,
     walkable: false,
@@ -42,6 +46,7 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
   {
     id: 'table',
     nameKey: 'furniture.table',
+    roleKey: 'furniture.roleTable',
     category: FurnitureCategory.Table,
     cost: 40,
     walkable: false,
@@ -56,6 +61,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🛒',
     accentColor: '#b45309',
+    patienceBonusSec: 2,
+    tipBonusPct: 3,
   },
   {
     id: 'armchair',
@@ -65,6 +72,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🛋️',
     accentColor: '#be185d',
+    patienceBonusSec: 2,
+    tipBonusPct: 3,
   },
   {
     id: 'hedge_divider',
@@ -74,6 +83,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🌿',
     accentColor: '#15803d',
+    patienceBonusSec: 1.5,
+    tipBonusPct: 2,
   },
   {
     id: 'plant',
@@ -83,6 +94,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🪴',
     accentColor: '#52b788',
+    patienceBonusSec: 1.5,
+    tipBonusPct: 2,
   },
   {
     id: 'flowerpot',
@@ -92,6 +105,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🌸',
     accentColor: '#ec4899',
+    patienceBonusSec: 1.5,
+    tipBonusPct: 2,
   },
   {
     id: 'lamp',
@@ -101,6 +116,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '💡',
     accentColor: '#f4a261',
+    patienceBonusSec: 1.5,
+    tipBonusPct: 2,
   },
   {
     id: 'bookshelf',
@@ -110,6 +127,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '📚',
     accentColor: '#8b5e3c',
+    patienceBonusSec: 2,
+    tipBonusPct: 3,
   },
   {
     id: 'rug',
@@ -119,6 +138,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: true,
     icon: '🟥',
     accentColor: '#c8553d',
+    patienceBonusSec: 1.5,
+    tipBonusPct: 2,
   },
   {
     id: 'teal_rug',
@@ -128,6 +149,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: true,
     icon: '🟦',
     accentColor: '#0ea5e9',
+    patienceBonusSec: 1.5,
+    tipBonusPct: 2,
   },
   {
     id: 'jukebox',
@@ -138,6 +161,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🎵',
     accentColor: '#ef4444',
+    patienceBonusSec: 3,
+    tipBonusPct: 5,
   },
   {
     id: 'fountain',
@@ -148,6 +173,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '⛲',
     accentColor: '#38bdf8',
+    patienceBonusSec: 3,
+    tipBonusPct: 5,
   },
   {
     id: 'gold_statue',
@@ -158,6 +185,8 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🏆',
     accentColor: '#f59e0b',
+    patienceBonusSec: 3,
+    tipBonusPct: 5,
   },
 ];
 

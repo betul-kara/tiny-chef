@@ -94,7 +94,7 @@ export class RetentionService implements IRetentionService {
     if (awayMinutes < MIN_OFFLINE_MINUTES) return;
 
     const cappedMinutes = Math.min(awayMinutes, MAX_OFFLINE_MINUTES);
-    const staffFactor = 1 + this.staff.getWaiters().length * 0.6 + this.staff.sousChefCount * 0.8;
+    const staffFactor = 1 + this.staff.getWaiters().length * 0.75 + (this.staff.chefSpeedLevel - 1) * 0.25;
     const ratePerMin = (2 + this.economy.level * 0.9) * staffFactor;
     const cashEarned = Math.max(10, Math.round(cappedMinutes * ratePerMin));
 

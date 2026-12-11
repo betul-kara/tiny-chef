@@ -1,21 +1,23 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService } from '../core/interfaces/IFeatureServices';
 import { IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
-import { IStaffService, StaffType } from '../core/interfaces/ISimulationServices';
+import { IStaffService } from '../core/interfaces/ISimulationServices';
 import { DialogHelpers } from './DialogHelpers';
 
-interface RoleViewSpec {
-  readonly type: StaffType;
+interface UpgradeRowSpec {
   readonly icon: string;
-  readonly titleKey: string;
-  readonly descKey: string;
+  readonly title: string;
+  readonly desc: string;
+  readonly btnText: string;
+  readonly disabled: boolean;
+  readonly onClick: () => void;
 }
 
-const ROLES: readonly RoleViewSpec[] = [
-  { type: 'waiter', icon: '🤵', titleKey: 'staff.waiterTitle', descKey: 'staff.waiterDesc' },
-  { type: 'sousChef', icon: '👩‍🍳', titleKey: 'staff.sousChefTitle', descKey: 'staff.sousChefDesc' },
-];
-
+/**
+ * Native <dialog> Chef & Team Upgrades modal:
+ * 1) Tiny Chef Walk & Clean Speed, 2) Tiny Chef Multi-Plate Tray,
+ * 3) Hire Waiter (table service & cleaning), 4) Waiter Speed Upgrade.
+ */
 export class StaffModalPresenter {
   private readonly dialog: HTMLDialogElement;
   private readonly titleEl: HTMLElement;
@@ -57,10 +59,6 @@ export class StaffModalPresenter {
       this.render();
       DialogHelpers.openModal(this.dialog, this.platform);
     });
-    this.upgradeBtn.addEventListener('click', () => {
-      this.staff.upgradeStaff();
-      this.render();
-    });
 
     this.eventBus.on('economy:changed', () => {
       if (this.dialog.open) this.render();
@@ -68,40 +66,88 @@ export class StaffModalPresenter {
     this.eventBus.on('staff:changed', () => {
       if (this.dialog.open) this.render();
     });
-    this.eventBus.on('locale:changed', () => this.render());
+    this.eventBus.on('chef:upgraded', () => {
+      if (this.dialog.open) this.render();
+    });
+    this.eventBus.on('locale:changed', () => {
+      if (this.dialog.open) this.render();
+    });
   }
 
   private render(): void {
-    this.titleEl.textContent = this.i18n.t('staff.modalTitle');
+    this.titleEl.textContent = `⚡ ${this.i18n.t('staff.modalTitle')}`;
     this.closeBtn.textContent = this.i18n.t('recipe.close');
+    this.upgradeBtn.hidden = true;
     this.listEl.replaceChildren();
 
-    for (const role of ROLES) {
-      this.listEl.appendChild(this.createRoleRow(role));
+    for (const spec of this.buildRowSpecs()) {
+      this.listEl.appendChild(this.createRow(spec));
     }
-
-    const totalHired = this.staff.getCount('waiter') + this.staff.getCount('sousChef');
-    const upgCost = this.staff.getUpgradeCost();
-    this.upgradeBtn.textContent = `⚡ ${this.i18n.t('staff.upgradeAll', {
-      level: this.staff.waiterLevel + 1,
-      cost: upgCost,
-    })}`;
-    this.upgradeBtn.disabled = totalHired === 0 || !this.economy.canAfford(upgCost);
   }
 
-  private createRoleRow(role: RoleViewSpec): HTMLElement {
+  private buildRowSpecs(): UpgradeRowSpec[] {
+    const speedMax = this.staff.chefSpeedLevel >= this.staff.maxChefSpeedLevel;
+    const speedCost = this.staff.getChefSpeedUpgradeCost();
+
+    const trayMax = this.staff.chefTrayLevel >= this.staff.maxChefTrayLevel;
+    const trayCost = this.staff.getChefTrayUpgradeCost();
+
+    const waiterMax = !this.staff.canHireMore('waiter');
+    const hireCost = this.staff.getHireCost('waiter');
+    const waiterCount = this.staff.getCount('waiter');
+
+    const waiterSpdMax = this.staff.waiterLevel >= this.staff.maxWaiterLevel;
+    const waiterSpdCost = this.staff.getUpgradeCost();
+
+    return [
+      {
+        icon: '👟',
+        title: `${this.i18n.t('staff.chefSpeedTitle')} (Lv.${this.staff.chefSpeedLevel}/${this.staff.maxChefSpeedLevel})`,
+        desc: this.i18n.t('staff.chefSpeedDesc'),
+        btnText: speedMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.upgradeBtn', { cost: speedCost }),
+        disabled: speedMax || !this.economy.canAfford(speedCost),
+        onClick: () => this.staff.upgradeChefSpeed(),
+      },
+      {
+        icon: '🍽️',
+        title: `${this.i18n.t('staff.chefTrayTitle')} (${this.staff.chefTrayLevel}/${this.staff.maxChefTrayLevel})`,
+        desc: this.i18n.t('staff.chefTrayDesc'),
+        btnText: trayMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.upgradeBtn', { cost: trayCost }),
+        disabled: trayMax || !this.economy.canAfford(trayCost),
+        onClick: () => this.staff.upgradeChefTray(),
+      },
+      {
+        icon: '🤵',
+        title: `${this.i18n.t('staff.waiterTitle')} (${waiterCount}/3)`,
+        desc: this.i18n.t('staff.waiterDesc'),
+        btnText: waiterMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.hire', { cost: hireCost }),
+        disabled: waiterMax || !this.economy.canAfford(hireCost),
+        onClick: () => this.staff.hireStaff('waiter'),
+      },
+      {
+        icon: '⚡',
+        title: `${this.i18n.t('staff.waiterSpeedTitle')} (Lv.${this.staff.waiterLevel}/${this.staff.maxWaiterLevel})`,
+        desc: this.i18n.t('staff.waiterSpeedDesc'),
+        btnText: waiterSpdMax
+          ? this.i18n.t('staff.maxed')
+          : waiterCount === 0
+            ? this.i18n.t('staff.hireWaiterFirst')
+            : this.i18n.t('staff.upgradeBtn', { cost: waiterSpdCost }),
+        disabled: waiterSpdMax || waiterCount === 0 || !this.economy.canAfford(waiterSpdCost),
+        onClick: () => this.staff.upgradeStaff(),
+      },
+    ];
+  }
+
+  private createRow(spec: UpgradeRowSpec): HTMLElement {
     const row = document.createElement('div');
     row.className = 'staff-row';
-    const count = this.staff.getCount(role.type);
-    const canMore = this.staff.canHireMore(role.type);
-    const cost = this.staff.getHireCost(role.type);
-
     row.innerHTML = `
       <div class="staff-info">
-        <span class="staff-icon">${role.icon}</span>
+        <span class="staff-icon">${spec.icon}</span>
         <div>
-          <strong>${this.i18n.t(role.titleKey)} (${count})</strong>
-          <p>${this.i18n.t(role.descKey)}</p>
+          <strong>${spec.title}</strong>
+          <p>${spec.desc}</p>
         </div>
       </div>
     `;
@@ -109,10 +155,10 @@ export class StaffModalPresenter {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'staff-hire-btn';
-    btn.textContent = canMore ? this.i18n.t('staff.hire', { cost }) : this.i18n.t('staff.maxed');
-    btn.disabled = !canMore || !this.economy.canAfford(cost);
+    btn.textContent = spec.btnText;
+    btn.disabled = spec.disabled;
     btn.addEventListener('click', () => {
-      this.staff.hireStaff(role.type);
+      spec.onClick();
       this.render();
     });
 

@@ -13,6 +13,10 @@ export interface CafeStatusSaveData {
   cafeName?: string;
 }
 
+export interface CafeReputationSaveData {
+  popularity: number;
+}
+
 export interface ICafeStatusService {
   readonly isOpen: boolean;
   readonly servedEverCount: number;
@@ -25,11 +29,45 @@ export interface ICafeStatusService {
   hydrate(data: CafeStatusSaveData): void;
 }
 
+export interface ICafeReputationService extends IUpdatable {
+  readonly popularity: number;
+  readonly comboCount: number;
+  readonly distinctDecorCount: number;
+  getPatienceBonusSeconds(): number;
+  getAmbianceTipBonusPct(): number;
+  getTotalTipMultiplier(): number;
+  getCustomerPatienceSeconds(): number;
+  getSpawnIntervalSeconds(): number;
+  getVipChance(): number;
+  isDecorBonusActive(definitionId: string): boolean;
+  serialize(): CafeReputationSaveData;
+  hydrate(data: CafeReputationSaveData): void;
+}
+
+export interface ChefTaskPreview {
+  readonly col: number;
+  readonly row: number;
+  readonly stepNumber: number;
+}
+
+export interface CarriedPlate {
+  readonly recipeId: string;
+  readonly isFresh: boolean;
+  readonly targetTableId?: string;
+  readonly portions?: number;
+}
+
 export interface IChefActorService extends IUpdatable {
   readonly position: WorldPosition;
   readonly isMoving: boolean;
-  readonly carryingRecipeId: string | null;
+  readonly isCleaning: boolean;
+  readonly cleaningProgress: number;
+  readonly carriedItems: readonly CarriedPlate[];
+  readonly queuedPreviews: readonly ChefTaskPreview[];
   readonly lastClickRipple: ClickRippleState | null;
   moveToTile(tile: GridPoint): void;
-  moveNearTile(col: number, row: number, carryRecipeId?: string | null): void;
+  enqueueCook(stoveId: string, recipeId: string): boolean;
+  enqueueCollectStove(stoveId: string): void;
+  enqueueServeOrCleanTable(tableId: string): void;
+  cancelTasksForFurniture(furnitureId: string): void;
 }

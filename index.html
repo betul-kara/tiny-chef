@@ -34,9 +34,15 @@
         <button id="btn-cafe-status" type="button" class="status-pill is-open">🟢 OPEN</button>
       </div>
 
-      <button id="btn-cafe-name" type="button" class="cafe-nameplate" aria-label="Rename Cafe">
-        <span class="nameplate-text">☕ Tiny Chef</span><span class="nameplate-edit">✏️</span>
-      </button>
+      <div class="hud-center-group">
+        <button id="btn-cafe-name" type="button" class="cafe-nameplate" aria-label="Rename Cafe">
+          <span class="nameplate-text">☕ Tiny Chef</span><span class="nameplate-edit">✏️</span>
+        </button>
+        <div id="hud-popularity" class="popularity-pill" title="Cafe Popularity">
+          <span id="hud-pop-value">👍 50</span>
+          <span id="hud-combo-badge" class="combo-badge" hidden>🔥 x2</span>
+        </div>
+      </div>
 
       <div class="hud-utility-group">
         <button id="btn-music" type="button" class="util-btn" aria-label="Toggle Music">🎵</button>
@@ -68,6 +74,9 @@
           <div id="rush-fill" class="rush-fill"></div>
         </div>
       </section>
+
+      <button id="unassigned-dish-card" type="button" class="unassigned-card" hidden></button>
+      <div id="toast-container" class="toast-container" aria-live="polite"></div>
     </aside>
 
     <!-- Right Stack: Optional Rewarded Boosters + Chef Wardrobe + Daily Gift -->
@@ -92,15 +101,13 @@
     <!-- Dynamic First-30s Onboarding Hint -->
     <div id="onboarding-hint" class="onboarding-hint" hidden></div>
 
-    <!-- Toast Notifications -->
-    <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
     <!-- Bottom Action Dock & Build Catalog -->
     <footer class="bottom-dock">
       <div id="build-panel" class="build-panel" hidden>
         <div class="build-toolbar">
           <div class="build-tabs">
-            <button id="tab-build-furniture" type="button" class="mini-btn tab-btn is-active">🪑 Furniture</button>
+            <button id="tab-build-kitchen" type="button" class="mini-btn tab-btn is-active">🍳 Kitchen & Service</button>
+            <button id="tab-build-decor" type="button" class="mini-btn tab-btn">🪴 Decor</button>
             <button id="tab-build-wall" type="button" class="mini-btn tab-btn">🎨 Walls</button>
             <button id="tab-build-floor" type="button" class="mini-btn tab-btn">🟫 Floors</button>
           </div>
@@ -208,6 +215,18 @@
         <input id="cafe-name-input" type="text" maxlength="20" class="rename-input" autofocus required />
         <button id="btn-rename-save" type="submit" class="daily-claim-btn">Save Name</button>
       </form>
+    </dialog>
+
+    <!-- Counter Dish Assignment Modal -->
+    <dialog id="counter-dialog" class="game-dialog" closedby="any" aria-labelledby="counter-dialog-title">
+      <div class="dialog-header">
+        <h1 id="counter-dialog-title">Assign Counter Dish</h1>
+        <form method="dialog">
+          <button id="counter-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <p id="counter-dialog-hint" class="offline-summary"></p>
+      <div id="counter-recipe-list" class="recipe-grid"></div>
     </dialog>
 
     <!-- Achievements Modal -->

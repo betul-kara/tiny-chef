@@ -1,4 +1,4 @@
-import { ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
+import { ICafeReputationService, ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import {
   IBoosterService,
@@ -14,7 +14,6 @@ import { CustomerState } from '../core/types/GameEnums';
 import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
 import { TableEntity } from '../entities/TableEntity';
 
-const SPAWN_INTERVAL_SECONDS = 3.1;
 const FRESH_TIP_MULTIPLIER = 1.25;
 const GUEST_NAMES: readonly string[] = [
   'Maya', 'Leo', 'Ece', 'Sam', 'Nora', 'Can', 'Chloe', 'Mert', 'Lina', 'Eren',
@@ -45,6 +44,7 @@ export class CustomerService implements ICustomerService {
   private readonly rushHour: IRushHourService;
   private readonly boosters: IBoosterService;
   private readonly cafeStatus: ICafeStatusService;
+  private readonly reputation: ICafeReputationService;
   private readonly eventBus: IEventBus;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
@@ -59,6 +59,7 @@ export class CustomerService implements ICustomerService {
     rushHour: IRushHourService,
     boosters: IBoosterService,
     cafeStatus: ICafeStatusService,
+    reputation: ICafeReputationService,
     eventBus: IEventBus,
     audio: IAudioService,
     i18n: ILocalizationService,
@@ -72,6 +73,7 @@ export class CustomerService implements ICustomerService {
     this.rushHour = rushHour;
     this.boosters = boosters;
     this.cafeStatus = cafeStatus;
+    this.reputation = reputation;
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
@@ -174,8 +176,9 @@ export class CustomerService implements ICustomerService {
     const patienceBonus = customer.patienceRatio > 0.55 ? 2 : 0;
     const freshFactor = isFresh ? FRESH_TIP_MULTIPLIER : 1;
     const vipFactor = customer.isVip ? 2.5 : 1;
+    const tipFactor = this.reputation.getTotalTipMultiplier();
     const globalMultiplier = this.rushHour.getCashMultiplier() * this.boosters.getCashMultiplier();
-    const revenue = Math.round((masteryPrice + patienceBonus) * freshFactor * vipFactor * globalMultiplier);
+    const revenue = Math.round((masteryPrice + patienceBonus) * freshFactor * vipFactor * tipFactor * globalMultiplier);
 
     table.serveDish(recipe.id);
     customer.startEating();
@@ -243,7 +246,10 @@ export class CustomerService implements ICustomerService {
     this.spawnTimer -= deltaSeconds * this.rushHour.getSpawnSpeedMultiplier();
     if (this.spawnTimer > 0) return;
 
-    this.spawnTimer = SPAWN_INTERVAL_SECONDS;
+    this.spawnTimer = this.reputation.getSpawnIntervalSeconds();
+    const assignedRecipes = this.counterStorage.getAssignedRecipeIds();
+    if (assignedRecipes.length === 0) return;
+
     const openTable = this.findAvailableTable();
     if (!openTable) return;
 
@@ -258,8 +264,12 @@ export class CustomerService implements ICustomerService {
 
     const isTutorialGuest = this.cafeStatus.servedEverCount === 0 && this.customers.size === 0;
     const hasVipSeated = Array.from(this.customers.values()).some((c) => c.isVip);
-    const isVip = !isTutorialGuest && !hasVipSeated && this.cafeStatus.servedEverCount >= 3 && this.customerSeq % 6 === 0;
-    const desiredRecipeId = this.pickDesiredRecipeId(isTutorialGuest);
+    const isVip =
+      !isTutorialGuest &&
+      !hasVipSeated &&
+      this.cafeStatus.servedEverCount >= 4 &&
+      Math.random() < this.reputation.getVipChance();
+    const desiredRecipeId = this.pickDesiredRecipeId(isTutorialGuest, assignedRecipes);
     const appearance = isVip
       ? { skinColor: '#fbd8be', hairColor: '#4a2c1d', shirtColor: '#7e22ce' }
       : APPEARANCES[this.customerSeq % APPEARANCES.length];
@@ -274,6 +284,7 @@ export class CustomerService implements ICustomerService {
       appearance,
       isTutorialGuest,
       isVip,
+      this.reputation.getCustomerPatienceSeconds(),
     );
     customer.mover.setPath(path);
 
@@ -293,6 +304,21 @@ export class CustomerService implements ICustomerService {
       if (customer.isTutorialGuest) return;
       customer.patienceSeconds = Math.max(0, customer.patienceSeconds - deltaSeconds);
       if (customer.patienceSeconds === 0) {
+        customer.leftAngry = true;
+        this.audio.playError();
+        const tablePos = this.gridMap.getFurnitureById(customer.tableId)?.position;
+        if (tablePos) {
+          this.eventBus.emit('vfx:floatingText', {
+            col: tablePos.col,
+            row: tablePos.row,
+            text: '💢 -4 👍',
+            color: '#dc2626',
+          });
+        }
+        this.eventBus.emit('customer:walkedOut', {
+          tableId: customer.tableId,
+          recipeId: customer.desiredRecipeId,
+        });
         this.dismissCustomer(customer, false);
       }
       return;
@@ -372,21 +398,16 @@ export class CustomerService implements ICustomerService {
   }
 
   /**
-   * Picks evenly across ALL unlocked menu recipes (except the tutorial starter guest who wants Espresso)
-   * so guests always ask for varied dishes regardless of what is currently stocked on counters.
+   * Picks evenly across ONLY the dishes currently dedicated to Serving Counters
+   * (with anti-repeat variety when 2+ dishes are assigned) so every order is solvable.
    */
-  private pickDesiredRecipeId(isTutorialGuest: boolean): string {
-    if (isTutorialGuest) {
+  private pickDesiredRecipeId(isTutorialGuest: boolean, assignedRecipes: string[]): string {
+    if (isTutorialGuest && assignedRecipes.includes('espresso')) {
       this.lastPickedRecipeId = 'espresso';
       return 'espresso';
     }
 
-    const ownedStations = this.counterStorage.getOwnedStationTypes();
-    const unlocked = this.recipeRepo
-      .getUnlocked(this.economy.level)
-      .filter((r) => ownedStations.size === 0 || ownedStations.has(r.station));
-
-    let pool = unlocked.map((r) => r.id);
+    let pool = [...assignedRecipes];
     if (pool.length === 0) pool = ['espresso'];
 
     if (pool.length > 1 && this.lastPickedRecipeId) {
@@ -394,7 +415,7 @@ export class CustomerService implements ICustomerService {
       if (varied.length > 0) pool = varied;
     }
 
-    const picked = pool[Math.floor(Math.random() * pool.length)] ?? 'espresso';
+    const picked = pool[Math.floor(Math.random() * pool.length)] ?? pool[0];
     this.lastPickedRecipeId = picked;
     return picked;
   }

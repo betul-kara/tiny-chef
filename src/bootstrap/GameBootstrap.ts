@@ -25,12 +25,12 @@ import { AvatarService } from '../services/AvatarService';
 import { BoosterService } from '../services/BoosterService';
 import { BuildService } from '../services/BuildService';
 import { CafeMusicService } from '../services/CafeMusicService';
+import { CafeReputationService } from '../services/CafeReputationService';
 import { CafeStatusService } from '../services/CafeStatusService';
 import { ChefActorService } from '../services/ChefActorService';
 import { CookingService } from '../services/CookingService';
 import { CrazyGamesPlatformService } from '../services/CrazyGamesPlatformService';
 import { CustomerService } from '../services/CustomerService';
-import { DayCycleService } from '../services/DayCycleService';
 import { EconomyService } from '../services/EconomyService';
 import { ExpansionService } from '../services/ExpansionService';
 import { GameStateCoordinator } from '../services/GameStateCoordinator';
@@ -47,6 +47,7 @@ import { AchievementsModalPresenter } from '../ui/AchievementsModalPresenter';
 import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
 import { BuildBarPresenter } from '../ui/BuildBarPresenter';
 import { CafeNameModalPresenter } from '../ui/CafeNameModalPresenter';
+import { CounterModalPresenter } from '../ui/CounterModalPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
 import { RecipeModalPresenter } from '../ui/RecipeModalPresenter';
 import { RetentionModalPresenter } from '../ui/RetentionModalPresenter';
@@ -92,11 +93,9 @@ export class GameBootstrap {
     const mastery = new RecipeMasteryService(recipeRepo, eventBus, i18n);
     const rushHour = new RushHourService(eventBus, audio, i18n, platform);
     const boosters = new BoosterService(platform, eventBus, audio, i18n);
-    const missions = new MissionService(missionRepo, economy, eventBus, audio, i18n);
     const avatar = new AvatarService(avatarRepo, economy, eventBus, audio, i18n);
     const theme = new ThemeService(themeRepo, economy, eventBus, audio, i18n);
     const cafeStatus = new CafeStatusService(eventBus, audio, i18n);
-    const dayCycle = new DayCycleService();
     const expansion = new ExpansionService(
       gridMap,
       expansionRepo,
@@ -117,6 +116,8 @@ export class GameBootstrap {
       audio,
       i18n,
     );
+    const reputation = new CafeReputationService(gridMap, furnitureRepo, cooking, eventBus);
+    const missions = new MissionService(missionRepo, economy, cooking, eventBus, audio, i18n);
     const customers = new CustomerService(
       gridMap,
       pathfinder,
@@ -127,22 +128,33 @@ export class GameBootstrap {
       rushHour,
       boosters,
       cafeStatus,
+      reputation,
       eventBus,
       audio,
       i18n,
     );
-    const chefActor = new ChefActorService(gridMap, pathfinder, customers, eventBus);
     const staff = new StaffService(
       gridMap,
       pathfinder,
       cooking,
       customers,
-      recipeRepo,
       economy,
       boosters,
       eventBus,
       audio,
       i18n,
+    );
+    const chefActor = new ChefActorService(
+      gridMap,
+      pathfinder,
+      cooking,
+      customers,
+      staff,
+      recipeRepo,
+      economy,
+      audio,
+      i18n,
+      eventBus,
     );
     const retention = new RetentionService(economy, staff, platform, eventBus, audio, i18n);
     const achievements = new AchievementService(
@@ -179,6 +191,7 @@ export class GameBootstrap {
       avatar,
       theme,
       cafeStatus,
+      reputation,
       retention,
       buildService,
       achievements,
@@ -187,9 +200,9 @@ export class GameBootstrap {
     );
     stateCoordinator.initializeWorld();
 
-    // 6. Rendering pipeline
+    // 6. Rendering pipeline (bright daylight)
     const particles = new ParticleSystem(projector, eventBus);
-    const exteriorRenderer = new ExteriorRenderer(gridMap, projector, dayCycle);
+    const exteriorRenderer = new ExteriorRenderer(gridMap, projector);
     const tileRenderer = new IsoTileRenderer(
       gridMap,
       projector,
@@ -197,10 +210,9 @@ export class GameBootstrap {
       rushHour,
       theme,
       cafeStatus,
-      dayCycle,
       i18n,
     );
-    const furnitureRenderer = new FurnitureRenderer(projector, cooking, customers, dayCycle, i18n, eventBus);
+    const furnitureRenderer = new FurnitureRenderer(projector, cooking, customers, i18n, eventBus);
     const characterRenderer = new CharacterRenderer(projector, avatar, avatarRepo, cooking, rushHour, chefActor);
     const sceneRenderer = new CafeSceneRenderer(
       canvas,
@@ -211,7 +223,6 @@ export class GameBootstrap {
       customers,
       staff,
       chefActor,
-      dayCycle,
       exteriorRenderer,
       tileRenderer,
       furnitureRenderer,
@@ -243,6 +254,7 @@ export class GameBootstrap {
       rushHour,
       boosters,
       cafeStatus,
+      reputation,
       platform,
       audio,
       music,
@@ -252,18 +264,29 @@ export class GameBootstrap {
     hud.init();
 
     new CafeNameModalPresenter(cafeStatus, platform, i18n, eventBus).init();
-    new RecipeModalPresenter(recipeRepo, cooking, mastery, economy, platform, i18n, eventBus).init();
+    new RecipeModalPresenter(recipeRepo, chefActor, mastery, economy, platform, i18n, eventBus).init();
+    new CounterModalPresenter(recipeRepo, cooking, economy, platform, i18n, eventBus).init();
     new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
     new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus).init();
     new RetentionModalPresenter(retention, platform, i18n, eventBus).init();
     new AchievementsModalPresenter(achievements, platform, i18n, eventBus).init();
     new SettingsModalPresenter(audio, music, i18n, platform, eventBus, () => stateCoordinator.resetProgress()).init();
-    new BuildBarPresenter(buildService, expansion, furnitureRepo, themeRepo, theme, economy, i18n, eventBus).init();
+    new BuildBarPresenter(
+      buildService,
+      expansion,
+      furnitureRepo,
+      themeRepo,
+      theme,
+      reputation,
+      economy,
+      i18n,
+      eventBus,
+    ).init();
     new ToastPresenter(eventBus).init();
 
     // 8. Start simulation loop
     const loop = new GameLoop(
-      [cooking, customers, staff, chefActor, rushHour, boosters, dayCycle, particles, hud],
+      [cooking, customers, staff, chefActor, rushHour, boosters, reputation, particles, hud],
       () => sceneRenderer.render(),
     );
     loop.start();

@@ -92,38 +92,14 @@ export class CharacterRenderer {
 
     this.drawHat(ctx, hat?.style ?? 'toque', hat?.color ?? '#ffffff');
 
-    if (this.chefActor.carryingRecipeId) {
-      this.drawCarriedTray(ctx, 14, -26, this.chefActor.carryingRecipeId);
+    if (this.chefActor.carriedItems.length > 0) {
+      this.drawChefCarriedTray(ctx, this.chefActor.carriedItems);
     }
 
-    ctx.restore();
-  }
+    if (this.chefActor.isCleaning) {
+      this.drawCleaningIndicator(ctx, this.chefActor.cleaningProgress);
+    }
 
-  public renderHelperNpc(
-    ctx: CanvasRenderingContext2D,
-    col: number,
-    row: number,
-    timeSec: number,
-  ): void {
-    const pos = this.projector.gridToScreen(col + 0.5, row + 0.5);
-    const scale = this.projector.tileWidth / 96;
-    const bob = Math.sin(timeSec * 4.5 + col) * 2;
-
-    ctx.save();
-    ctx.translate(pos.x, pos.y + bob);
-    ctx.scale(scale, scale);
-
-    this.drawCartoonBody(
-      ctx,
-      { x: 0, y: 0 },
-      {
-        skinColor: '#f3c1a0',
-        hairColor: '#3b2416',
-        shirtColor: '#f97316',
-      },
-      false,
-    );
-    this.drawHat(ctx, 'toque', '#fff7ed');
     ctx.restore();
   }
 
@@ -158,6 +134,10 @@ export class CharacterRenderer {
       ctx.font = '14px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(customer.isVip ? '👑' : '💛', 0, -56 + heartBob);
+    } else if (customer.state === CustomerState.Leaving && customer.leftAngry) {
+      ctx.font = '15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💢', 0, -56);
     }
     ctx.restore();
   }
@@ -192,6 +172,45 @@ export class CharacterRenderer {
     }
 
     ctx.restore();
+  }
+
+  private drawChefCarriedTray(
+    ctx: CanvasRenderingContext2D,
+    items: ReadonlyArray<{ readonly recipeId: string }>,
+  ): void {
+    const trayWidth = items.length > 1 ? 15 : 11;
+    ctx.fillStyle = '#cbd5e1';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(15, -26, trayWidth, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    for (let i = 0; i < items.length; i += 1) {
+      const offsetX = (i - (items.length - 1) * 0.5) * 9;
+      DishIconRenderer.drawDish(ctx, items[i].recipeId, 15 + offsetX, -32 - (i % 2) * 3, 0.65, false);
+    }
+  }
+
+  private drawCleaningIndicator(ctx: CanvasRenderingContext2D, progress: number): void {
+    const x = 0;
+    const y = -64;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x, y, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = '#10b981';
+    ctx.beginPath();
+    ctx.arc(x, y, 12, -Math.PI * 0.5, -Math.PI * 0.5 + progress * Math.PI * 2);
+    ctx.stroke();
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🧽', x, y + 1);
   }
 
   private drawCarriedTray(ctx: CanvasRenderingContext2D, x: number, y: number, recipeId: string): void {

@@ -1,15 +1,17 @@
+import { ICafeReputationService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IExpansionService } from '../core/interfaces/IFeatureServices';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { IThemeRepository, IThemeService, RoomThemeDefinition } from '../core/interfaces/IThemeAndMusic';
 import { FurnitureDefinition } from '../core/types/DomainModels';
+import { FurnitureCategory } from '../core/types/GameEnums';
 
-type BuildTab = 'furniture' | 'wall' | 'floor';
+type BuildTab = 'kitchen' | 'decor' | 'wall' | 'floor';
 
 /**
- * Presents the bottom Build & Decorate dock with Furniture, Wall Theme, Floor Theme tabs,
- * Storage (Inventory), 50% Sell Refund, real rotation, and Room Expansion controls.
+ * Presents the bottom Build & Decorate dock with explicitly separated
+ * Kitchen & Service vs Decor (with Ambiance Bonuses) + Wall/Floor Themes, Storage, Sell, and Expansion.
  */
 export class BuildBarPresenter {
   private readonly toggleBtn: HTMLButtonElement;
@@ -20,17 +22,19 @@ export class BuildBarPresenter {
   private readonly sellBtn: HTMLButtonElement;
   private readonly rotateBtn: HTMLButtonElement;
   private readonly cancelBtn: HTMLButtonElement;
-  private readonly tabFurnitureBtn: HTMLButtonElement;
+  private readonly tabKitchenBtn: HTMLButtonElement;
+  private readonly tabDecorBtn: HTMLButtonElement;
   private readonly tabWallBtn: HTMLButtonElement;
   private readonly tabFloorBtn: HTMLButtonElement;
 
-  private activeTab: BuildTab = 'furniture';
+  private activeTab: BuildTab = 'kitchen';
 
   private readonly buildService: IBuildService;
   private readonly expansionService: IExpansionService;
   private readonly furnitureRepo: IFurnitureRepository;
   private readonly themeRepo: IThemeRepository;
   private readonly themeService: IThemeService;
+  private readonly reputation: ICafeReputationService;
   private readonly economy: IEconomyService;
   private readonly i18n: ILocalizationService;
   private readonly eventBus: IEventBus;
@@ -41,6 +45,7 @@ export class BuildBarPresenter {
     furnitureRepo: IFurnitureRepository,
     themeRepo: IThemeRepository,
     themeService: IThemeService,
+    reputation: ICafeReputationService,
     economy: IEconomyService,
     i18n: ILocalizationService,
     eventBus: IEventBus,
@@ -50,6 +55,7 @@ export class BuildBarPresenter {
     this.furnitureRepo = furnitureRepo;
     this.themeRepo = themeRepo;
     this.themeService = themeService;
+    this.reputation = reputation;
     this.economy = economy;
     this.i18n = i18n;
     this.eventBus = eventBus;
@@ -62,7 +68,8 @@ export class BuildBarPresenter {
     this.sellBtn = document.getElementById('btn-build-sell') as HTMLButtonElement;
     this.rotateBtn = document.getElementById('btn-build-rotate') as HTMLButtonElement;
     this.cancelBtn = document.getElementById('btn-build-cancel') as HTMLButtonElement;
-    this.tabFurnitureBtn = document.getElementById('tab-build-furniture') as HTMLButtonElement;
+    this.tabKitchenBtn = document.getElementById('tab-build-kitchen') as HTMLButtonElement;
+    this.tabDecorBtn = document.getElementById('tab-build-decor') as HTMLButtonElement;
     this.tabWallBtn = document.getElementById('tab-build-wall') as HTMLButtonElement;
     this.tabFloorBtn = document.getElementById('tab-build-floor') as HTMLButtonElement;
   }
@@ -81,9 +88,21 @@ export class BuildBarPresenter {
       this.render();
     });
 
-    this.tabFurnitureBtn.addEventListener('click', () => this.switchTab('furniture'));
+    this.tabKitchenBtn.addEventListener('click', () => this.switchTab('kitchen'));
+    this.tabDecorBtn.addEventListener('click', () => this.switchTab('decor'));
     this.tabWallBtn.addEventListener('click', () => this.switchTab('wall'));
     this.tabFloorBtn.addEventListener('click', () => this.switchTab('floor'));
+
+    this.eventBus.on('ui:openBuildCategory', ({ tab, preselectId }) => {
+      if (!this.buildService.isBuildMode) {
+        this.buildService.toggleBuildMode();
+      }
+      this.activeTab = tab;
+      if (preselectId && (tab === 'kitchen' || tab === 'decor')) {
+        this.buildService.selectCatalogItem(preselectId);
+      }
+      this.render();
+    });
 
     this.eventBus.on('build:modeChanged', () => this.render());
     this.eventBus.on('build:itemPlaced', () => this.render());
@@ -98,10 +117,14 @@ export class BuildBarPresenter {
 
   private switchTab(tab: BuildTab): void {
     this.activeTab = tab;
-    if (tab !== 'furniture') {
+    if (tab !== 'kitchen' && tab !== 'decor') {
       this.buildService.cancelSelection();
     }
     this.render();
+  }
+
+  private isFurnitureTab(): boolean {
+    return this.activeTab === 'kitchen' || this.activeTab === 'decor';
   }
 
   private render(): void {
@@ -114,15 +137,17 @@ export class BuildBarPresenter {
     this.panelEl.hidden = !active;
     this.rotateBtn.textContent = `🔄 ${this.i18n.t('build.rotateHint')}`;
     this.cancelBtn.textContent = `✖ ${this.i18n.t('build.cancel')}`;
-    this.rotateBtn.hidden = this.activeTab !== 'furniture';
-    this.cancelBtn.hidden = this.activeTab !== 'furniture';
+    this.rotateBtn.hidden = !this.isFurnitureTab();
+    this.cancelBtn.hidden = !this.isFurnitureTab();
 
     this.renderMovingActions();
 
-    this.tabFurnitureBtn.textContent = `🪑 ${this.i18n.t('build.tabFurniture')}`;
+    this.tabKitchenBtn.textContent = `🍳 ${this.i18n.t('build.tabKitchen')}`;
+    this.tabDecorBtn.textContent = `🪴 ${this.i18n.t('build.tabDecor')}`;
     this.tabWallBtn.textContent = `🎨 ${this.i18n.t('build.tabWalls')}`;
     this.tabFloorBtn.textContent = `🟫 ${this.i18n.t('build.tabFloors')}`;
-    this.tabFurnitureBtn.classList.toggle('is-active', this.activeTab === 'furniture');
+    this.tabKitchenBtn.classList.toggle('is-active', this.activeTab === 'kitchen');
+    this.tabDecorBtn.classList.toggle('is-active', this.activeTab === 'decor');
     this.tabWallBtn.classList.toggle('is-active', this.activeTab === 'wall');
     this.tabFloorBtn.classList.toggle('is-active', this.activeTab === 'floor');
 
@@ -135,7 +160,7 @@ export class BuildBarPresenter {
 
   private renderMovingActions(): void {
     const movingId = this.buildService.movingInstanceId;
-    const isMoving = Boolean(movingId) && this.activeTab === 'furniture';
+    const isMoving = Boolean(movingId) && this.isFurnitureTab();
     this.storeBtn.hidden = !isMoving;
     this.sellBtn.hidden = !isMoving;
     if (!isMoving || !movingId) return;
@@ -172,8 +197,17 @@ export class BuildBarPresenter {
 
   private renderCatalog(): void {
     this.catalogEl.replaceChildren();
-    if (this.activeTab === 'furniture') {
-      for (const def of this.furnitureRepo.getAll()) {
+    if (this.activeTab === 'kitchen') {
+      const items = this.furnitureRepo.getAll().filter((d) => d.category !== FurnitureCategory.Decor);
+      for (const def of items) {
+        this.catalogEl.appendChild(this.createFurnitureButton(def));
+      }
+      return;
+    }
+
+    if (this.activeTab === 'decor') {
+      const items = this.furnitureRepo.getAll().filter((d) => d.category === FurnitureCategory.Decor);
+      for (const def of items) {
         this.catalogEl.appendChild(this.createFurnitureButton(def));
       }
       return;
@@ -211,9 +245,12 @@ export class BuildBarPresenter {
           ? 'catalog-price is-gem'
           : 'catalog-price';
 
+    const subtitleHtml = this.buildSubtitleHtml(def);
+
     btn.innerHTML = `
       <span class="catalog-icon">${def.icon}</span>
       <span class="catalog-name">${this.i18n.t(def.nameKey)}</span>
+      ${subtitleHtml}
       <span class="${priceClass}">${priceText}</span>
     `;
 
@@ -222,6 +259,19 @@ export class BuildBarPresenter {
       this.render();
     });
     return btn;
+  }
+
+  private buildSubtitleHtml(def: FurnitureDefinition): string {
+    if (def.category !== FurnitureCategory.Decor) {
+      return def.roleKey ? `<span class="catalog-role">${this.i18n.t(def.roleKey)}</span>` : '';
+    }
+    const sec = def.patienceBonusSec ?? 0;
+    const tip = def.tipBonusPct ?? 0;
+    const isOwned = this.reputation.isDecorBonusActive(def.id);
+    const label = isOwned
+      ? `✅ +${sec}s · +${tip}%`
+      : `+${sec}s ⏳ · +${tip}% 💰`;
+    return `<span class="catalog-bonus${isOwned ? ' is-owned' : ''}">${label}</span>`;
   }
 
   private createThemeButton(theme: RoomThemeDefinition, isActive: boolean): HTMLButtonElement {

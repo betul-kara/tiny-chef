@@ -4,7 +4,7 @@ import { StoveEntity } from '../../entities/StoveEntity';
 import { TableEntity } from '../../entities/TableEntity';
 import { WaiterEntity } from '../../entities/WaiterEntity';
 import { CookingStationType, PlacedFurniture, RecipeDefinition } from '../types/DomainModels';
-import { CafeStatusSaveData } from './ICafeSoulServices';
+import { CafeReputationSaveData, CafeStatusSaveData } from './ICafeSoulServices';
 import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
 import { AchievementSaveData } from './IPhase4Services';
 import { RoomThemeSaveData } from './IThemeAndMusic';
@@ -16,10 +16,19 @@ import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
 export interface ICounterStorage {
   getCounters(): readonly CounterEntity[];
   getStockedRecipeIds(): string[];
+  getAssignedRecipeIds(): string[];
   getOwnedStationTypes(): Set<CookingStationType>;
   findCounterWithFood(preferredRecipeId?: string): CounterEntity | undefined;
   findCounterWithExactRecipe(recipeId: string): CounterEntity | undefined;
   takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null;
+  returnPortionToCounter(recipeId: string, isFresh: boolean): void;
+}
+
+export interface BatchPickupResult {
+  readonly recipeId: string;
+  readonly portions: number;
+  readonly isFresh: boolean;
+  readonly targetCounterId: string;
 }
 
 export interface ICookingService extends IUpdatable, ICounterStorage {
@@ -30,17 +39,26 @@ export interface ICookingService extends IUpdatable, ICounterStorage {
   unregisterCounter(furnitureId: string): boolean;
   getStoves(): readonly StoveEntity[];
   getStove(furnitureId: string): StoveEntity | undefined;
+  getCounter(furnitureId: string): CounterEntity | undefined;
   getOwnedStationTypes(): Set<CookingStationType>;
   findIdleStove(): StoveEntity | undefined;
   findIdleStoveForStation(station: CookingStationType): StoveEntity | undefined;
+  findUnassignedCounter(): CounterEntity | undefined;
+  assignCounterRecipe(counterId: string, recipeId: string | null): boolean;
+  getUnassignedUnlockedRecipes(): readonly RecipeDefinition[];
   hasEmptyCounter(): boolean;
   canAcceptRecipeOnCounters(recipeId: string): boolean;
   getTotalStockForRecipe(recipeId: string): number;
   getUncookedUnlockedRecipesForStation(station: CookingStationType): readonly RecipeDefinition[];
   hasActiveCooking(): boolean;
   handleStoveClick(furnitureId: string): void;
+  handleCounterClick(furnitureId: string): void;
   startCooking(stoveId: string, recipeId: string): boolean;
   collectFromStove(stoveId: string, silent?: boolean): boolean;
+  pickupReadyBatchFromStove(stoveId: string): BatchPickupResult | null;
+  depositBatchToCounter(counterId: string, recipeId: string, portions: number, isFresh: boolean, stoveId?: string): boolean;
+  serializeCounters(): Record<string, string>;
+  hydrateCounters(assignments: Record<string, string>): void;
 }
 
 export interface ICustomerService extends IUpdatable {
@@ -58,26 +76,45 @@ export interface ICustomerService extends IUpdatable {
   cleanTable(tableId: string): boolean;
 }
 
-export type StaffType = 'waiter' | 'sousChef';
+export type StaffType = 'waiter';
 
-export interface IStaffService extends IUpdatable {
+/**
+ * Interface Segregation: exposes Tiny Chef physical speed & tray capacity upgrades.
+ */
+export interface IChefUpgradeProvider {
+  readonly chefSpeedLevel: number;
+  readonly chefTrayLevel: number;
+  getChefWalkSpeed(): number;
+  getChefCleanDuration(): number;
+  getChefTrayCapacity(): number;
+}
+
+export interface IStaffService extends IUpdatable, IChefUpgradeProvider {
   readonly waiterLevel: number;
-  readonly sousChefCount: number;
+  readonly maxChefSpeedLevel: number;
+  readonly maxChefTrayLevel: number;
+  readonly maxWaiterLevel: number;
   getWaiters(): readonly WaiterEntity[];
   getCount(type: StaffType): number;
   getHireCost(type: StaffType): number;
   getUpgradeCost(): number;
+  getChefSpeedUpgradeCost(): number;
+  getChefTrayUpgradeCost(): number;
   canHireMore(type: StaffType): boolean;
   hireStaff(type: StaffType): boolean;
   upgradeStaff(): boolean;
+  upgradeChefSpeed(): boolean;
+  upgradeChefTray(): boolean;
   serialize(): StaffSaveData;
   hydrate(data: StaffSaveData): void;
 }
 
 export interface StaffSaveData {
   waiterCount: number;
-  sousChefCount: number;
   waiterLevel: number;
+  chefSpeedLevel?: number;
+  chefTrayLevel?: number;
+  sousChefCount?: number;
 }
 
 export interface GameSaveSnapshot {
@@ -91,6 +128,8 @@ export interface GameSaveSnapshot {
   avatar?: AvatarSaveData;
   theme?: RoomThemeSaveData;
   cafeStatus?: CafeStatusSaveData;
+  reputation?: CafeReputationSaveData;
+  counterAssignments?: Record<string, string>;
   retention?: RetentionSaveData;
   inventory?: Record<string, number>;
   achievements?: AchievementSaveData;

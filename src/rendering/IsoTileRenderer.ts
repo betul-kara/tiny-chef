@@ -1,7 +1,6 @@
 import { ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
-import { IDayCycleService } from '../core/interfaces/IPhase4Services';
 import { IThemeService } from '../core/interfaces/IThemeAndMusic';
 import { IBuildService, IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
 import { GridPoint } from '../core/types/GridPoint';
@@ -20,7 +19,6 @@ export class IsoTileRenderer {
   private readonly rushHour: IRushHourService;
   private readonly themeService: IThemeService;
   private readonly cafeStatus: ICafeStatusService;
-  private readonly dayCycle: IDayCycleService;
   private readonly i18n: ILocalizationService;
 
   constructor(
@@ -30,7 +28,6 @@ export class IsoTileRenderer {
     rushHour: IRushHourService,
     themeService: IThemeService,
     cafeStatus: ICafeStatusService,
-    dayCycle: IDayCycleService,
     i18n: ILocalizationService,
   ) {
     this.gridMap = gridMap;
@@ -39,7 +36,6 @@ export class IsoTileRenderer {
     this.rushHour = rushHour;
     this.themeService = themeService;
     this.cafeStatus = cafeStatus;
-    this.dayCycle = dayCycle;
     this.i18n = i18n;
   }
 
@@ -169,13 +165,7 @@ export class IsoTileRenderer {
     ctx.lineTo(b.x, b.y - topOffset);
     ctx.lineTo(a.x, a.y - topOffset);
     ctx.closePath();
-    const glassColor =
-      this.dayCycle.phase === 'sunset'
-        ? '#fed7aa'
-        : this.dayCycle.phase === 'evening'
-          ? '#334155'
-          : '#e0f5ff';
-    ctx.fillStyle = glassColor;
+    ctx.fillStyle = '#e0f5ff';
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3.5;
@@ -289,14 +279,10 @@ export class IsoTileRenderer {
   }
 
   private drawWindowSunbeams(ctx: CanvasRenderingContext2D): void {
-    const sunFade = Math.max(0.15, 1 - this.dayCycle.eveningGlowStrength * 0.85);
     const { cols } = this.gridMap;
     const beamCols = cols >= 8 ? [1.3, 3.6, cols - 2.1] : [1.3, 3.6];
-    const alpha = (this.rushHour.isActive ? 0.2 : 0.13) * sunFade;
-    const beamColor =
-      this.dayCycle.phase === 'sunset'
-        ? `rgba(251, 191, 116, ${(alpha * 1.3).toFixed(3)})`
-        : `rgba(255, 244, 196, ${alpha.toFixed(3)})`;
+    const alpha = this.rushHour.isActive ? 0.2 : 0.13;
+    const beamColor = `rgba(255, 244, 196, ${alpha.toFixed(3)})`;
 
     ctx.save();
     ctx.fillStyle = beamColor;

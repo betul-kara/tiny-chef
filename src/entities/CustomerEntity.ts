@@ -9,7 +9,7 @@ export interface CharacterAppearance {
 }
 
 const CUSTOMER_WALK_SPEED = 2.3;
-const DEFAULT_PATIENCE_SECONDS = 34;
+const DEFAULT_PATIENCE_SECONDS = 30;
 const EAT_DURATION_SECONDS = 4.5;
 
 export class CustomerEntity {
@@ -23,9 +23,10 @@ export class CustomerEntity {
   public readonly desiredRecipeId: string;
 
   public state: CustomerState = CustomerState.WalkingToTable;
-  public patienceSeconds = DEFAULT_PATIENCE_SECONDS;
-  public readonly maxPatienceSeconds = DEFAULT_PATIENCE_SECONDS;
+  public patienceSeconds: number;
+  public readonly maxPatienceSeconds: number;
   public eatRemainingSeconds = EAT_DURATION_SECONDS;
+  public leftAngry = false;
 
   constructor(
     id: string,
@@ -36,6 +37,7 @@ export class CustomerEntity {
     appearance: CharacterAppearance,
     isTutorialGuest = false,
     isVip = false,
+    patienceSeconds = DEFAULT_PATIENCE_SECONDS,
   ) {
     this.id = id;
     this.name = name;
@@ -44,6 +46,8 @@ export class CustomerEntity {
     this.tableId = tableId;
     this.desiredRecipeId = desiredRecipeId;
     this.appearance = appearance;
+    this.patienceSeconds = patienceSeconds;
+    this.maxPatienceSeconds = patienceSeconds;
     this.mover = new PathFollower(spawnTile);
   }
 

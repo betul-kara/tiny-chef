@@ -39,6 +39,7 @@ export enum MissionMetric {
   CashEarned = 'cash_earned',
   ItemsPlaced = 'items_placed',
   WaitersHired = 'waiters_hired',
+  MenuVariety = 'menu_variety',
 }
 
 export type LocaleCode = 'en' | 'tr';

@@ -1,8 +1,8 @@
+import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRecipeMasteryService } from '../core/interfaces/IFeatureServices';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
-import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 import { DishIconRenderer } from '../rendering/DishIconRenderer';
 import { DialogHelpers } from './DialogHelpers';
@@ -24,7 +24,7 @@ export class RecipeModalPresenter {
   private readonly closeBtn: HTMLButtonElement;
 
   private readonly recipeRepo: IRecipeRepository;
-  private readonly cookingService: ICookingService;
+  private readonly chefActor: IChefActorService;
   private readonly mastery: IRecipeMasteryService;
   private readonly economy: IEconomyService;
   private readonly platform: IPlatformService;
@@ -36,7 +36,7 @@ export class RecipeModalPresenter {
 
   constructor(
     recipeRepo: IRecipeRepository,
-    cookingService: ICookingService,
+    chefActor: IChefActorService,
     mastery: IRecipeMasteryService,
     economy: IEconomyService,
     platform: IPlatformService,
@@ -44,7 +44,7 @@ export class RecipeModalPresenter {
     eventBus: IEventBus,
   ) {
     this.recipeRepo = recipeRepo;
-    this.cookingService = cookingService;
+    this.chefActor = chefActor;
     this.mastery = mastery;
     this.economy = economy;
     this.platform = platform;
@@ -124,7 +124,7 @@ export class RecipeModalPresenter {
     card.querySelector('.recipe-stars')?.after(canvas);
 
     card.addEventListener('click', () => {
-      if (this.activeStoveId && this.cookingService.startCooking(this.activeStoveId, recipe.id)) {
+      if (this.activeStoveId && this.chefActor.enqueueCook(this.activeStoveId, recipe.id)) {
         this.dialog.close('cooked');
       }
     });

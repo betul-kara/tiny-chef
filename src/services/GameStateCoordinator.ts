@@ -1,4 +1,4 @@
-import { ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
+import { ICafeReputationService, ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import {
   IAvatarService,
@@ -35,6 +35,7 @@ export class GameStateCoordinator {
   private readonly avatar: IAvatarService;
   private readonly theme: IThemeService;
   private readonly cafeStatus: ICafeStatusService;
+  private readonly reputation: ICafeReputationService;
   private readonly retention: IRetentionService;
   private readonly buildService: IBuildService;
   private readonly achievements: IAchievementService;
@@ -54,6 +55,7 @@ export class GameStateCoordinator {
     avatar: IAvatarService,
     theme: IThemeService,
     cafeStatus: ICafeStatusService,
+    reputation: ICafeReputationService,
     retention: IRetentionService,
     buildService: IBuildService,
     achievements: IAchievementService,
@@ -71,6 +73,7 @@ export class GameStateCoordinator {
     this.avatar = avatar;
     this.theme = theme;
     this.cafeStatus = cafeStatus;
+    this.reputation = reputation;
     this.retention = retention;
     this.buildService = buildService;
     this.achievements = achievements;
@@ -106,6 +109,8 @@ export class GameStateCoordinator {
       avatar: this.avatar.serialize(),
       theme: this.theme.serialize(),
       cafeStatus: this.cafeStatus.serialize(),
+      reputation: this.reputation.serialize(),
+      counterAssignments: this.cooking.serializeCounters(),
       retention: this.retention.serialize(),
       inventory: this.buildService.serializeInventory(),
       achievements: this.achievements.serialize(),
@@ -130,6 +135,7 @@ export class GameStateCoordinator {
     for (const item of starterItems) {
       this.registerPlacedItem(item);
     }
+    this.cooking.assignCounterRecipe('counter_1', 'espresso');
   }
 
   private restoreSnapshot(saved: NonNullable<ReturnType<ISaveService['load']>>): void {
@@ -150,6 +156,18 @@ export class GameStateCoordinator {
     if (saved.avatar) this.avatar.hydrate(saved.avatar);
     if (saved.theme) this.theme.hydrate(saved.theme);
     if (saved.cafeStatus) this.cafeStatus.hydrate(saved.cafeStatus);
+    if (saved.reputation) this.reputation.hydrate(saved.reputation);
+    if (saved.counterAssignments) {
+      this.cooking.hydrateCounters(saved.counterAssignments);
+    } else {
+      const counters = this.cooking.getCounters();
+      if (counters[0]) {
+        this.cooking.assignCounterRecipe(counters[0].furnitureId, 'espresso');
+      }
+      if (counters[1]) {
+        this.cooking.assignCounterRecipe(counters[1].furnitureId, 'croissant');
+      }
+    }
     if (saved.retention) this.retention.hydrate(saved.retention);
     if (saved.inventory) this.buildService.hydrateInventory(saved.inventory);
     if (saved.achievements) this.achievements.hydrate(saved.achievements);
@@ -203,6 +221,9 @@ export class GameStateCoordinator {
     this.eventBus.on('theme:changed', () => this.saveNow());
     this.eventBus.on('cafe:statusChanged', () => this.saveNow());
     this.eventBus.on('cafe:nameChanged', () => this.saveNow());
+    this.eventBus.on('counter:assigned', () => this.saveNow());
+    this.eventBus.on('reputation:changed', () => this.saveNow());
+    this.eventBus.on('chef:upgraded', () => this.saveNow());
     this.eventBus.on('retention:dailyUpdated', () => this.saveNow());
     window.addEventListener('beforeunload', () => this.saveNow());
   }

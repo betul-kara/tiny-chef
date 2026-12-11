@@ -2,7 +2,7 @@ import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IBuildService, IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
-import { FurnitureCategory } from '../core/types/GameEnums';
+import { FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
 import { CafeSceneRenderer } from '../rendering/CafeSceneRenderer';
 
@@ -100,13 +100,21 @@ export class InputController {
   private handleGameplayClick(tile: GridPoint): void {
     const item = this.gridMap.getFurnitureAt(tile);
     if (item && item.category !== FurnitureCategory.Decor) {
-      this.chefActor.moveNearTile(item.position.col, item.position.row);
       if (item.category === FurnitureCategory.Stove) {
-        this.cookingService.handleStoveClick(item.instanceId);
+        const stove = this.cookingService.getStove(item.instanceId);
+        if (stove?.state === StoveState.Idle) {
+          this.cookingService.handleStoveClick(item.instanceId);
+        } else if (stove?.isReady) {
+          this.chefActor.enqueueCollectStove(item.instanceId);
+        }
+        return;
+      }
+      if (item.category === FurnitureCategory.Counter) {
+        this.cookingService.handleCounterClick(item.instanceId);
         return;
       }
       if (item.category === FurnitureCategory.Table) {
-        this.customerService.handleTableClick(item.instanceId);
+        this.chefActor.enqueueServeOrCleanTable(item.instanceId);
         return;
       }
       return;
@@ -116,11 +124,7 @@ export class InputController {
       .getCustomers()
       .find((c) => c.mover.currentGridPoint.equals(tile));
     if (customerOnTile) {
-      const tableItem = this.gridMap.getFurnitureById(customerOnTile.tableId);
-      if (tableItem) {
-        this.chefActor.moveNearTile(tableItem.position.col, tableItem.position.row);
-      }
-      this.customerService.handleTableClick(customerOnTile.tableId);
+      this.chefActor.enqueueServeOrCleanTable(customerOnTile.tableId);
       return;
     }
 
