@@ -129,9 +129,13 @@ export class BuildBarPresenter {
 
   private render(): void {
     const active = this.buildService.isBuildMode;
-    this.toggleBtn.textContent = active
-      ? `✅ ${this.i18n.t('hud.exitBuild')}`
-      : `🛠️ ${this.i18n.t('hud.buildMode')}`;
+    const badge = this.toggleBtn.querySelector('.dock-pill-badge');
+    this.toggleBtn.replaceChildren(
+      document.createTextNode(active ? `✅ ${this.i18n.t('hud.exitBuild')}` : `🛠️ ${this.i18n.t('hud.buildMode')}`),
+    );
+    if (badge && !active) {
+      this.toggleBtn.appendChild(badge);
+    }
     this.toggleBtn.classList.toggle('is-active', active);
 
     this.panelEl.hidden = !active;
@@ -176,6 +180,7 @@ export class BuildBarPresenter {
     if (!next) {
       this.expandBtn.textContent = `🏠 ${this.i18n.t('hud.expandMax')}`;
       this.expandBtn.disabled = true;
+      this.expandBtn.classList.remove('is-ready-cta');
       return;
     }
 
@@ -186,12 +191,15 @@ export class BuildBarPresenter {
         level: next.requiredLevel,
       })}`;
       this.expandBtn.disabled = true;
+      this.expandBtn.classList.remove('is-ready-cta');
     } else {
       this.expandBtn.textContent = `📐 ${this.i18n.t('hud.expandBtn', {
         size: sizeLabel,
         cost: next.cashCost,
       })}`;
-      this.expandBtn.disabled = !this.economy.canAfford(next.cashCost);
+      const canExpand = this.economy.canAfford(next.cashCost);
+      this.expandBtn.disabled = !canExpand;
+      this.expandBtn.classList.toggle('is-ready-cta', canExpand);
     }
   }
 

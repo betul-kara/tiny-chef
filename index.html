@@ -54,10 +54,11 @@
 
     <!-- Left Stack: Active Micro-Mission + Rush Hour Meter -->
     <aside class="left-stack">
-      <section class="mission-card" aria-label="Active Mission">
+      <section id="mission-card" class="mission-card" aria-label="Active Mission">
         <div class="mission-header">
           <span class="mission-badge">📋</span>
           <span id="mission-title" class="mission-title">Cook 1 dish</span>
+          <span id="mission-ready-pill" class="mission-ready-pill" hidden>✨ READY</span>
         </div>
         <div class="mission-progress-row">
           <div class="mission-track">
@@ -69,10 +70,17 @@
       </section>
 
       <section id="rush-card" class="rush-card" aria-label="Rush Hour Meter">
-        <div id="rush-label" class="rush-label">🔥 Rush Hour</div>
-        <div class="rush-track">
-          <div id="rush-fill" class="rush-fill"></div>
+        <div class="rush-header">
+          <span id="rush-label" class="rush-label">🔥 Rush Hour</span>
+          <span id="rush-badge" class="rush-badge">x1.5 💵</span>
         </div>
+        <div class="mission-progress-row">
+          <div class="rush-track">
+            <div id="rush-fill" class="rush-fill"></div>
+          </div>
+          <span id="rush-count" class="rush-count">0/8</span>
+        </div>
+        <small id="rush-sub" class="rush-sub"></small>
       </section>
 
       <button id="unassigned-dish-card" type="button" class="unassigned-card" hidden></button>

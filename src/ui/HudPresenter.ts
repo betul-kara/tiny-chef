@@ -4,7 +4,12 @@ import {
   IFeatureUnlockService,
 } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
-import { IBoosterService, IPlatformService, IRushHourService } from '../core/interfaces/IFeatureServices';
+import {
+  IBoosterService,
+  IExpansionService,
+  IPlatformService,
+  IRushHourService,
+} from '../core/interfaces/IFeatureServices';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IMusicService } from '../core/interfaces/IThemeAndMusic';
 import {
@@ -27,7 +32,8 @@ const STATION_NAME_KEYS: Record<CookingStationType, string> = {
 
 /**
  * Manages top HUD counters, Popularity 👍 & Combo badge, Progressive UI Unlock visibility,
- * Closed-start Grand Opening guidance, Unassigned Dish reminder, Rush Hour, and boosters.
+ * Closed-start Grand Opening guidance, just-in-time milestone nudges (Mission, Waiter, Expansion),
+ * live Rush Hour meter, and boosters.
  */
 export class HudPresenter implements IUpdatable {
   private readonly economy: IEconomyService;
@@ -37,6 +43,7 @@ export class HudPresenter implements IUpdatable {
   private readonly recipeRepo: IRecipeRepository;
   private readonly customers: ICustomerService;
   private readonly buildService: IBuildService;
+  private readonly expansion: IExpansionService;
   private readonly rushHour: IRushHourService;
   private readonly boosters: IBoosterService;
   private readonly cafeStatus: ICafeStatusService;
@@ -56,13 +63,18 @@ export class HudPresenter implements IUpdatable {
   private readonly popularityPillEl: HTMLElement;
   private readonly popValueEl: HTMLElement;
   private readonly comboBadgeEl: HTMLElement;
+  private readonly missionCardEl: HTMLElement;
   private readonly missionTitleEl: HTMLElement;
+  private readonly missionReadyPillEl: HTMLElement;
   private readonly missionFillEl: HTMLElement;
   private readonly missionCountEl: HTMLElement;
   private readonly missionClaimBtn: HTMLButtonElement;
   private readonly rushCardEl: HTMLElement;
   private readonly rushLabelEl: HTMLElement;
+  private readonly rushBadgeEl: HTMLElement;
   private readonly rushFillEl: HTMLElement;
+  private readonly rushCountEl: HTMLElement;
+  private readonly rushSubEl: HTMLElement;
   private readonly unassignedCardBtn: HTMLButtonElement;
   private readonly boostCashBtn: HTMLButtonElement;
   private readonly boostSpeedBtn: HTMLButtonElement;
@@ -77,6 +89,9 @@ export class HudPresenter implements IUpdatable {
   private readonly hintBannerEl: HTMLElement;
 
   private hintRefreshTimer = 0;
+  private lastRushCharge = -1;
+  private notifiedFirstWaiterReady = false;
+  private notifiedExpansionTierReady = -1;
 
   constructor(
     economy: IEconomyService,
@@ -86,6 +101,7 @@ export class HudPresenter implements IUpdatable {
     recipeRepo: IRecipeRepository,
     customers: ICustomerService,
     buildService: IBuildService,
+    expansion: IExpansionService,
     rushHour: IRushHourService,
     boosters: IBoosterService,
     cafeStatus: ICafeStatusService,
@@ -104,6 +120,7 @@ export class HudPresenter implements IUpdatable {
     this.recipeRepo = recipeRepo;
     this.customers = customers;
     this.buildService = buildService;
+    this.expansion = expansion;
     this.rushHour = rushHour;
     this.boosters = boosters;
     this.cafeStatus = cafeStatus;
@@ -123,13 +140,18 @@ export class HudPresenter implements IUpdatable {
     this.popularityPillEl = this.requireElement('hud-popularity');
     this.popValueEl = this.requireElement('hud-pop-value');
     this.comboBadgeEl = this.requireElement('hud-combo-badge');
+    this.missionCardEl = this.requireElement('mission-card');
     this.missionTitleEl = this.requireElement('mission-title');
+    this.missionReadyPillEl = this.requireElement('mission-ready-pill');
     this.missionFillEl = this.requireElement('mission-progress-fill');
     this.missionCountEl = this.requireElement('mission-count');
     this.missionClaimBtn = this.requireElement('mission-claim-btn') as HTMLButtonElement;
     this.rushCardEl = this.requireElement('rush-card');
     this.rushLabelEl = this.requireElement('rush-label');
+    this.rushBadgeEl = this.requireElement('rush-badge');
     this.rushFillEl = this.requireElement('rush-fill');
+    this.rushCountEl = this.requireElement('rush-count');
+    this.rushSubEl = this.requireElement('rush-sub');
     this.unassignedCardBtn = this.requireElement('unassigned-dish-card') as HTMLButtonElement;
     this.boostCashBtn = this.requireElement('btn-boost-cash') as HTMLButtonElement;
     this.boostSpeedBtn = this.requireElement('btn-boost-speed') as HTMLButtonElement;
@@ -185,7 +207,11 @@ export class HudPresenter implements IUpdatable {
   }
 
   private subscribeEvents(): void {
-    this.eventBus.on('economy:changed', () => this.renderEconomy());
+    this.eventBus.on('economy:changed', () => {
+      this.renderEconomy();
+      this.evaluateOpportunityNudges();
+      this.renderDockBadges();
+    });
     this.eventBus.on('economy:levelUp', ({ level }) => {
       this.platform.happytime();
       this.eventBus.emit('ui:toast', {
@@ -193,7 +219,9 @@ export class HudPresenter implements IUpdatable {
         tone: 'success',
       });
       this.announceUnlockedRecipes(level);
+      this.announceExpansionLevelUnlock(level);
       this.renderUnassignedCard();
+      this.renderDockBadges();
     });
     this.eventBus.on('cafe:statusChanged', () => {
       this.renderCafeStatus();
@@ -210,6 +238,8 @@ export class HudPresenter implements IUpdatable {
     this.eventBus.on('feature:unlocked', ({ feature }) => {
       this.renderFeatureVisibility();
       this.renderUnassignedCard();
+      this.evaluateOpportunityNudges();
+      this.renderDockBadges();
       this.pulseUnlockedFeature(feature);
     });
     this.eventBus.on('reputation:changed', () => this.renderPopularity());
@@ -217,7 +247,11 @@ export class HudPresenter implements IUpdatable {
       this.renderUnassignedCard();
       this.renderPopularity();
     });
-    this.eventBus.on('build:modeChanged', () => this.renderUnassignedCard());
+    this.eventBus.on('build:modeChanged', () => {
+      this.renderUnassignedCard();
+      this.renderDockBadges();
+    });
+    this.eventBus.on('room:expanded', () => this.renderDockBadges());
     this.eventBus.on('mission:updated', () => this.renderMission());
     this.eventBus.on('rushHour:changed', () => this.renderRushHour());
     this.eventBus.on('booster:changed', () => this.renderBoosters());
@@ -239,6 +273,49 @@ export class HudPresenter implements IUpdatable {
         }),
         tone: 'info',
       });
+    }
+  }
+
+  private announceExpansionLevelUnlock(level: number): void {
+    const next = this.expansion.getNextTier();
+    if (!next || next.requiredLevel !== level) return;
+    this.eventBus.emit('ui:toast', {
+      message: this.i18n.t('toast.expansionLevelUnlocked', {
+        size: `${next.size}x${next.size}`,
+        cost: next.cashCost,
+      }),
+      tone: 'info',
+    });
+  }
+
+  private evaluateOpportunityNudges(): void {
+    if (
+      !this.notifiedFirstWaiterReady &&
+      this.featureUnlocks.isUnlocked('staff') &&
+      this.staff.canAffordFirstWaiter()
+    ) {
+      this.notifiedFirstWaiterReady = true;
+      this.eventBus.emit('ui:toast', {
+        message: this.i18n.t('toast.firstWaiterReady'),
+        tone: 'success',
+      });
+      this.pulseElement(this.staffOpenBtn);
+    }
+
+    const next = this.expansion.getNextTier();
+    if (
+      next &&
+      this.featureUnlocks.isUnlocked('build') &&
+      this.expansion.canExpand() &&
+      this.notifiedExpansionTierReady !== next.tier
+    ) {
+      this.notifiedExpansionTierReady = next.tier;
+      this.audio.playMissionComplete();
+      this.eventBus.emit('ui:toast', {
+        message: this.i18n.t('toast.expansionReadyNow', { size: `${next.size}x${next.size}` }),
+        tone: 'success',
+      });
+      this.pulseElement(this.buildToggleBtn);
     }
   }
 
@@ -280,11 +357,15 @@ export class HudPresenter implements IUpdatable {
       boosters: [this.boostCashBtn, this.boostSpeedBtn],
     };
     for (const el of targetMap[feature]) {
-      el.classList.add('is-newly-unlocked');
-      const clear = (): void => el.classList.remove('is-newly-unlocked');
-      el.addEventListener('click', clear, { once: true });
-      window.setTimeout(clear, 6000);
+      this.pulseElement(el);
     }
+  }
+
+  private pulseElement(el: HTMLElement): void {
+    el.classList.add('is-newly-unlocked');
+    const clear = (): void => el.classList.remove('is-newly-unlocked');
+    el.addEventListener('click', clear, { once: true });
+    window.setTimeout(clear, 6000);
   }
 
   private renderEconomy(): void {
@@ -383,6 +464,8 @@ export class HudPresenter implements IUpdatable {
       this.missionFillEl.style.width = '100%';
       this.missionCountEl.textContent = '★';
       this.missionClaimBtn.hidden = true;
+      this.missionReadyPillEl.hidden = true;
+      this.missionCardEl.classList.remove('is-claimable');
       return;
     }
 
@@ -391,16 +474,44 @@ export class HudPresenter implements IUpdatable {
     const pct = Math.min(100, Math.round((progress / definition.target) * 100));
     this.missionFillEl.style.width = `${pct}%`;
     this.missionCountEl.textContent = `${progress}/${definition.target}`;
+
+    this.missionCardEl.classList.toggle('is-claimable', isCompleted);
+    this.missionReadyPillEl.hidden = !isCompleted;
+    this.missionReadyPillEl.textContent = `✨ ${this.i18n.t('hud.missionReady')}`;
     this.missionClaimBtn.hidden = !isCompleted;
-    this.missionClaimBtn.textContent = `${this.i18n.t('hud.claim')} +$${definition.cashReward}`;
+
+    const gemPart = definition.gemReward > 0 ? ` +${definition.gemReward}💎` : '';
+    this.missionClaimBtn.textContent = `${this.i18n.t('hud.claim')} +$${definition.cashReward}${gemPart}`;
   }
 
   private renderRushHour(): void {
-    this.rushCardEl.classList.toggle('is-active', this.rushHour.isActive);
-    this.rushLabelEl.textContent = this.rushHour.isActive
-      ? `🔥 ${this.i18n.t('hud.rushActive', { sec: Math.ceil(this.rushHour.remainingSeconds) })}`
+    const active = this.rushHour.isActive;
+    const charge = this.rushHour.currentCharge;
+    const target = this.rushHour.targetCharge;
+    const remaining = Math.max(0, target - charge);
+
+    if (charge !== this.lastRushCharge) {
+      if (this.lastRushCharge >= 0 && charge > this.lastRushCharge) {
+        this.rushCardEl.classList.remove('is-charge-bump');
+        void this.rushCardEl.offsetWidth;
+        this.rushCardEl.classList.add('is-charge-bump');
+      }
+      this.lastRushCharge = charge;
+    }
+
+    this.rushCardEl.classList.toggle('is-active', active);
+    this.rushCardEl.classList.toggle('is-nearly-ready', !active && charge >= target - 2);
+    this.rushLabelEl.textContent = active
+      ? `🔥 ${this.i18n.t('hud.rushActiveTitle', { sec: Math.ceil(this.rushHour.remainingSeconds) })}`
       : `🔥 ${this.i18n.t('hud.rushCharging')}`;
+    this.rushBadgeEl.textContent = active ? `⚡ x1.5 💵` : `x1.5 💵`;
     this.rushFillEl.style.width = `${Math.round(this.rushHour.chargeRatio * 100)}%`;
+    this.rushCountEl.textContent = active
+      ? `${Math.ceil(this.rushHour.remainingSeconds)}s`
+      : `${charge}/${target}`;
+    this.rushSubEl.textContent = active
+      ? this.i18n.t('hud.rushSubActive')
+      : this.i18n.t('hud.rushSubCharging', { count: remaining });
   }
 
   private renderBoosters(): void {
@@ -422,10 +533,51 @@ export class HudPresenter implements IUpdatable {
   private renderDockLabels(): void {
     const totalWaiters = this.staff.getCount('waiter');
     const waiterSuffix = totalWaiters > 0 ? ` (${totalWaiters})` : '';
-    this.staffOpenBtn.textContent = `⚡ ${this.i18n.t('hud.staffBtn')}${waiterSuffix}`;
+    this.staffOpenBtn.innerHTML = '';
+    this.staffOpenBtn.append(document.createTextNode(`⚡ ${this.i18n.t('hud.staffBtn')}${waiterSuffix}`));
+    this.renderDockBadges();
+
     this.avatarOpenBtn.innerHTML = `<span>🎩</span><small>${this.i18n.t('hud.avatarBtn')}</small>`;
     this.dailyOpenBtn.innerHTML = `<span>🎁</span><small>${this.i18n.t('hud.dailyBtn')}</small>`;
     this.achievementsOpenBtn.innerHTML = `<span>🏆</span><small>${this.i18n.t('hud.achievementsBtn')}</small>`;
+  }
+
+  private renderDockBadges(): void {
+    this.setButtonPillBadge(this.staffOpenBtn, null);
+    if (this.featureUnlocks.isUnlocked('staff')) {
+      if (this.staff.canAffordFirstWaiter()) {
+        this.setButtonPillBadge(this.staffOpenBtn, `🤵 ${this.i18n.t('hud.hireWaiterPill')}`, 'is-gold');
+      } else if (this.staff.hasAffordableUpgradeOrHire()) {
+        this.setButtonPillBadge(this.staffOpenBtn, '⬆️', 'is-emerald');
+      }
+    }
+
+    this.setButtonPillBadge(this.buildToggleBtn, null);
+    if (
+      !this.buildService.isBuildMode &&
+      this.featureUnlocks.isUnlocked('build') &&
+      this.expansion.canExpand()
+    ) {
+      const next = this.expansion.getNextTier();
+      if (next) {
+        this.setButtonPillBadge(
+          this.buildToggleBtn,
+          `📐 ${this.i18n.t('hud.expandPill', { size: `${next.size}x${next.size}` })}`,
+          'is-gold',
+        );
+      }
+    }
+  }
+
+  private setButtonPillBadge(btn: HTMLButtonElement, text: string | null, variantClass?: string): void {
+    const existing = btn.querySelector('.dock-pill-badge');
+    if (existing) existing.remove();
+    if (!text) return;
+
+    const pill = document.createElement('span');
+    pill.className = `dock-pill-badge${variantClass ? ` ${variantClass}` : ''}`;
+    pill.textContent = text;
+    btn.appendChild(pill);
   }
 
   private renderUtilityButtons(): void {
@@ -468,6 +620,10 @@ export class HudPresenter implements IUpdatable {
     }
 
     if (this.cooking.findUnassignedCounter()) return 'hint.assignCounter';
+
+    // Retire basic click-to-cook/serve reminders once the player has served 3 guests
+    if (this.cafeStatus.servedEverCount >= 3) return null;
+
     if (stoves.some((s) => s.isReady)) return 'hint.collectStove';
 
     const canServeMatch = this.customers

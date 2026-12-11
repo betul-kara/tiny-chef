@@ -107,16 +107,32 @@ export class MissionService implements IMissionService {
     this.eventBus.on('counter:assigned', () => {
       const variety = this.cooking.getAssignedRecipeIds().length;
       if (variety > this.getMetricValue(MissionMetric.MenuVariety)) {
+        const wasDone = this.getActiveMission()?.isCompleted ?? false;
         this.counters.set(MissionMetric.MenuVariety, variety);
         this.eventBus.emit('mission:updated', undefined);
+        if (!wasDone && this.getActiveMission()?.isCompleted) {
+          this.notifyMissionReady();
+        }
       }
     });
   }
 
   private increment(metric: MissionMetric, delta: number): void {
+    const wasDone = this.getActiveMission()?.isCompleted ?? false;
     const next = this.getMetricValue(metric) + delta;
     this.counters.set(metric, next);
     this.eventBus.emit('mission:updated', undefined);
+    if (!wasDone && this.getActiveMission()?.isCompleted) {
+      this.notifyMissionReady();
+    }
+  }
+
+  private notifyMissionReady(): void {
+    this.audio.playDishReady();
+    this.eventBus.emit('ui:toast', {
+      message: this.i18n.t('toast.missionReady'),
+      tone: 'success',
+    });
   }
 
   private getMetricValue(metric: MissionMetric): number {

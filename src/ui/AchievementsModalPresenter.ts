@@ -16,6 +16,7 @@ export class AchievementsModalPresenter {
   private readonly platform: IPlatformService;
   private readonly i18n: ILocalizationService;
   private readonly eventBus: IEventBus;
+  private hadClaimable = false;
 
   constructor(
     achievements: IAchievementService,
@@ -44,7 +45,17 @@ export class AchievementsModalPresenter {
     });
 
     this.eventBus.on('achievements:updated', () => {
+      const nowClaimable = this.achievements.hasClaimable();
       this.updateButtonBadge();
+      if (nowClaimable && !this.hadClaimable && !this.openBtn.hidden) {
+        this.eventBus.emit('ui:toast', {
+          message: this.i18n.t('toast.trophyReady'),
+          tone: 'success',
+        });
+        this.openBtn.classList.add('is-newly-unlocked');
+        window.setTimeout(() => this.openBtn.classList.remove('is-newly-unlocked'), 5000);
+      }
+      this.hadClaimable = nowClaimable;
       if (this.dialog.open) this.render();
     });
 
@@ -53,6 +64,7 @@ export class AchievementsModalPresenter {
       if (this.dialog.open) this.render();
     });
 
+    this.hadClaimable = this.achievements.hasClaimable();
     this.updateButtonBadge();
   }
 

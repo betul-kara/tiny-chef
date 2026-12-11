@@ -132,6 +132,27 @@ export class StaffService implements IStaffService {
     return this.waiters.length < MAX_WAITERS;
   }
 
+  public canAffordFirstWaiter(): boolean {
+    return this.waiters.length === 0 && this.economy.canAfford(this.getHireCost('waiter'));
+  }
+
+  public hasAffordableUpgradeOrHire(): boolean {
+    if (this.canHireMore('waiter') && this.economy.canAfford(this.getHireCost('waiter'))) {
+      return true;
+    }
+    if (this._chefSpeedLevel < MAX_CHEF_SPEED_LEVEL && this.economy.canAfford(this.getChefSpeedUpgradeCost())) {
+      return true;
+    }
+    if (this._chefTrayLevel < MAX_CHEF_TRAY_LEVEL && this.economy.canAfford(this.getChefTrayUpgradeCost())) {
+      return true;
+    }
+    return (
+      this.waiters.length > 0 &&
+      this._waiterLevel < MAX_WAITER_LEVEL &&
+      this.economy.canAfford(this.getUpgradeCost())
+    );
+  }
+
   public hireStaff(type: StaffType): boolean {
     if (!this.canHireMore(type)) return false;
     if (!this.economy.spend(this.getHireCost(type))) {

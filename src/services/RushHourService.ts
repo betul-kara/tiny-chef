@@ -42,6 +42,14 @@ export class RushHourService implements IRushHourService {
     return Math.min(1, this.charge / CUSTOMERS_TO_TRIGGER);
   }
 
+  public get currentCharge(): number {
+    return this.charge;
+  }
+
+  public get targetCharge(): number {
+    return CUSTOMERS_TO_TRIGGER;
+  }
+
   public getCashMultiplier(): number {
     return this.isActive ? 1.5 : 1;
   }

@@ -101,6 +101,8 @@ export interface IStaffService extends IUpdatable, IChefUpgradeProvider {
   getChefSpeedUpgradeCost(): number;
   getChefTrayUpgradeCost(): number;
   canHireMore(type: StaffType): boolean;
+  canAffordFirstWaiter(): boolean;
+  hasAffordableUpgradeOrHire(): boolean;
   hireStaff(type: StaffType): boolean;
   upgradeStaff(): boolean;
   upgradeChefSpeed(): boolean;

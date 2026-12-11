@@ -18,6 +18,7 @@ export class InputController {
   private readonly customerService: ICustomerService;
   private readonly chefActor: IChefActorService;
   private readonly renderer: CafeSceneRenderer;
+  private downPos: { x: number; y: number } | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -43,6 +44,7 @@ export class InputController {
     this.canvas.addEventListener('pointermove', this.handlePointerMove);
     this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.addEventListener('click', this.handleClick);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('resize', this.handleResize);
   }
@@ -65,6 +67,17 @@ export class InputController {
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 && event.pointerType === 'mouse') return;
+    this.downPos = { x: event.clientX, y: event.clientY };
+  };
+
+  private readonly handleClick = (event: MouseEvent): void => {
+    if (event.button !== 0) return;
+    if (this.downPos) {
+      const dist = Math.hypot(event.clientX - this.downPos.x, event.clientY - this.downPos.y);
+      this.downPos = null;
+      if (dist > 14) return;
+    }
+
     const tile = this.pointerToGrid(event);
     if (!this.gridMap.isInsideBounds(tile)) return;
 
@@ -133,7 +146,7 @@ export class InputController {
     }
   }
 
-  private pointerToGrid(event: PointerEvent): GridPoint {
+  private pointerToGrid(event: { clientX: number; clientY: number }): GridPoint {
     const rect = this.canvas.getBoundingClientRect();
     return this.projector.screenToGrid(event.clientX - rect.left, event.clientY - rect.top);
   }

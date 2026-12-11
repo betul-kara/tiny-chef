@@ -16,6 +16,8 @@ export interface IRushHourService extends IUpdatable {
   readonly isActive: boolean;
   readonly remainingSeconds: number;
   readonly chargeRatio: number;
+  readonly currentCharge: number;
+  readonly targetCharge: number;
   getCashMultiplier(): number;
   getSpawnSpeedMultiplier(): number;
   registerCustomerServed(): void;

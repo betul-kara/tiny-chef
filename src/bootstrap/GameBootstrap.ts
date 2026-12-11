@@ -256,6 +256,7 @@ export class GameBootstrap {
       recipeRepo,
       customers,
       buildService,
+      expansion,
       rushHour,
       boosters,
       cafeStatus,
