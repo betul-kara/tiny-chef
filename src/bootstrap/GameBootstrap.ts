@@ -256,6 +256,7 @@ export class GameBootstrap {
       cooking,
       recipeRepo,
       customers,
+      chefActor,
       buildService,
       expansion,
       rushHour,
@@ -283,6 +284,7 @@ export class GameBootstrap {
       buildService,
       expansion,
       furnitureRepo,
+      furnitureRenderer,
       themeRepo,
       theme,
       reputation,
@@ -293,10 +295,12 @@ export class GameBootstrap {
     new ToastPresenter(eventBus).init();
     new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
 
-    // 8. Start simulation loop
+    // 8. Start simulation loop (simulation pauses cleanly during Decorate & Build mode)
     const loop = new GameLoop(
-      [cooking, customers, staff, chefActor, rushHour, boosters, reputation, particles, hud],
+      [cooking, customers, staff, chefActor, rushHour, boosters, reputation],
+      [particles, hud],
       () => sceneRenderer.render(),
+      () => buildService.isBuildMode,
     );
     loop.start();
     return loop;

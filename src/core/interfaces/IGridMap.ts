@@ -20,4 +20,5 @@ export interface IGridMap {
   moveFurniture(instanceId: string, destination: GridPoint): void;
   removeFurniture(instanceId: string): PlacedFurniture | undefined;
   getAdjacentWalkableTile(target: GridPoint): GridPoint | undefined;
+  findNearestWalkableTile(origin: GridPoint): GridPoint;
 }

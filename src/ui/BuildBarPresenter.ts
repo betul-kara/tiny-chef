@@ -2,7 +2,7 @@ import { ICafeReputationService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IExpansionService } from '../core/interfaces/IFeatureServices';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
-import { IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
+import { IBuildService, IEconomyService, IFurniturePreviewRenderer, ILocalizationService } from '../core/interfaces/IServices';
 import { IThemeRepository, IThemeService, RoomThemeDefinition } from '../core/interfaces/IThemeAndMusic';
 import { FurnitureDefinition } from '../core/types/DomainModels';
 import { FurnitureCategory } from '../core/types/GameEnums';
@@ -26,12 +26,15 @@ export class BuildBarPresenter {
   private readonly tabDecorBtn: HTMLButtonElement;
   private readonly tabWallBtn: HTMLButtonElement;
   private readonly tabFloorBtn: HTMLButtonElement;
+  private readonly pauseBannerEl: HTMLElement;
+  private readonly ambiancePillEl: HTMLElement;
 
   private activeTab: BuildTab = 'kitchen';
 
   private readonly buildService: IBuildService;
   private readonly expansionService: IExpansionService;
   private readonly furnitureRepo: IFurnitureRepository;
+  private readonly previewRenderer: IFurniturePreviewRenderer;
   private readonly themeRepo: IThemeRepository;
   private readonly themeService: IThemeService;
   private readonly reputation: ICafeReputationService;
@@ -43,6 +46,7 @@ export class BuildBarPresenter {
     buildService: IBuildService,
     expansionService: IExpansionService,
     furnitureRepo: IFurnitureRepository,
+    previewRenderer: IFurniturePreviewRenderer,
     themeRepo: IThemeRepository,
     themeService: IThemeService,
     reputation: ICafeReputationService,
@@ -53,6 +57,7 @@ export class BuildBarPresenter {
     this.buildService = buildService;
     this.expansionService = expansionService;
     this.furnitureRepo = furnitureRepo;
+    this.previewRenderer = previewRenderer;
     this.themeRepo = themeRepo;
     this.themeService = themeService;
     this.reputation = reputation;
@@ -72,6 +77,8 @@ export class BuildBarPresenter {
     this.tabDecorBtn = document.getElementById('tab-build-decor') as HTMLButtonElement;
     this.tabWallBtn = document.getElementById('tab-build-wall') as HTMLButtonElement;
     this.tabFloorBtn = document.getElementById('tab-build-floor') as HTMLButtonElement;
+    this.pauseBannerEl = document.getElementById('build-pause-banner') as HTMLElement;
+    this.ambiancePillEl = document.getElementById('build-ambiance-pill') as HTMLElement;
   }
 
   public init(): void {
@@ -139,6 +146,15 @@ export class BuildBarPresenter {
     this.toggleBtn.classList.toggle('is-active', active);
 
     this.panelEl.hidden = !active;
+    this.pauseBannerEl.hidden = !active;
+    if (active) {
+      this.pauseBannerEl.textContent = `⏸ ${this.i18n.t('build.pauseBanner')}`;
+    }
+
+    const patience = Math.round(this.reputation.getPatienceBonusSeconds());
+    const tipPct = Math.round(this.reputation.getAmbianceTipBonusPct());
+    this.ambiancePillEl.textContent = `🌿 ${this.i18n.t('build.ambianceBadge', { patience, tip: tipPct })}`;
+
     this.rotateBtn.textContent = `🔄 ${this.i18n.t('build.rotateHint')}`;
     this.cancelBtn.textContent = `✖ ${this.i18n.t('build.cancel')}`;
     this.rotateBtn.hidden = !this.isFurnitureTab();
@@ -255,12 +271,16 @@ export class BuildBarPresenter {
 
     const subtitleHtml = this.buildSubtitleHtml(def);
 
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.className = 'catalog-thumb';
+    this.previewRenderer.renderThumbnail(thumbCanvas, def.id);
+
     btn.innerHTML = `
-      <span class="catalog-icon">${def.icon}</span>
       <span class="catalog-name">${this.i18n.t(def.nameKey)}</span>
       ${subtitleHtml}
       <span class="${priceClass}">${priceText}</span>
     `;
+    btn.prepend(thumbCanvas);
 
     btn.addEventListener('click', () => {
       this.buildService.selectCatalogItem(def.id);

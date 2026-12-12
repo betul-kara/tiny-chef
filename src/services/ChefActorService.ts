@@ -23,8 +23,8 @@ type ChefTask =
   | { kind: 'start_cook'; stoveId: string; recipeId: string }
   | { kind: 'collect_stove'; stoveId: string }
   | { kind: 'deposit_counter'; counterId: string; recipeId: string; portions: number; isFresh: boolean; stoveId: string }
-  | { kind: 'pickup_plate'; counterId: string; tableId: string; recipeId: string }
-  | { kind: 'deliver_plate'; tableId: string }
+  | { kind: 'pickup_counter'; counterId: string }
+  | { kind: 'deliver_plate'; tableId: string; recipeId: string }
   | { kind: 'clean_table'; tableId: string };
 
 const MAX_QUEUED_TASKS = 3;
@@ -63,7 +63,7 @@ export class ChefActorService implements IChefActorService {
   private activeTask: ChefTask | null = null;
   private readonly queue: ChefTask[] = [];
   private carriedBatch: { recipeId: string; portions: number; isFresh: boolean; stoveId: string } | null = null;
-  private readonly carriedPlates: Array<{ tableId: string; recipeId: string; isFresh: boolean }> = [];
+  private readonly carriedPlates: Array<{ recipeId: string; isFresh: boolean }> = [];
   private cleanElapsed = 0;
   private cleanTotal = 0.6;
   private _lastClickRipple: { col: number; row: number; age: number } | null = null;
@@ -125,8 +125,11 @@ export class ChefActorService implements IChefActorService {
     return this.carriedPlates.map((p) => ({
       recipeId: p.recipeId,
       isFresh: p.isFresh,
-      targetTableId: p.tableId,
     }));
+  }
+
+  public hasCarriedRecipe(recipeId: string): boolean {
+    return this.carriedPlates.some((p) => p.recipeId === recipeId);
   }
 
   public get queuedPreviews(): readonly ChefTaskPreview[] {
@@ -192,6 +195,24 @@ export class ChefActorService implements IChefActorService {
     this.pushTask({ kind: 'collect_stove', stoveId });
   }
 
+  public enqueuePickupFromCounter(counterId: string): void {
+    const counter = this.cooking.getCounter(counterId);
+    if (!counter) return;
+
+    const allTasks = this.activeTask ? [this.activeTask, ...this.queue] : this.queue;
+    const queuedForCounter = allTasks.filter((t) => t.kind === 'pickup_counter' && t.counterId === counterId).length;
+
+    if (counter.isEmpty) {
+      const canReturnToCounter = Boolean(counter.assignedRecipeId && this.hasCarriedRecipe(counter.assignedRecipeId));
+      if (!canReturnToCounter || queuedForCounter >= 1) return;
+      this.pushTask({ kind: 'pickup_counter', counterId });
+      return;
+    }
+
+    if (counter.stock && queuedForCounter >= counter.stock.portions) return;
+    this.pushTask({ kind: 'pickup_counter', counterId });
+  }
+
   public enqueueServeOrCleanTable(tableId: string): void {
     const table = this.customers.getTable(tableId);
     if (!table) return;
@@ -207,23 +228,31 @@ export class ChefActorService implements IChefActorService {
     const waiting = this.customers.getWaitingCustomerAtTable(tableId);
     if (!waiting) return;
 
-    const alreadyCarryingForTable = this.carriedPlates.some((p) => p.tableId === tableId);
-    const counter = this.cooking.findCounterWithExactRecipe(waiting.desiredRecipeId);
-    if (!alreadyCarryingForTable && !counter) {
+    if (this.hasQueuedTaskFor('deliver_plate', tableId)) return;
+
+    if (!this.hasUncommittedSupplyFor(waiting.desiredRecipeId)) {
       this.audio.playError();
       const wanted = this.recipeRepo.getById(waiting.desiredRecipeId);
       const recipeName = wanted ? this.i18n.t(wanted.nameKey) : waiting.desiredRecipeId;
-      this.eventBus.emit('ui:toast', {
-        message: this.i18n.t('toast.wrongDishMissing', { recipe: recipeName }),
-        tone: 'warning',
-      });
+      const counter = this.cooking.findCounterWithExactRecipe(waiting.desiredRecipeId);
+      if (counter) {
+        this.eventBus.emit('vfx:bounce', { instanceId: counter.furnitureId });
+        this.eventBus.emit('ui:toast', {
+          message: this.i18n.t('toast.pickUpFromCounterFirst', { recipe: recipeName }),
+          tone: 'warning',
+        });
+      } else {
+        this.eventBus.emit('ui:toast', {
+          message: this.i18n.t('toast.wrongDishMissing', { recipe: recipeName }),
+          tone: 'warning',
+        });
+      }
       return;
     }
 
-    if (this.hasQueuedTaskFor('deliver_plate', tableId)) return;
     table.claimedByWaiterId = 'chef';
     this.eventBus.emit('chef:claimedTable', { tableId });
-    this.pushTask({ kind: 'deliver_plate', tableId });
+    this.pushTask({ kind: 'deliver_plate', tableId, recipeId: waiting.desiredRecipeId });
   }
 
   public cancelTasksForFurniture(furnitureId: string): void {
@@ -280,14 +309,16 @@ export class ChefActorService implements IChefActorService {
 
   private subscribeLifecycleEvents(): void {
     this.eventBus.on('build:modeChanged', ({ active }) => {
-      if (active) this.clearAllTasksForBuildMode();
+      if (active) {
+        this.clearAllTasksForBuildMode();
+      } else if (!this.gridMap.isWalkable(this.mover.currentGridPoint)) {
+        this.mover.teleport(this.gridMap.findNearestWalkableTile(this.mover.currentGridPoint));
+      }
     });
     this.eventBus.on('customer:walkedOut', ({ tableId }) => {
-      this.returnCarriedPlateForTable(tableId);
-      this.cancelTasksForFurniture(tableId);
+      this.cancelServeTasksForTable(tableId);
     });
     this.eventBus.on('customer:served', ({ tableId }) => {
-      this.returnCarriedPlateForTable(tableId);
       this.cancelServeTasksForTable(tableId);
     });
     this.eventBus.on('table:cleaned', ({ tableId }) => {
@@ -353,11 +384,6 @@ export class ChefActorService implements IChefActorService {
       return;
     }
 
-    if (task.kind === 'deliver_plate') {
-      this.beginDeliverOrPickupTask(task.tableId);
-      return;
-    }
-
     const targetPos = this.resolveTaskTargetPos(task);
     if (!targetPos) {
       this.releaseClaimForTask(task);
@@ -389,57 +415,20 @@ export class ChefActorService implements IChefActorService {
     }
   }
 
-  private beginDeliverOrPickupTask(tableId: string): void {
-    const carryingAlready = this.carriedPlates.some((p) => p.tableId === tableId);
-    if (carryingAlready) {
-      const tableItem = this.gridMap.getFurnitureById(tableId);
-      const walkSpot = tableItem ? this.findFreeAdjacentTile(tableItem.position) : undefined;
-      if (!walkSpot) {
-        this.returnCarriedPlateForTable(tableId);
-        this.releaseTableClaim(tableId);
-        return;
+  private hasUncommittedSupplyFor(recipeId: string): boolean {
+    let supply = this.carriedPlates.filter((p) => p.recipeId === recipeId).length;
+    const allTasks = this.activeTask ? [this.activeTask, ...this.queue] : this.queue;
+    for (const task of allTasks) {
+      if (task.kind === 'pickup_counter') {
+        const c = this.cooking.getCounter(task.counterId);
+        if (c && !c.isEmpty && c.stock?.recipeId === recipeId) {
+          supply += 1;
+        }
+      } else if (task.kind === 'deliver_plate' && task.recipeId === recipeId) {
+        supply -= 1;
       }
-      const path = this.pathfinder.findPath(this.mover.currentGridPoint, walkSpot);
-      this.activeTask = { kind: 'deliver_plate', tableId };
-      if (path.length > 0) {
-        this.mover.setPath(path);
-      } else {
-        this.handleArrivedAtTaskTarget();
-      }
-      return;
     }
-
-    const waiting = this.customers.getWaitingCustomerAtTable(tableId);
-    if (!waiting) {
-      this.releaseTableClaim(tableId);
-      return;
-    }
-
-    const counter = this.cooking.findCounterWithExactRecipe(waiting.desiredRecipeId);
-    const counterItem = counter ? this.gridMap.getFurnitureById(counter.furnitureId) : undefined;
-    const walkSpot = counterItem ? this.findFreeAdjacentTile(counterItem.position) : undefined;
-    if (!counter || !walkSpot) {
-      this.releaseTableClaim(tableId);
-      return;
-    }
-
-    const path = this.pathfinder.findPath(this.mover.currentGridPoint, walkSpot);
-    if (path.length === 0 && !this.mover.currentGridPoint.equals(walkSpot)) {
-      this.releaseTableClaim(tableId);
-      return;
-    }
-
-    this.activeTask = {
-      kind: 'pickup_plate',
-      counterId: counter.furnitureId,
-      tableId,
-      recipeId: waiting.desiredRecipeId,
-    };
-    if (path.length > 0) {
-      this.mover.setPath(path);
-    } else {
-      this.handleArrivedAtTaskTarget();
-    }
+    return supply > 0;
   }
 
   private handleArrivedAtTaskTarget(): void {
@@ -491,13 +480,15 @@ export class ChefActorService implements IChefActorService {
       return;
     }
 
-    if (task.kind === 'pickup_plate') {
-      this.handleArrivedAtPickupCounter(task);
+    if (task.kind === 'pickup_counter') {
+      this.handleArrivedAtCounter(task.counterId);
+      this.activeTask = null;
+      this.startNextQueuedTask();
       return;
     }
 
     if (task.kind === 'deliver_plate') {
-      this.finishDeliverPlate(task.tableId);
+      this.finishDeliverPlate(task.tableId, task.recipeId);
       this.activeTask = null;
       this.startNextQueuedTask();
       return;
@@ -515,62 +506,60 @@ export class ChefActorService implements IChefActorService {
     }
   }
 
-  private handleArrivedAtPickupCounter(task: Extract<ChefTask, { kind: 'pickup_plate' }>): void {
-    const waiting = this.customers.getWaitingCustomerAtTable(task.tableId);
-    const dish = waiting ? this.cooking.takePortionFromCounter(task.counterId) : null;
-    this.activeTask = null;
+  private handleArrivedAtCounter(counterId: string): void {
+    const counter = this.cooking.getCounter(counterId);
+    if (!counter) return;
 
-    if (!waiting || !dish) {
-      if (dish) this.cooking.returnPortionToCounter(dish.recipeId, dish.isFresh);
-      this.releaseTableClaim(task.tableId);
-      this.startNextQueuedTask();
+    const trayCap = this.upgrades.getChefTrayCapacity();
+    if (counter.isEmpty) {
+      if (counter.assignedRecipeId) {
+        const idx = this.carriedPlates.findIndex((p) => p.recipeId === counter.assignedRecipeId);
+        if (idx !== -1) {
+          const [returned] = this.carriedPlates.splice(idx, 1);
+          if (counter.addStock(returned.recipeId, 1, returned.isFresh)) {
+            this.emitCounterReturnFeedback(counterId);
+          } else {
+            this.carriedPlates.splice(idx, 0, returned);
+          }
+        }
+      }
       return;
     }
 
-    this.carriedPlates.push({
-      tableId: task.tableId,
-      recipeId: dish.recipeId,
-      isFresh: dish.isFresh,
-    });
-
-    // Multi-Plate Tray Optimization: also grab plates from same counter or queue next pickup
-    const trayCap = this.upgrades.getChefTrayCapacity();
-    for (const queued of this.queue) {
-      if (this.carriedPlates.length >= trayCap) break;
-      if (queued.kind !== 'deliver_plate') continue;
-      if (this.carriedPlates.some((p) => p.tableId === queued.tableId)) continue;
-
-      const qGuest = this.customers.getWaitingCustomerAtTable(queued.tableId);
-      const c = this.cooking.getCounter(task.counterId);
-      if (qGuest && c && !c.isEmpty && c.stock?.recipeId === qGuest.desiredRecipeId) {
-        const extra = this.cooking.takePortionFromCounter(task.counterId);
-        if (extra) {
-          this.carriedPlates.push({
-            tableId: queued.tableId,
-            recipeId: extra.recipeId,
-            isFresh: extra.isFresh,
-          });
+    if (this.carriedPlates.length >= trayCap) {
+      const stockedId = counter.stock?.recipeId;
+      const sameIdx = stockedId ? this.carriedPlates.findIndex((p) => p.recipeId === stockedId) : -1;
+      if (sameIdx !== -1) {
+        const [returned] = this.carriedPlates.splice(sameIdx, 1);
+        if (counter.addStock(returned.recipeId, 1, returned.isFresh)) {
+          this.emitCounterReturnFeedback(counterId);
+        } else {
+          this.carriedPlates.splice(sameIdx, 0, returned);
         }
+        return;
+      }
+
+      const oldest = this.carriedPlates.shift();
+      if (oldest) {
+        this.cooking.returnPortionToCounter(oldest.recipeId, oldest.isFresh);
       }
     }
 
-    // If tray still has room & next queued task is a table delivery needing another counter, stop by it first
-    const nextTask = this.queue[0];
-    if (
-      this.carriedPlates.length < trayCap &&
-      nextTask?.kind === 'deliver_plate' &&
-      !this.carriedPlates.some((p) => p.tableId === nextTask.tableId)
-    ) {
-      this.queue.unshift({ kind: 'deliver_plate', tableId: task.tableId });
-      this.startNextQueuedTask();
-      return;
-    }
-
-    this.beginDeliverOrPickupTask(task.tableId);
+    const dish = this.cooking.takePortionFromCounter(counterId);
+    if (!dish) return;
+    this.carriedPlates.push({ recipeId: dish.recipeId, isFresh: dish.isFresh });
+    this.audio.playClick();
+    this.eventBus.emit('vfx:bounce', { instanceId: counterId });
   }
 
-  private finishDeliverPlate(tableId: string): void {
-    const idx = this.carriedPlates.findIndex((p) => p.tableId === tableId);
+  private emitCounterReturnFeedback(counterId: string): void {
+    this.audio.playClick();
+    this.eventBus.emit('vfx:bounce', { instanceId: counterId });
+    this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.plateReturned'), tone: 'info' });
+  }
+
+  private finishDeliverPlate(tableId: string, recipeId: string): void {
+    const idx = this.carriedPlates.findIndex((p) => p.recipeId === recipeId);
     if (idx !== -1) {
       const [plate] = this.carriedPlates.splice(idx, 1);
       const delivered = this.customers.deliverDishToTable(tableId, plate.recipeId, plate.isFresh);
@@ -584,14 +573,6 @@ export class ChefActorService implements IChefActorService {
   private finishCleanTable(tableId: string): void {
     this.customers.cleanTable(tableId);
     this.releaseTableClaim(tableId);
-  }
-
-  private returnCarriedPlateForTable(tableId: string): void {
-    const idx = this.carriedPlates.findIndex((p) => p.tableId === tableId);
-    if (idx !== -1) {
-      const [plate] = this.carriedPlates.splice(idx, 1);
-      this.cooking.returnPortionToCounter(plate.recipeId, plate.isFresh);
-    }
   }
 
   private pruneInvalidTasks(): void {
@@ -619,8 +600,13 @@ export class ChefActorService implements IChefActorService {
       case 'collect_stove':
         return Boolean(this.cooking.getStove(task.stoveId)?.isReady);
       case 'deposit_counter':
-        return true;
-      case 'pickup_plate':
+        return Boolean(this.gridMap.getFurnitureById(task.counterId));
+      case 'pickup_counter': {
+        const counter = this.cooking.getCounter(task.counterId);
+        if (!counter) return false;
+        if (!counter.isEmpty) return true;
+        return Boolean(counter.assignedRecipeId && this.hasCarriedRecipe(counter.assignedRecipeId));
+      }
       case 'deliver_plate':
         return Boolean(this.customers.getWaitingCustomerAtTable(task.tableId));
       case 'clean_table':
@@ -629,16 +615,11 @@ export class ChefActorService implements IChefActorService {
   }
 
   private abortSingleTask(task: ChefTask): void {
-    if (task.kind === 'pickup_plate' || task.kind === 'deliver_plate') {
-      this.returnCarriedPlateForTable(task.tableId);
-    }
     this.releaseClaimForTask(task);
   }
 
   private cancelServeTasksForTable(tableId: string): void {
-    this.cancelMatchingTasks(
-      (t) => (t.kind === 'pickup_plate' || t.kind === 'deliver_plate') && t.tableId === tableId,
-    );
+    this.cancelMatchingTasks((t) => t.kind === 'deliver_plate' && t.tableId === tableId);
   }
 
   private cancelCleanTasksForTable(tableId: string): void {
@@ -672,7 +653,7 @@ export class ChefActorService implements IChefActorService {
       case 'collect_stove':
         return this.gridMap.getFurnitureById(task.stoveId)?.position;
       case 'deposit_counter':
-      case 'pickup_plate':
+      case 'pickup_counter':
         return this.gridMap.getFurnitureById(task.counterId)?.position;
       case 'deliver_plate':
       case 'clean_table':
@@ -694,8 +675,8 @@ export class ChefActorService implements IChefActorService {
         return task.stoveId === furnitureId;
       case 'deposit_counter':
         return task.counterId === furnitureId || task.stoveId === furnitureId;
-      case 'pickup_plate':
-        return task.counterId === furnitureId || task.tableId === furnitureId;
+      case 'pickup_counter':
+        return task.counterId === furnitureId;
       case 'deliver_plate':
       case 'clean_table':
         return task.tableId === furnitureId;
@@ -703,7 +684,7 @@ export class ChefActorService implements IChefActorService {
   }
 
   private releaseClaimForTask(task: ChefTask): void {
-    if (task.kind === 'deliver_plate' || task.kind === 'clean_table' || task.kind === 'pickup_plate') {
+    if (task.kind === 'deliver_plate' || task.kind === 'clean_table') {
       this.releaseTableClaim(task.tableId);
     }
   }

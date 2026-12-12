@@ -45,9 +45,24 @@ export class InputController {
     this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
     this.canvas.addEventListener('click', this.handleClick);
+    this.canvas.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('resize', this.handleResize);
   }
+
+  private readonly handleContextMenu = (event: MouseEvent): void => {
+    event.preventDefault();
+    if (this.buildService.isBuildMode) {
+      this.buildService.rotatePreview();
+      return;
+    }
+    const tile = this.pointerToGrid(event);
+    if (!this.gridMap.isInsideBounds(tile)) return;
+    const item = this.gridMap.getFurnitureAt(tile);
+    if (item && item.category === FurnitureCategory.Counter) {
+      this.cookingService.handleCounterClick(item.instanceId);
+    }
+  };
 
   private readonly handleResize = (): void => {
     this.renderer.resize();
@@ -123,7 +138,15 @@ export class InputController {
         return;
       }
       if (item.category === FurnitureCategory.Counter) {
-        this.cookingService.handleCounterClick(item.instanceId);
+        const counter = this.cookingService.getCounter(item.instanceId);
+        if (
+          counter &&
+          (!counter.isEmpty || (counter.assignedRecipeId && this.chefActor.hasCarriedRecipe(counter.assignedRecipeId)))
+        ) {
+          this.chefActor.enqueuePickupFromCounter(item.instanceId);
+        } else {
+          this.cookingService.handleCounterClick(item.instanceId);
+        }
         return;
       }
       if (item.category === FurnitureCategory.Table) {

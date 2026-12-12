@@ -81,6 +81,60 @@ export class IsoDrawHelpers {
   }
 
   /**
+   * Draws an arbitrary 2:1 isometric rectangular prism centered at (cx, cy),
+   * allowing crisp asymmetric furniture (sofas, armchairs, counters, pianos, troughs).
+   */
+  public static drawIsoPrism(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    lenRight: number,
+    lenLeft: number,
+    height: number,
+    topFill: string,
+    leftFill: string,
+    rightFill: string,
+    stroke = '#3a2a22',
+    lineWidth = 1.2,
+  ): void {
+    const rx = lenRight * 2;
+    const ry = lenRight;
+    const lx = -lenLeft * 2;
+    const ly = lenLeft;
+
+    const top = { x: cx - (rx + lx) * 0.5, y: cy - (ry + ly) * 0.5 };
+    const right = { x: top.x + rx, y: top.y + ry };
+    const bottom = { x: right.x + lx, y: right.y + ly };
+    const left = { x: top.x + lx, y: top.y + ly };
+
+    const topT = { x: top.x, y: top.y - height };
+    const rightT = { x: right.x, y: right.y - height };
+    const bottomT = { x: bottom.x, y: bottom.y - height };
+    const leftT = { x: left.x, y: left.y - height };
+
+    const drawQuad = (pts: readonly ScreenPoint[], fill: string): void => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (lineWidth > 0) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+    };
+
+    drawQuad([leftT, bottomT, bottom, left], leftFill);
+    drawQuad([bottomT, rightT, right, bottom], rightFill);
+    drawQuad([topT, rightT, bottomT, leftT], topFill);
+  }
+
+  /**
    * Draws an isometric quad strictly flush on the FRONT-RIGHT face of an isoBox(center, width, depth, ...).
    * u spans 0 (front corner) to 1 (right corner); hBottom..hTop are pixel heights from center.y.
    */

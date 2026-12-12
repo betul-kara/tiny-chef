@@ -701,6 +701,46 @@ body {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+.build-pause-banner {
+  position: fixed;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(74, 46, 27, 0.94);
+  color: #fef3c7;
+  border: 2px solid #f59e0b;
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  z-index: 15;
+  pointer-events: none;
+  box-shadow: var(--shadow-soft);
+  white-space: nowrap;
+}
+
+.build-pause-banner[hidden] {
+  display: none;
+}
+
+.build-ambiance-pill {
+  background: #ecfdf5;
+  border: 1.5px solid #16a34a;
+  color: #065f46;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.catalog-thumb {
+  width: 56px;
+  height: 44px;
+  display: block;
 }
 
 .tab-btn.is-active {

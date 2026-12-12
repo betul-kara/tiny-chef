@@ -67,8 +67,10 @@ export interface IChefActorService extends IUpdatable {
   readonly queuedPreviews: readonly ChefTaskPreview[];
   readonly lastClickRipple: ClickRippleState | null;
   moveToTile(tile: GridPoint): void;
+  hasCarriedRecipe(recipeId: string): boolean;
   enqueueCook(stoveId: string, recipeId: string): boolean;
   enqueueCollectStove(stoveId: string): void;
+  enqueuePickupFromCounter(counterId: string): void;
   enqueueServeOrCleanTable(tableId: string): void;
   cancelTasksForFurniture(furnitureId: string): void;
 }

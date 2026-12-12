@@ -66,6 +66,19 @@ export class StaffService implements IStaffService {
     this.i18n = i18n;
 
     this.eventBus.on('chef:claimedTable', ({ tableId }) => this.yieldTableToChef(tableId));
+    this.eventBus.on('build:modeChanged', ({ active }) => {
+      if (active) {
+        for (const waiter of this.waiters) {
+          this.abortWaiterTask(waiter);
+        }
+      } else {
+        for (const waiter of this.waiters) {
+          if (!this.gridMap.isWalkable(waiter.mover.currentGridPoint)) {
+            waiter.mover.teleport(this.gridMap.findNearestWalkableTile(waiter.mover.currentGridPoint));
+          }
+        }
+      }
+    });
   }
 
   public get waiterLevel(): number {

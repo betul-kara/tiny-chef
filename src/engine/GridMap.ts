@@ -115,4 +115,28 @@ export class GridMap implements IGridMap {
     }
     return undefined;
   }
+
+  public findNearestWalkableTile(origin: GridPoint): GridPoint {
+    const clamped = new GridPoint(
+      Math.max(0, Math.min(this._cols - 1, origin.col)),
+      Math.max(0, Math.min(this._rows - 1, origin.row)),
+    );
+    if (this.isWalkable(clamped)) return clamped;
+
+    const visited = new Set<string>([clamped.toKey()]);
+    const queue: GridPoint[] = [clamped];
+    while (queue.length > 0) {
+      const current = queue.shift() as GridPoint;
+      for (const [dc, dr] of CARDINAL_OFFSETS) {
+        const next = current.offset(dc, dr);
+        if (!this.isInsideBounds(next)) continue;
+        const key = next.toKey();
+        if (visited.has(key)) continue;
+        if (this.isWalkable(next)) return next;
+        visited.add(key);
+        queue.push(next);
+      }
+    }
+    return this._entranceTile;
+  }
 }

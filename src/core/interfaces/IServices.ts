@@ -92,3 +92,7 @@ export interface IBuildService {
   serializeInventory(): Record<string, number>;
   hydrateInventory(data: Record<string, number>): void;
 }
+
+export interface IFurniturePreviewRenderer {
+  renderThumbnail(canvas: HTMLCanvasElement, definitionId: string): void;
+}

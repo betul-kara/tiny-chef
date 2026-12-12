@@ -11,6 +11,7 @@ import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICounterStorage, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { CustomerState } from '../core/types/GameEnums';
+import { GridPoint } from '../core/types/GridPoint';
 import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
 import { TableEntity } from '../entities/TableEntity';
 
@@ -77,6 +78,10 @@ export class CustomerService implements ICustomerService {
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
+
+    this.eventBus.on('build:modeChanged', ({ active }) => {
+      if (!active) this.reconcileAfterLayoutChange();
+    });
   }
 
   public registerTable(furnitureId: string): void {
@@ -395,6 +400,83 @@ export class CustomerService implements ICustomerService {
       if (table.isAvailableForGuest) return table;
     }
     return undefined;
+  }
+
+  private reconcileAfterLayoutChange(): void {
+    const usedSeatKeys = new Set<string>();
+
+    for (const customer of Array.from(this.customers.values())) {
+      if (customer.state === CustomerState.WaitingForFood || customer.state === CustomerState.Eating) {
+        const tableItem = this.gridMap.getFurnitureById(customer.tableId);
+        const seatTile = tableItem ? this.findAvailableSeatTile(tableItem.position, usedSeatKeys) : undefined;
+        if (!seatTile) {
+          this.tables.get(customer.tableId)?.vacateClean();
+          this.customers.delete(customer.id);
+          continue;
+        }
+        usedSeatKeys.add(seatTile.toKey());
+        customer.mover.teleport(seatTile);
+        continue;
+      }
+
+      if (customer.state === CustomerState.WalkingToTable) {
+        if (!this.gridMap.isWalkable(customer.mover.currentGridPoint)) {
+          customer.mover.teleport(this.gridMap.findNearestWalkableTile(customer.mover.currentGridPoint));
+        }
+        const tableItem = this.gridMap.getFurnitureById(customer.tableId);
+        const seatTile = tableItem ? this.findAvailableSeatTile(tableItem.position, usedSeatKeys) : undefined;
+        if (!seatTile) {
+          this.tables.get(customer.tableId)?.vacateClean();
+          this.customers.delete(customer.id);
+          continue;
+        }
+        usedSeatKeys.add(seatTile.toKey());
+        if (customer.mover.currentGridPoint.equals(seatTile)) {
+          customer.mover.clearPath();
+          customer.startWaiting();
+        } else {
+          const path = this.pathfinder.findPath(customer.mover.currentGridPoint, seatTile);
+          if (path.length > 0) {
+            customer.mover.setPath(path);
+          } else {
+            customer.mover.teleport(seatTile);
+            customer.startWaiting();
+          }
+        }
+        continue;
+      }
+
+      if (customer.state === CustomerState.Leaving) {
+        if (!this.gridMap.isWalkable(customer.mover.currentGridPoint)) {
+          customer.mover.teleport(this.gridMap.findNearestWalkableTile(customer.mover.currentGridPoint));
+        }
+        const exitPath = this.pathfinder.findPath(customer.mover.currentGridPoint, this.gridMap.entranceTile);
+        if (exitPath.length > 0) {
+          customer.mover.setPath(exitPath);
+        } else {
+          this.customers.delete(customer.id);
+        }
+      }
+    }
+  }
+
+  private findAvailableSeatTile(
+    tablePos: GridPoint,
+    usedSeatKeys: Set<string>,
+  ): GridPoint | undefined {
+    const offsets: readonly [number, number][] = [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+    ];
+    for (const [dc, dr] of offsets) {
+      const candidate = tablePos.offset(dc, dr);
+      if (this.gridMap.isWalkable(candidate) && !usedSeatKeys.has(candidate.toKey())) {
+        return candidate;
+      }
+    }
+    return this.gridMap.getAdjacentWalkableTile(tablePos);
   }
 
   /**

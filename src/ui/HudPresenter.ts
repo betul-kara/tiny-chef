@@ -1,6 +1,7 @@
 import {
   ICafeReputationService,
   ICafeStatusService,
+  IChefActorService,
   IFeatureUnlockService,
 } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
@@ -42,6 +43,7 @@ export class HudPresenter implements IUpdatable {
   private readonly cooking: ICookingService;
   private readonly recipeRepo: IRecipeRepository;
   private readonly customers: ICustomerService;
+  private readonly chefActor: IChefActorService;
   private readonly buildService: IBuildService;
   private readonly expansion: IExpansionService;
   private readonly rushHour: IRushHourService;
@@ -100,6 +102,7 @@ export class HudPresenter implements IUpdatable {
     cooking: ICookingService,
     recipeRepo: IRecipeRepository,
     customers: ICustomerService,
+    chefActor: IChefActorService,
     buildService: IBuildService,
     expansion: IExpansionService,
     rushHour: IRushHourService,
@@ -119,6 +122,7 @@ export class HudPresenter implements IUpdatable {
     this.cooking = cooking;
     this.recipeRepo = recipeRepo;
     this.customers = customers;
+    this.chefActor = chefActor;
     this.buildService = buildService;
     this.expansion = expansion;
     this.rushHour = rushHour;
@@ -615,7 +619,12 @@ export class HudPresenter implements IUpdatable {
         return 'hint.openingStep1Brew';
       }
       if (!this.cafeStatus.isOpen) return 'hint.openingStep3Open';
-      if (this.customers.getWaitingCustomers().length > 0) return 'hint.serveFirstGuest';
+      const firstWaiting = this.customers.getWaitingCustomers()[0];
+      if (firstWaiting) {
+        return this.chefActor.hasCarriedRecipe(firstWaiting.desiredRecipeId)
+          ? 'hint.serveFirstGuest'
+          : 'hint.pickupFirstGuest';
+      }
       return 'hint.waitingFirstGuest';
     }
 
@@ -626,10 +635,13 @@ export class HudPresenter implements IUpdatable {
 
     if (stoves.some((s) => s.isReady)) return 'hint.collectStove';
 
-    const canServeMatch = this.customers
-      .getWaitingCustomers()
-      .some((c) => Boolean(this.cooking.findCounterWithExactRecipe(c.desiredRecipeId)));
-    if (canServeMatch) return 'hint.serveCustomer';
+    const waitingList = this.customers.getWaitingCustomers();
+    if (waitingList.some((c) => this.chefActor.hasCarriedRecipe(c.desiredRecipeId))) {
+      return 'hint.serveCustomer';
+    }
+    if (waitingList.some((c) => Boolean(this.cooking.findCounterWithExactRecipe(c.desiredRecipeId)))) {
+      return 'hint.pickupFromCounter';
+    }
 
     if (this.customers.findDirtyTable() && this.staff.getWaiters().length === 0) {
       return 'hint.cleanTable';

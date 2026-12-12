@@ -169,7 +169,15 @@ export class CafeSceneRenderer {
 
     if (this.cafeStatus.isOpen) {
       const waiting = this.customerService.findWaitingCustomer();
-      if (waiting) return waiting.mover.position;
+      if (waiting) {
+        if (!this.chefActor.hasCarriedRecipe(waiting.desiredRecipeId)) {
+          const counter = this.cookingService.findCounterWithExactRecipe(waiting.desiredRecipeId);
+          if (counter) {
+            return this.gridMap.getFurnitureById(counter.furnitureId)?.position ?? null;
+          }
+        }
+        return waiting.mover.position;
+      }
     }
 
     return null;
@@ -263,24 +271,26 @@ export class CafeSceneRenderer {
       });
     }
 
-    // Live moving Tiny Chef avatar
-    queue.push({
-      depth: this.chefActor.position.col + this.chefActor.position.row + 0.12,
-      draw: (c) => this.characterRenderer.renderChef(c, this.elapsedSec),
-    });
-
-    for (const customer of this.customerService.getCustomers()) {
+    if (!this.buildService.isBuildMode) {
+      // Live moving Tiny Chef avatar, guests, and staff are hidden cleanly while decorating
       queue.push({
-        depth: customer.mover.position.col + customer.mover.position.row + 0.1,
-        draw: (c) => this.characterRenderer.renderCustomer(c, customer, this.elapsedSec),
+        depth: this.chefActor.position.col + this.chefActor.position.row + 0.12,
+        draw: (c) => this.characterRenderer.renderChef(c, this.elapsedSec),
       });
-    }
 
-    for (const waiter of this.staffService.getWaiters()) {
-      queue.push({
-        depth: waiter.mover.position.col + waiter.mover.position.row + 0.12,
-        draw: (c) => this.characterRenderer.renderWaiter(c, waiter, this.elapsedSec),
-      });
+      for (const customer of this.customerService.getCustomers()) {
+        queue.push({
+          depth: customer.mover.position.col + customer.mover.position.row + 0.1,
+          draw: (c) => this.characterRenderer.renderCustomer(c, customer, this.elapsedSec),
+        });
+      }
+
+      for (const waiter of this.staffService.getWaiters()) {
+        queue.push({
+          depth: waiter.mover.position.col + waiter.mover.position.row + 0.12,
+          draw: (c) => this.characterRenderer.renderWaiter(c, waiter, this.elapsedSec),
+        });
+      }
     }
 
     queue.sort((a, b) => a.depth - b.depth);

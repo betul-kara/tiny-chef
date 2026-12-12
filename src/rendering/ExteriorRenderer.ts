@@ -240,53 +240,6 @@ export class ExteriorRenderer {
     ctx.restore();
   }
 
-  private drawIsoPrism(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    cy: number,
-    lenRight: number,
-    lenLeft: number,
-    height: number,
-    topFill: string,
-    leftFill: string,
-    rightFill: string,
-    stroke: string,
-  ): void {
-    const rx = lenRight * 2;
-    const ry = lenRight;
-    const lx = -lenLeft * 2;
-    const ly = lenLeft;
-
-    const top = { x: cx - (rx + lx) * 0.5, y: cy - (ry + ly) * 0.5 };
-    const right = { x: top.x + rx, y: top.y + ry };
-    const bottom = { x: right.x + lx, y: right.y + ly };
-    const left = { x: top.x + lx, y: top.y + ly };
-
-    const topT = { x: top.x, y: top.y - height };
-    const rightT = { x: right.x, y: right.y - height };
-    const bottomT = { x: bottom.x, y: bottom.y - height };
-    const leftT = { x: left.x, y: left.y - height };
-
-    const fillAndStrokeQuad = (pts: readonly { x: number; y: number }[], fill: string): void => {
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      ctx.lineTo(pts[1].x, pts[1].y);
-      ctx.lineTo(pts[2].x, pts[2].y);
-      ctx.lineTo(pts[3].x, pts[3].y);
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.2;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-    };
-
-    fillAndStrokeQuad([leftT, bottomT, bottom, left], leftFill);
-    fillAndStrokeQuad([bottomT, rightT, right, bottom], rightFill);
-    fillAndStrokeQuad([topT, rightT, bottomT, leftT], topFill);
-  }
-
   private drawIsoBench(
     ctx: CanvasRenderingContext2D,
     col: number,
@@ -305,15 +258,15 @@ export class ExteriorRenderer {
     ctx.fill();
 
     if (!alongLeftSide) {
-      this.drawIsoPrism(ctx, -9, -4.5, 1.6, 5.2, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
-      this.drawIsoPrism(ctx, 9, 4.5, 1.6, 5.2, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
-      this.drawIsoPrism(ctx, 0, -5, 14, 5.5, 3.5, '#e59838', '#c26d18', '#9a4e12', '#451a03');
-      this.drawIsoPrism(ctx, 3.8, -10.4, 14, 1.6, 8, '#d97706', '#b45309', '#78350f', '#451a03');
+      IsoDrawHelpers.drawIsoPrism(ctx, -9, -4.5, 1.6, 5.2, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
+      IsoDrawHelpers.drawIsoPrism(ctx, 9, 4.5, 1.6, 5.2, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
+      IsoDrawHelpers.drawIsoPrism(ctx, 0, -5, 14, 5.5, 3.5, '#e59838', '#c26d18', '#9a4e12', '#451a03');
+      IsoDrawHelpers.drawIsoPrism(ctx, 3.8, -10.4, 14, 1.6, 8, '#d97706', '#b45309', '#78350f', '#451a03');
     } else {
-      this.drawIsoPrism(ctx, 9, -4.5, 5.2, 1.6, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
-      this.drawIsoPrism(ctx, -9, 4.5, 5.2, 1.6, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
-      this.drawIsoPrism(ctx, 0, -5, 5.5, 14, 3.5, '#e59838', '#c26d18', '#9a4e12', '#451a03');
-      this.drawIsoPrism(ctx, 3.8, -6.6, 1.6, 14, 8, '#d97706', '#b45309', '#78350f', '#451a03');
+      IsoDrawHelpers.drawIsoPrism(ctx, 9, -4.5, 5.2, 1.6, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
+      IsoDrawHelpers.drawIsoPrism(ctx, -9, 4.5, 5.2, 1.6, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
+      IsoDrawHelpers.drawIsoPrism(ctx, 0, -5, 5.5, 14, 3.5, '#e59838', '#c26d18', '#9a4e12', '#451a03');
+      IsoDrawHelpers.drawIsoPrism(ctx, 3.8, -6.6, 1.6, 14, 8, '#d97706', '#b45309', '#78350f', '#451a03');
     }
 
     ctx.restore();
@@ -331,8 +284,8 @@ export class ExteriorRenderer {
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
 
-    this.drawIsoPrism(ctx, 0, 0, 4.2, 10.5, 8, '#f5ebe0', '#d6a87c', '#b07d4f', '#5c3a21');
-    this.drawIsoPrism(ctx, 0, -8, 3.0, 9.0, 0.8, '#6b3e26', '#6b3e26', '#6b3e26', '#4a2a18');
+    IsoDrawHelpers.drawIsoPrism(ctx, 0, 0, 4.2, 10.5, 8, '#f5ebe0', '#d6a87c', '#b07d4f', '#5c3a21');
+    IsoDrawHelpers.drawIsoPrism(ctx, 0, -8, 3.0, 9.0, 0.8, '#6b3e26', '#6b3e26', '#6b3e26', '#4a2a18');
 
     for (const t of [-3, -1, 1, 3]) {
       const dx = -t * 2;

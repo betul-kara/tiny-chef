@@ -146,18 +146,18 @@ export class CharacterRenderer {
     ctx: CanvasRenderingContext2D,
     items: ReadonlyArray<{ readonly recipeId: string }>,
   ): void {
-    const trayWidth = items.length > 1 ? 15 : 11;
-    ctx.fillStyle = '#cbd5e1';
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 1.2;
+    const trayWidth = items.length > 1 ? 16 : 12.5;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(15, -26, trayWidth, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(15, -26, trayWidth, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     for (let i = 0; i < items.length; i += 1) {
-      const offsetX = (i - (items.length - 1) * 0.5) * 9;
-      DishIconRenderer.drawDish(ctx, items[i].recipeId, 15 + offsetX, -32 - (i % 2) * 3, 0.65, false);
+      const offsetX = (i - (items.length - 1) * 0.5) * 9.5;
+      DishIconRenderer.drawDish(ctx, items[i].recipeId, 15 + offsetX, -32.5 - (i % 2) * 3, 0.78, false);
     }
   }
 
@@ -262,7 +262,27 @@ export class CharacterRenderer {
   }
 
   private drawOrderBubble(ctx: CanvasRenderingContext2D, x: number, y: number, customer: CustomerEntity): void {
-    IsoDrawHelpers.drawRoundedPill(ctx, x, y, 46, 36, 13, '#ffffff', '#3a2a22');
+    const hasMatchInHand = this.chefActor.hasCarriedRecipe(customer.desiredRecipeId);
+    if (hasMatchInHand) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x - 25, y - 20, 50, 40, 15);
+      ctx.strokeStyle = 'rgba(34, 197, 94, 0.38)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    IsoDrawHelpers.drawRoundedPill(
+      ctx,
+      x,
+      y,
+      46,
+      36,
+      13,
+      hasMatchInHand ? '#f0fdf4' : '#ffffff',
+      hasMatchInHand ? '#16a34a' : '#3a2a22',
+    );
     DishIconRenderer.drawDish(ctx, customer.desiredRecipeId, x, y - 4, 0.9);
 
     if (customer.isTutorialGuest) {

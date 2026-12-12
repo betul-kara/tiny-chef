@@ -386,6 +386,7 @@ export class BuildService implements IBuildService {
     const critical = [
       ...this.gridMap.getFurnitureByCategory(FurnitureCategory.Table),
       ...this.gridMap.getFurnitureByCategory(FurnitureCategory.Counter),
+      ...this.gridMap.getFurnitureByCategory(FurnitureCategory.Stove),
     ];
 
     for (const station of critical) {

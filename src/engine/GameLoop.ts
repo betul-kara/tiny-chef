@@ -4,16 +4,26 @@ const MAX_DELTA_SECONDS = 0.1;
 
 /**
  * Single-responsibility animation frame loop coordinator.
+ * Supports pausing simulation systems (e.g., while decorating) while keeping UI/VFX alive.
  */
 export class GameLoop {
-  private readonly updatables: readonly IUpdatable[];
+  private readonly simulationUpdatables: readonly IUpdatable[];
+  private readonly alwaysUpdatables: readonly IUpdatable[];
   private readonly onRender: () => void;
+  private readonly isSimulationPaused: () => boolean;
   private rafId: number | null = null;
   private lastTimestamp = 0;
 
-  constructor(updatables: readonly IUpdatable[], onRender: () => void) {
-    this.updatables = updatables;
+  constructor(
+    simulationUpdatables: readonly IUpdatable[],
+    alwaysUpdatables: readonly IUpdatable[],
+    onRender: () => void,
+    isSimulationPaused: () => boolean = () => false,
+  ) {
+    this.simulationUpdatables = simulationUpdatables;
+    this.alwaysUpdatables = alwaysUpdatables;
     this.onRender = onRender;
+    this.isSimulationPaused = isSimulationPaused;
   }
 
   public start(): void {
@@ -34,7 +44,12 @@ export class GameLoop {
     this.lastTimestamp = timestamp;
     const deltaSeconds = Math.min(Math.max(rawDelta, 0), MAX_DELTA_SECONDS);
 
-    for (const system of this.updatables) {
+    if (!this.isSimulationPaused()) {
+      for (const system of this.simulationUpdatables) {
+        system.update(deltaSeconds);
+      }
+    }
+    for (const system of this.alwaysUpdatables) {
       system.update(deltaSeconds);
     }
     this.onRender();
