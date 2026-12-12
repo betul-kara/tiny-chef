@@ -48,6 +48,7 @@
         <button id="btn-music" type="button" class="util-btn" aria-label="Toggle Music">🎵</button>
         <button id="btn-sound" type="button" class="util-btn" aria-label="Toggle Sound">🔊</button>
         <button id="btn-lang" type="button" class="util-btn" aria-label="Toggle Language">EN</button>
+        <button id="btn-guide" type="button" class="util-btn" aria-label="How to Play">❓</button>
         <button id="btn-settings" type="button" class="util-btn" aria-label="Settings">⚙️</button>
       </div>
     </header>
@@ -106,8 +107,29 @@
       </button>
     </aside>
 
-    <!-- Dynamic First-30s Onboarding Hint -->
-    <div id="onboarding-hint" class="onboarding-hint" hidden></div>
+    <!-- Dynamic First-30s Cohesive Onboarding Banner -->
+    <div id="onboarding-hint" class="onboarding-hint" hidden>
+      <span id="hint-step-pill" class="hint-step-pill" hidden></span>
+      <span id="hint-text" class="hint-text"></span>
+    </div>
+
+    <!-- Non-Intrusive Contextual Chef Rule Coach Card -->
+    <aside id="coach-card" class="coach-card" hidden aria-live="polite">
+      <div class="coach-head">
+        <span id="coach-icon" class="coach-icon">💡</span>
+        <span id="coach-tag" class="coach-tag">Chef Tip</span>
+      </div>
+      <strong id="coach-title" class="coach-title"></strong>
+      <p id="coach-body" class="coach-body"></p>
+      <button id="btn-coach-dismiss" type="button" class="coach-dismiss-btn">Got it ✓</button>
+    </aside>
+
+    <!-- Camera Zoom & Reset View Controls -->
+    <div id="camera-controls" class="camera-controls" aria-label="Camera Zoom Controls">
+      <button id="btn-zoom-in" type="button" class="cam-btn" aria-label="Zoom In">+</button>
+      <button id="btn-zoom-reset" type="button" class="cam-btn" aria-label="Reset View">⟲</button>
+      <button id="btn-zoom-out" type="button" class="cam-btn" aria-label="Zoom Out">−</button>
+    </div>
 
     <!-- Pause & Hide Decorate Mode Banner -->
     <div id="build-pause-banner" class="build-pause-banner" hidden></div>
@@ -128,6 +150,7 @@
             <button id="btn-build-sell" type="button" class="mini-btn sell-mini-btn" hidden>💰 Sell</button>
             <button id="btn-build-expand" type="button" class="mini-btn expand-mini-btn">📐 Expand 8x8</button>
             <button id="btn-build-rotate" type="button" class="mini-btn">🔄 Rotate (R)</button>
+            <button id="btn-build-confirm" type="button" class="mini-btn confirm-mini-btn" hidden>✅ Buy</button>
             <button id="btn-build-cancel" type="button" class="mini-btn">✖ Cancel</button>
           </div>
         </div>
@@ -174,6 +197,13 @@
       <div class="avatar-studio">
         <div class="avatar-preview-pane">
           <canvas id="avatar-preview-canvas" class="avatar-preview-canvas"></canvas>
+          <div id="avatar-confirm-bar" class="avatar-confirm-bar" hidden>
+            <span id="avatar-preview-name" class="avatar-preview-name"></span>
+            <div class="avatar-confirm-actions">
+              <button id="btn-avatar-confirm" type="button" class="mini-btn confirm-mini-btn">✅ Buy</button>
+              <button id="btn-avatar-cancel" type="button" class="mini-btn">✖</button>
+            </div>
+          </div>
           <div class="avatar-gender-toggle">
             <button id="btn-wardrobe-female" type="button" class="mini-btn gender-chip">👩‍🍳 Female</button>
             <button id="btn-wardrobe-male" type="button" class="mini-btn gender-chip">👨‍🍳 Male</button>
@@ -292,6 +322,17 @@
         </form>
       </div>
       <div id="achievements-list" class="ach-list"></div>
+    </dialog>
+
+    <!-- Cafe Guide / Handbook Modal -->
+    <dialog id="guide-dialog" class="game-dialog guide-dialog" closedby="any" aria-labelledby="guide-dialog-title">
+      <div class="dialog-header">
+        <h1 id="guide-dialog-title">Cafe Guide</h1>
+        <form method="dialog">
+          <button id="guide-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div id="guide-list" class="guide-list"></div>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

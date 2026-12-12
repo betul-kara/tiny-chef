@@ -21,6 +21,7 @@ export class BuildBarPresenter {
   private readonly storeBtn: HTMLButtonElement;
   private readonly sellBtn: HTMLButtonElement;
   private readonly rotateBtn: HTMLButtonElement;
+  private readonly confirmBtn: HTMLButtonElement;
   private readonly cancelBtn: HTMLButtonElement;
   private readonly tabKitchenBtn: HTMLButtonElement;
   private readonly tabDecorBtn: HTMLButtonElement;
@@ -30,6 +31,7 @@ export class BuildBarPresenter {
   private readonly ambiancePillEl: HTMLElement;
 
   private activeTab: BuildTab = 'kitchen';
+  private confirmingExpand = false;
 
   private readonly buildService: IBuildService;
   private readonly expansionService: IExpansionService;
@@ -72,6 +74,7 @@ export class BuildBarPresenter {
     this.storeBtn = document.getElementById('btn-build-store') as HTMLButtonElement;
     this.sellBtn = document.getElementById('btn-build-sell') as HTMLButtonElement;
     this.rotateBtn = document.getElementById('btn-build-rotate') as HTMLButtonElement;
+    this.confirmBtn = document.getElementById('btn-build-confirm') as HTMLButtonElement;
     this.cancelBtn = document.getElementById('btn-build-cancel') as HTMLButtonElement;
     this.tabKitchenBtn = document.getElementById('tab-build-kitchen') as HTMLButtonElement;
     this.tabDecorBtn = document.getElementById('tab-build-decor') as HTMLButtonElement;
@@ -84,13 +87,29 @@ export class BuildBarPresenter {
   public init(): void {
     this.toggleBtn.addEventListener('click', () => this.buildService.toggleBuildMode());
     this.expandBtn.addEventListener('click', () => {
+      if (!this.confirmingExpand) {
+        this.confirmingExpand = true;
+        this.render();
+        return;
+      }
+      this.confirmingExpand = false;
       this.expansionService.tryExpand();
       this.render();
     });
     this.storeBtn.addEventListener('click', () => this.buildService.storeMovingItem());
     this.sellBtn.addEventListener('click', () => this.buildService.sellMovingItem());
     this.rotateBtn.addEventListener('click', () => this.buildService.rotatePreview());
+    this.confirmBtn.addEventListener('click', () => {
+      if (this.buildService.hasPendingPurchase) {
+        this.buildService.confirmPendingPurchase();
+      } else if (this.themeService.previewThemeId) {
+        this.themeService.confirmPreviewTheme();
+      }
+      this.render();
+    });
     this.cancelBtn.addEventListener('click', () => {
+      this.confirmingExpand = false;
+      this.themeService.setPreviewTheme(null);
       this.buildService.cancelSelection();
       this.render();
     });
@@ -111,7 +130,13 @@ export class BuildBarPresenter {
       this.render();
     });
 
-    this.eventBus.on('build:modeChanged', () => this.render());
+    this.eventBus.on('build:modeChanged', ({ active }) => {
+      if (!active) {
+        this.confirmingExpand = false;
+        this.themeService.setPreviewTheme(null);
+      }
+      this.render();
+    });
     this.eventBus.on('build:itemPlaced', () => this.render());
     this.eventBus.on('build:inventoryChanged', () => this.render());
     this.eventBus.on('theme:changed', () => this.render());
@@ -124,6 +149,8 @@ export class BuildBarPresenter {
 
   private switchTab(tab: BuildTab): void {
     this.activeTab = tab;
+    this.confirmingExpand = false;
+    this.themeService.setPreviewTheme(null);
     if (tab !== 'kitchen' && tab !== 'decor') {
       this.buildService.cancelSelection();
     }
@@ -158,7 +185,7 @@ export class BuildBarPresenter {
     this.rotateBtn.textContent = `🔄 ${this.i18n.t('build.rotateHint')}`;
     this.cancelBtn.textContent = `✖ ${this.i18n.t('build.cancel')}`;
     this.rotateBtn.hidden = !this.isFurnitureTab();
-    this.cancelBtn.hidden = !this.isFurnitureTab();
+    this.renderConfirmAndCancel();
 
     this.renderMovingActions();
 
@@ -191,31 +218,70 @@ export class BuildBarPresenter {
     this.sellBtn.textContent = `💰 ${this.i18n.t('build.sell', { amount: refundLabel })}`;
   }
 
+  private renderConfirmAndCancel(): void {
+    const hasPendingBuild = this.buildService.hasPendingPurchase;
+    const previewTheme = this.themeService.previewThemeId
+      ? this.themeRepo.getById(this.themeService.previewThemeId)
+      : undefined;
+
+    this.confirmBtn.hidden = !hasPendingBuild && !previewTheme;
+    if (hasPendingBuild) {
+      const cost = this.buildService.getPendingPurchaseCost();
+      if (cost) {
+        const label = cost.fromStorage
+          ? this.i18n.t('build.confirmFree')
+          : cost.gems > 0
+            ? this.i18n.t('build.confirmBuy', { price: `💎 ${cost.gems}` })
+            : this.i18n.t('build.confirmBuy', { price: `$${cost.cash}` });
+        this.confirmBtn.textContent = `✅ ${label}`;
+        this.confirmBtn.disabled = !cost.fromStorage && !this.economy.canAfford(cost.cash, cost.gems);
+      }
+    } else if (previewTheme) {
+      const priceStr = previewTheme.gemCost > 0 ? `💎 ${previewTheme.gemCost}` : `$${previewTheme.cashCost}`;
+      this.confirmBtn.textContent = `✅ ${this.i18n.t('build.confirmBuy', { price: priceStr })}`;
+      this.confirmBtn.disabled = !this.economy.canAfford(previewTheme.cashCost, previewTheme.gemCost);
+    }
+
+    this.cancelBtn.hidden =
+      !this.isFurnitureTab() && !previewTheme && !this.confirmingExpand;
+  }
+
   private renderExpandButton(): void {
     const next = this.expansionService.getNextTier();
     if (!next) {
       this.expandBtn.textContent = `🏠 ${this.i18n.t('hud.expandMax')}`;
       this.expandBtn.disabled = true;
-      this.expandBtn.classList.remove('is-ready-cta');
+      this.expandBtn.classList.remove('is-ready-cta', 'is-confirming');
       return;
     }
 
     const sizeLabel = `${next.size}x${next.size}`;
     if (this.economy.level < next.requiredLevel) {
+      this.confirmingExpand = false;
       this.expandBtn.textContent = `🔒 ${this.i18n.t('hud.expandLocked', {
         size: sizeLabel,
         level: next.requiredLevel,
       })}`;
       this.expandBtn.disabled = true;
-      this.expandBtn.classList.remove('is-ready-cta');
+      this.expandBtn.classList.remove('is-ready-cta', 'is-confirming');
     } else {
-      this.expandBtn.textContent = `📐 ${this.i18n.t('hud.expandBtn', {
-        size: sizeLabel,
-        cost: next.cashCost,
-      })}`;
       const canExpand = this.economy.canAfford(next.cashCost);
       this.expandBtn.disabled = !canExpand;
-      this.expandBtn.classList.toggle('is-ready-cta', canExpand);
+      if (this.confirmingExpand && canExpand) {
+        this.expandBtn.textContent = `✅ ${this.i18n.t('build.confirmExpand', {
+          size: sizeLabel,
+          cost: next.cashCost,
+        })}`;
+        this.expandBtn.classList.remove('is-ready-cta');
+        this.expandBtn.classList.add('is-confirming');
+      } else {
+        this.expandBtn.textContent = `📐 ${this.i18n.t('hud.expandBtn', {
+          size: sizeLabel,
+          cost: next.cashCost,
+        })}`;
+        this.expandBtn.classList.remove('is-confirming');
+        this.expandBtn.classList.toggle('is-ready-cta', canExpand);
+      }
     }
   }
 
@@ -254,7 +320,8 @@ export class BuildBarPresenter {
 
     const storedCount = this.buildService.getInventoryCount(def.id);
     const gemCost = def.gemCost ?? 0;
-    btn.disabled = storedCount === 0 && !this.economy.canAfford(def.cost, gemCost);
+    const canAfford = storedCount > 0 || this.economy.canAfford(def.cost, gemCost);
+    btn.classList.toggle('is-unaffordable', !canAfford);
 
     const priceText =
       storedCount > 0
@@ -283,6 +350,8 @@ export class BuildBarPresenter {
     btn.prepend(thumbCanvas);
 
     btn.addEventListener('click', () => {
+      this.confirmingExpand = false;
+      this.themeService.setPreviewTheme(null);
       this.buildService.selectCatalogItem(def.id);
       this.render();
     });
@@ -304,18 +373,21 @@ export class BuildBarPresenter {
 
   private createThemeButton(theme: RoomThemeDefinition, isActive: boolean): HTMLButtonElement {
     const unlocked = this.themeService.isUnlocked(theme.id);
+    const isPreviewing = this.themeService.previewThemeId === theme.id;
+    const canAfford = unlocked || this.economy.canAfford(theme.cashCost, theme.gemCost);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `catalog-item${isActive ? ' is-selected' : ''}`;
-    btn.disabled = !unlocked && !this.economy.canAfford(theme.cashCost, theme.gemCost);
+    btn.className = `catalog-item${isActive || isPreviewing ? ' is-selected' : ''}${!canAfford ? ' is-unaffordable' : ''}`;
 
-    const priceText = isActive
-      ? `✅ ${this.i18n.t('avatar.equipped')}`
-      : unlocked
-        ? this.i18n.t('build.apply')
-        : theme.gemCost > 0
-          ? `💎 ${theme.gemCost}`
-          : `$${theme.cashCost}`;
+    const priceText = isPreviewing
+      ? `👁️ ${this.i18n.t('build.previewing')}`
+      : isActive
+        ? `✅ ${this.i18n.t('avatar.equipped')}`
+        : unlocked
+          ? this.i18n.t('build.apply')
+          : theme.gemCost > 0
+            ? `💎 ${theme.gemCost}`
+            : `$${theme.cashCost}`;
     const priceClass = theme.gemCost > 0 && !unlocked ? 'catalog-price is-gem' : 'catalog-price';
 
     btn.innerHTML = `
@@ -324,7 +396,19 @@ export class BuildBarPresenter {
       <span class="${priceClass}">${priceText}</span>
     `;
 
-    btn.addEventListener('click', () => this.themeService.buyOrApply(theme.id));
+    btn.addEventListener('click', () => {
+      this.confirmingExpand = false;
+      if (unlocked) {
+        this.themeService.setPreviewTheme(null);
+        this.themeService.buyOrApply(theme.id);
+        return;
+      }
+      if (isPreviewing) {
+        this.themeService.confirmPreviewTheme();
+        return;
+      }
+      this.themeService.setPreviewTheme(theme.id);
+    });
     return btn;
   }
 }

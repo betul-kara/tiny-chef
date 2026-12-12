@@ -16,6 +16,7 @@ import { IMusicService } from '../core/interfaces/IThemeAndMusic';
 import {
   IAudioService,
   IBuildService,
+  ICameraController,
   IEconomyService,
   ILocalizationService,
   IMissionService,
@@ -45,6 +46,7 @@ export class HudPresenter implements IUpdatable {
   private readonly customers: ICustomerService;
   private readonly chefActor: IChefActorService;
   private readonly buildService: IBuildService;
+  private readonly camera: ICameraController;
   private readonly expansion: IExpansionService;
   private readonly rushHour: IRushHourService;
   private readonly boosters: IBoosterService;
@@ -88,7 +90,12 @@ export class HudPresenter implements IUpdatable {
   private readonly soundBtn: HTMLButtonElement;
   private readonly musicBtn: HTMLButtonElement;
   private readonly langBtn: HTMLButtonElement;
+  private readonly zoomInBtn: HTMLButtonElement;
+  private readonly zoomOutBtn: HTMLButtonElement;
+  private readonly zoomResetBtn: HTMLButtonElement;
   private readonly hintBannerEl: HTMLElement;
+  private readonly hintStepPillEl: HTMLElement;
+  private readonly hintTextEl: HTMLElement;
 
   private hintRefreshTimer = 0;
   private lastRushCharge = -1;
@@ -104,6 +111,7 @@ export class HudPresenter implements IUpdatable {
     customers: ICustomerService,
     chefActor: IChefActorService,
     buildService: IBuildService,
+    camera: ICameraController,
     expansion: IExpansionService,
     rushHour: IRushHourService,
     boosters: IBoosterService,
@@ -124,6 +132,7 @@ export class HudPresenter implements IUpdatable {
     this.customers = customers;
     this.chefActor = chefActor;
     this.buildService = buildService;
+    this.camera = camera;
     this.expansion = expansion;
     this.rushHour = rushHour;
     this.boosters = boosters;
@@ -167,7 +176,12 @@ export class HudPresenter implements IUpdatable {
     this.soundBtn = this.requireElement('btn-sound') as HTMLButtonElement;
     this.musicBtn = this.requireElement('btn-music') as HTMLButtonElement;
     this.langBtn = this.requireElement('btn-lang') as HTMLButtonElement;
+    this.zoomInBtn = this.requireElement('btn-zoom-in') as HTMLButtonElement;
+    this.zoomOutBtn = this.requireElement('btn-zoom-out') as HTMLButtonElement;
+    this.zoomResetBtn = this.requireElement('btn-zoom-reset') as HTMLButtonElement;
     this.hintBannerEl = this.requireElement('onboarding-hint');
+    this.hintStepPillEl = this.requireElement('hint-step-pill');
+    this.hintTextEl = this.requireElement('hint-text');
   }
 
   public init(): void {
@@ -207,6 +221,18 @@ export class HudPresenter implements IUpdatable {
     this.langBtn.addEventListener('click', () => {
       const next = this.i18n.getLocale() === 'en' ? 'tr' : 'en';
       this.i18n.setLocale(next);
+    });
+    this.zoomInBtn.addEventListener('click', () => {
+      this.audio.playClick();
+      this.camera.zoomBy(0.18);
+    });
+    this.zoomOutBtn.addEventListener('click', () => {
+      this.audio.playClick();
+      this.camera.zoomBy(-0.18);
+    });
+    this.zoomResetBtn.addEventListener('click', () => {
+      this.audio.playClick();
+      this.camera.reset();
     });
   }
 
@@ -595,17 +621,42 @@ export class HudPresenter implements IUpdatable {
   private renderOnboardingHint(): void {
     if (this.buildService.isBuildMode) {
       this.hintBannerEl.hidden = true;
+      this.statusBtn.classList.remove('is-tutorial-spotlight');
       return;
     }
 
     const hintKey = this.resolveCurrentHintKey();
+    this.statusBtn.classList.toggle('is-tutorial-spotlight', hintKey === 'hint.openingStep3Open');
     if (!hintKey) {
       this.hintBannerEl.hidden = true;
       return;
     }
 
+    const stepNum = this.resolveHintStepTag(hintKey);
+    this.hintStepPillEl.hidden = !stepNum;
+    if (stepNum) {
+      this.hintStepPillEl.textContent = stepNum;
+    }
     this.hintBannerEl.hidden = false;
-    this.hintBannerEl.textContent = this.i18n.t(hintKey);
+    this.hintTextEl.textContent = this.i18n.t(hintKey);
+  }
+
+  private resolveHintStepTag(hintKey: string): string | null {
+    switch (hintKey) {
+      case 'hint.openingStep1Brew':
+      case 'hint.openingBrewing':
+        return '1/4';
+      case 'hint.openingStep2Collect':
+        return '2/4';
+      case 'hint.openingStep3Open':
+        return '3/4';
+      case 'hint.waitingFirstGuest':
+      case 'hint.pickupFirstGuest':
+      case 'hint.serveFirstGuest':
+        return '4/4';
+      default:
+        return null;
+    }
   }
 
   private resolveCurrentHintKey(): string | null {

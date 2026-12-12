@@ -15,9 +15,11 @@ import { IsometricProjector } from '../engine/IsometricProjector';
 import enLocale from '../locales/en.json';
 import trLocale from '../locales/tr.json';
 import { CafeSceneRenderer } from '../rendering/CafeSceneRenderer';
+import { CameraController } from '../rendering/CameraController';
 import { CharacterRenderer } from '../rendering/CharacterRenderer';
 import { ExteriorRenderer } from '../rendering/ExteriorRenderer';
 import { FurnitureRenderer } from '../rendering/FurnitureRenderer';
+import { IsometricHitTester } from '../rendering/IsometricHitTester';
 import { IsoTileRenderer } from '../rendering/IsoTileRenderer';
 import { ParticleSystem } from '../rendering/ParticleSystem';
 import { AchievementService } from '../services/AchievementService';
@@ -43,17 +45,20 @@ import { RetentionService } from '../services/RetentionService';
 import { RushHourService } from '../services/RushHourService';
 import { StaffService } from '../services/StaffService';
 import { ThemeService } from '../services/ThemeService';
+import { TipCoachService } from '../services/TipCoachService';
 import { WebAudioService } from '../services/WebAudioService';
 import { AchievementsModalPresenter } from '../ui/AchievementsModalPresenter';
 import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
 import { BuildBarPresenter } from '../ui/BuildBarPresenter';
 import { CafeNameModalPresenter } from '../ui/CafeNameModalPresenter';
 import { CounterModalPresenter } from '../ui/CounterModalPresenter';
+import { GuideModalPresenter } from '../ui/GuideModalPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
 import { RecipeModalPresenter } from '../ui/RecipeModalPresenter';
 import { RetentionModalPresenter } from '../ui/RetentionModalPresenter';
 import { SettingsModalPresenter } from '../ui/SettingsModalPresenter';
 import { StaffModalPresenter } from '../ui/StaffModalPresenter';
+import { TipCoachPresenter } from '../ui/TipCoachPresenter';
 import { ToastPresenter } from '../ui/ToastPresenter';
 import { WelcomeModalPresenter } from '../ui/WelcomeModalPresenter';
 
@@ -180,6 +185,7 @@ export class GameBootstrap {
       audio,
       i18n,
     );
+    const tipCoach = new TipCoachService(eventBus);
 
     // 5. Persistence & starter world seeding
     const stateCoordinator = new GameStateCoordinator(
@@ -199,12 +205,15 @@ export class GameBootstrap {
       retention,
       buildService,
       achievements,
+      tipCoach,
       saveService,
       eventBus,
     );
     stateCoordinator.initializeWorld();
 
-    // 6. Rendering pipeline (bright daylight)
+    // 6. Rendering pipeline (bright daylight + camera zoom/pan + 3D hit-testing)
+    const camera = new CameraController();
+    const hitTester = new IsometricHitTester(gridMap, projector, furnitureRepo, cooking, customers);
     const particles = new ParticleSystem(projector, eventBus);
     const exteriorRenderer = new ExteriorRenderer(gridMap, projector);
     const tileRenderer = new IsoTileRenderer(
@@ -229,6 +238,8 @@ export class GameBootstrap {
       staff,
       chefActor,
       cafeStatus,
+      camera,
+      i18n,
       exteriorRenderer,
       tileRenderer,
       furnitureRenderer,
@@ -243,9 +254,10 @@ export class GameBootstrap {
       gridMap,
       buildService,
       cooking,
-      customers,
       chefActor,
       sceneRenderer,
+      camera,
+      hitTester,
     );
     input.attach();
 
@@ -258,6 +270,7 @@ export class GameBootstrap {
       customers,
       chefActor,
       buildService,
+      camera,
       expansion,
       rushHour,
       boosters,
@@ -279,6 +292,7 @@ export class GameBootstrap {
     new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus).init();
     new RetentionModalPresenter(retention, platform, i18n, eventBus).init();
     new AchievementsModalPresenter(achievements, platform, i18n, eventBus).init();
+    new GuideModalPresenter(platform, i18n, eventBus).init();
     new SettingsModalPresenter(audio, music, i18n, platform, eventBus, () => stateCoordinator.resetProgress()).init();
     new BuildBarPresenter(
       buildService,
@@ -292,6 +306,7 @@ export class GameBootstrap {
       i18n,
       eventBus,
     ).init();
+    new TipCoachPresenter(tipCoach, audio, i18n, eventBus).init();
     new ToastPresenter(eventBus).init();
     new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
 

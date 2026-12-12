@@ -136,6 +136,7 @@ export interface GameSaveSnapshot {
   inventory?: Record<string, number>;
   achievements?: AchievementSaveData;
   unlockedFeatures?: UnlockableFeatureId[];
+  seenTips?: string[];
 }
 
 export interface ISaveService {

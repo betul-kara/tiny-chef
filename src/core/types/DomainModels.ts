@@ -157,6 +157,7 @@ export interface GameEventMap {
   'staff:upgraded': { level: number };
   'chef:upgraded': void;
   'feature:unlocked': { feature: UnlockableFeatureId };
+  'coach:changed': void;
   'reputation:changed': void;
   'build:modeChanged': { active: boolean };
   'build:itemPlaced': { definitionId: string; isNewPurchase: boolean };

@@ -16,6 +16,7 @@ export class ThemeService implements IThemeService {
     floorId: 'floor_honey_wood',
   };
   private readonly unlocked = new Set<string>(DEFAULT_UNLOCKED);
+  private _previewThemeId: string | null = null;
 
   private readonly themeRepo: IThemeRepository;
   private readonly economy: IEconomyService;
@@ -37,20 +38,47 @@ export class ThemeService implements IThemeService {
     this.i18n = i18n;
   }
 
+  public get previewThemeId(): string | null {
+    return this._previewThemeId;
+  }
+
   public getLoadout(): RoomThemeLoadout {
     return { ...this.loadout };
   }
 
   public getActiveWall(): RoomThemeDefinition {
+    const preview = this._previewThemeId ? this.themeRepo.getById(this._previewThemeId) : undefined;
+    if (preview && preview.slot === 'wall') return preview;
     return this.themeRepo.getById(this.loadout.wallId) ?? this.themeRepo.getBySlot('wall')[0];
   }
 
   public getActiveFloor(): RoomThemeDefinition {
+    const preview = this._previewThemeId ? this.themeRepo.getById(this._previewThemeId) : undefined;
+    if (preview && preview.slot === 'floor') return preview;
     return this.themeRepo.getById(this.loadout.floorId) ?? this.themeRepo.getBySlot('floor')[0];
   }
 
   public isUnlocked(id: string): boolean {
     return this.unlocked.has(id);
+  }
+
+  public setPreviewTheme(id: string | null): void {
+    const next = id && !this.unlocked.has(id) ? id : null;
+    if (this._previewThemeId === next) return;
+    this._previewThemeId = next;
+    if (next) this.audio.playClick();
+    this.eventBus.emit('theme:changed', undefined);
+  }
+
+  public confirmPreviewTheme(): boolean {
+    if (!this._previewThemeId) return false;
+    const id = this._previewThemeId;
+    const ok = this.buyOrApply(id);
+    if (ok) {
+      this._previewThemeId = null;
+      this.eventBus.emit('theme:changed', undefined);
+    }
+    return ok;
   }
 
   public buyOrApply(id: string): boolean {
@@ -69,6 +97,7 @@ export class ThemeService implements IThemeService {
       this.audio.playClick();
     }
 
+    this._previewThemeId = null;
     if (theme.slot === 'wall') this.loadout.wallId = theme.id;
     else this.loadout.floorId = theme.id;
 

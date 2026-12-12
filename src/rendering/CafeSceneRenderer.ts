@@ -1,7 +1,11 @@
 import { ICafeStatusService, IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
-import { IBuildService } from '../core/interfaces/IServices';
+import {
+  IBuildService,
+  ICameraController,
+  ILocalizationService,
+} from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
@@ -10,12 +14,20 @@ import { IsometricProjector } from '../engine/IsometricProjector';
 import { CharacterRenderer } from './CharacterRenderer';
 import { ExteriorRenderer } from './ExteriorRenderer';
 import { FurnitureRenderer } from './FurnitureRenderer';
+import { IsoDrawHelpers } from './IsoDrawHelpers';
 import { IsoTileRenderer } from './IsoTileRenderer';
 import { ParticleSystem } from './ParticleSystem';
 
 interface DepthRenderable {
   readonly depth: number;
   readonly draw: (ctx: CanvasRenderingContext2D) => void;
+}
+
+interface HitBox {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
 }
 
 /**
@@ -33,6 +45,8 @@ export class CafeSceneRenderer {
   private readonly staffService: IStaffService;
   private readonly chefActor: IChefActorService;
   private readonly cafeStatus: ICafeStatusService;
+  private readonly camera: ICameraController;
+  private readonly i18n: ILocalizationService;
   private readonly exteriorRenderer: ExteriorRenderer;
   private readonly tileRenderer: IsoTileRenderer;
   private readonly furnitureRenderer: FurnitureRenderer;
@@ -40,6 +54,8 @@ export class CafeSceneRenderer {
   private readonly particles: ParticleSystem;
 
   private hoveredTile: GridPoint | null = null;
+  private hoveredFurnitureId: string | null = null;
+  private pendingActionBoxes: { confirm: HitBox; cancel: HitBox } | null = null;
   private elapsedSec = 0;
 
   constructor(
@@ -53,6 +69,8 @@ export class CafeSceneRenderer {
     staffService: IStaffService,
     chefActor: IChefActorService,
     cafeStatus: ICafeStatusService,
+    camera: ICameraController,
+    i18n: ILocalizationService,
     exteriorRenderer: ExteriorRenderer,
     tileRenderer: IsoTileRenderer,
     furnitureRenderer: FurnitureRenderer,
@@ -73,6 +91,8 @@ export class CafeSceneRenderer {
     this.staffService = staffService;
     this.chefActor = chefActor;
     this.cafeStatus = cafeStatus;
+    this.camera = camera;
+    this.i18n = i18n;
     this.exteriorRenderer = exteriorRenderer;
     this.tileRenderer = tileRenderer;
     this.furnitureRenderer = furnitureRenderer;
@@ -84,6 +104,22 @@ export class CafeSceneRenderer {
 
   public setHoveredTile(tile: GridPoint | null): void {
     this.hoveredTile = tile;
+  }
+
+  public setHoveredFurnitureId(id: string | null): void {
+    this.hoveredFurnitureId = id;
+  }
+
+  public pickPendingConfirmAction(screenX: number, screenY: number): 'confirm' | 'cancel' | null {
+    if (!this.pendingActionBoxes) return null;
+    const { confirm, cancel } = this.pendingActionBoxes;
+    if (screenX >= confirm.x && screenX <= confirm.x + confirm.w && screenY >= confirm.y && screenY <= confirm.y + confirm.h) {
+      return 'confirm';
+    }
+    if (screenX >= cancel.x && screenX <= cancel.x + cancel.w && screenY >= cancel.y && screenY <= cancel.y + cancel.h) {
+      return 'cancel';
+    }
+    return null;
   }
 
   public resize(): void {
@@ -100,6 +136,7 @@ export class CafeSceneRenderer {
 
   public render(): void {
     this.elapsedSec = performance.now() / 1000;
+    this.pendingActionBoxes = null;
     const width = window.innerWidth;
     const height = window.innerHeight;
     this.updateCameraScaleAndOrigin(width, height);
@@ -107,22 +144,40 @@ export class CafeSceneRenderer {
     this.exteriorRenderer.renderBackground(this.ctx, width, height, this.elapsedSec);
     this.tileRenderer.renderRoomShell(this.ctx, this.hoveredTile);
     this.renderClickRipple();
+    this.renderHoveredFurnitureHalo();
     this.renderWalkableFloorDecor();
     this.renderDepthSortedWorld();
-    this.exteriorRenderer.renderForeground(this.ctx, this.elapsedSec);
+    this.exteriorRenderer.renderForeground(this.ctx, width, this.elapsedSec);
     this.renderChefTaskQueue();
     this.renderGrandOpeningArrow();
     this.renderBuildGhost();
     this.particles.render(this.ctx);
   }
 
+  private renderHoveredFurnitureHalo(): void {
+    if (this.buildService.isBuildMode || !this.hoveredFurnitureId) return;
+    const item = this.gridMap.getFurnitureById(this.hoveredFurnitureId);
+    if (!item) return;
+
+    const p = this.projector.gridToScreen(item.position.col + 0.5, item.position.row + 0.5);
+    IsoDrawHelpers.drawDiamond(
+      this.ctx,
+      p,
+      this.projector.tileWidth * 0.92,
+      this.projector.tileHeight * 0.92,
+      'rgba(251, 191, 36, 0.16)',
+      'rgba(245, 158, 11, 0.85)',
+      2.2,
+    );
+  }
+
   private renderGrandOpeningArrow(): void {
     if (this.buildService.isBuildMode || this.cafeStatus.servedEverCount >= 1) return;
 
-    const target = this.resolveGrandOpeningTarget();
-    if (!target) return;
+    const guide = this.resolveGrandOpeningGuide();
+    if (!guide) return;
 
-    const p = this.projector.gridToScreen(target.col + 0.5, target.row + 0.5);
+    const p = this.projector.gridToScreen(guide.target.col + 0.5, guide.target.row + 0.5);
     const scale = this.projector.tileWidth / 96;
     const bounce = Math.sin(this.elapsedSec * 6) * 5.5 * scale;
     const pulse = 0.55 + Math.sin(this.elapsedSec * 5) * 0.25;
@@ -156,15 +211,32 @@ export class CafeSceneRenderer {
     this.ctx.closePath();
     this.ctx.fill();
     this.ctx.stroke();
+
+    // Matching cohesive step callout pill above the arrow
+    const fontPx = Math.max(11, Math.round(12 * scale));
+    this.ctx.font = `800 ${fontPx}px system-ui, sans-serif`;
+    const pillW = Math.max(106 * scale, this.ctx.measureText(guide.label).width + 20 * scale);
+    const pillH = Math.max(24, 24 * scale);
+    const pillY = topY - 16 * scale;
+    IsoDrawHelpers.drawRoundedPill(this.ctx, p.x, pillY, pillW, pillH, pillH * 0.5, '#fffaf0', '#d97706');
+    this.ctx.fillStyle = '#78350f';
+    this.ctx.textAlign = 'center';
+    this.ctx.textBaseline = 'middle';
+    this.ctx.fillText(guide.label, p.x, pillY + 0.5);
     this.ctx.restore();
   }
 
-  private resolveGrandOpeningTarget(): { col: number; row: number } | null {
+  private resolveGrandOpeningGuide(): { target: { col: number; row: number }; label: string } | null {
     const hasFood = Boolean(this.cookingService.findCounterWithFood());
     if (!hasFood) {
       const espresso = this.cookingService.getStove('espresso_1') ?? this.cookingService.getStoves()[0];
       if (!espresso || (espresso.state !== StoveState.Idle && !espresso.isReady)) return null;
-      return this.gridMap.getFurnitureById(espresso.furnitureId)?.position ?? null;
+      const target = this.gridMap.getFurnitureById(espresso.furnitureId)?.position;
+      if (!target) return null;
+      return {
+        target,
+        label: this.i18n.t(espresso.isReady ? 'coach.arrowCollect' : 'coach.arrowBrew'),
+      };
     }
 
     if (this.cafeStatus.isOpen) {
@@ -172,11 +244,12 @@ export class CafeSceneRenderer {
       if (waiting) {
         if (!this.chefActor.hasCarriedRecipe(waiting.desiredRecipeId)) {
           const counter = this.cookingService.findCounterWithExactRecipe(waiting.desiredRecipeId);
-          if (counter) {
-            return this.gridMap.getFurnitureById(counter.furnitureId)?.position ?? null;
+          const pos = counter ? this.gridMap.getFurnitureById(counter.furnitureId)?.position : undefined;
+          if (pos) {
+            return { target: pos, label: this.i18n.t('coach.arrowPickup') };
           }
         }
-        return waiting.mover.position;
+        return { target: waiting.mover.position, label: this.i18n.t('coach.arrowServe') };
       }
     }
 
@@ -229,23 +302,24 @@ export class CafeSceneRenderer {
     const span = this.gridMap.cols + this.gridMap.rows;
     const isBuild = this.buildService.isBuildMode;
     const topMargin = 58;
-    let bottomReserve = 96;
-    if (isBuild) {
-      const dockRect = document.querySelector('.bottom-dock')?.getBoundingClientRect();
-      bottomReserve = dockRect && dockRect.height > 0 ? Math.max(248, height - dockRect.top + 24) : 268;
-    }
+    const scaleBottomReserve = isBuild ? 140 : 96;
 
-    const availTotalH = Math.max(180, height - topMargin - bottomReserve);
-    const maxTileWByWidth = Math.min(96, Math.floor((width * 0.82) / (span * 0.5)));
-    const maxTileWByHeight = Math.min(96, Math.floor((availTotalH - 16) / (1 + span * 0.25)));
-    const tileW = Math.max(32, Math.min(maxTileWByWidth, maxTileWByHeight));
+    const availTotalH = Math.max(220, height - topMargin - scaleBottomReserve);
+    const maxTileWByWidth = Math.min(104, Math.floor((width * 0.84) / (span * 0.5)));
+    const maxTileWByHeight = Math.min(104, Math.floor((availTotalH - 16) / (1 + span * 0.25)));
+    const baseTileW = Math.max(32, Math.min(maxTileWByWidth, maxTileWByHeight));
+    const tileW = Math.max(28, Math.min(168, baseTileW * this.camera.zoom));
     this.projector.setTileSize(tileW, tileW * 0.5);
 
     const wallH = tileW;
+    const roomPixelW = span * (tileW * 0.5);
     const floorH = span * (this.projector.tileHeight * 0.5);
-    const totalUsedH = wallH + floorH + 16;
-    const originY = topMargin + wallH + Math.max(0, (availTotalH - totalUsedH) * 0.5);
-    this.projector.setOrigin(width * 0.5, originY);
+    const roomPixelH = wallH + floorH;
+    this.camera.clampToViewport(width, height, roomPixelW, roomPixelH, isBuild);
+
+    const buildLift = isBuild ? 34 : 0;
+    const baseOriginY = topMargin + wallH + Math.max(0, (availTotalH - (roomPixelH + 16)) * 0.5) - buildLift;
+    this.projector.setOrigin(width * 0.5 + this.camera.panX, baseOriginY + this.camera.panY);
   }
 
   private renderWalkableFloorDecor(): void {
@@ -300,8 +374,9 @@ export class CafeSceneRenderer {
   }
 
   private renderBuildGhost(): void {
-    if (!this.buildService.isBuildMode || !this.hoveredTile) return;
-    if (!this.gridMap.isInsideBounds(this.hoveredTile)) return;
+    if (!this.buildService.isBuildMode) return;
+    const targetTile = this.buildService.pendingPlacementTile ?? this.hoveredTile;
+    if (!targetTile || !this.gridMap.isInsideBounds(targetTile)) return;
 
     const defId =
       this.buildService.selectedCatalogId ??
@@ -313,13 +388,79 @@ export class CafeSceneRenderer {
     const def = this.furnitureRepo.getById(defId);
     if (!def) return;
 
+    const isPending = this.buildService.hasPendingPurchase;
+    if (isPending) {
+      const tileCenter = this.projector.gridToScreen(targetTile.col + 0.5, targetTile.row + 0.5);
+      IsoDrawHelpers.drawDiamond(
+        this.ctx,
+        tileCenter,
+        this.projector.tileWidth * 0.96,
+        this.projector.tileHeight * 0.96,
+        'rgba(34, 197, 94, 0.2)',
+        '#16a34a',
+        2.5,
+      );
+    }
+
     const ghostItem: PlacedFurniture = {
       instanceId: '__ghost__',
       definitionId: def.id,
       category: def.category,
-      position: this.hoveredTile,
+      position: targetTile,
       facing: this.buildService.previewFacing,
     };
-    this.furnitureRenderer.renderFurniture(this.ctx, ghostItem, this.elapsedSec, true);
+    this.furnitureRenderer.renderFurniture(this.ctx, ghostItem, this.elapsedSec, !isPending);
+
+    if (isPending) {
+      this.renderPendingConfirmOverlay(targetTile);
+    }
+  }
+
+  private renderPendingConfirmOverlay(tile: GridPoint): void {
+    const cost = this.buildService.getPendingPurchaseCost();
+    if (!cost) return;
+
+    const p = this.projector.gridToScreen(tile.col + 0.5, tile.row + 0.5);
+    const scale = Math.max(0.85, this.projector.tileWidth / 96);
+    const label = cost.fromStorage ? '✓ 📦' : cost.gems > 0 ? `✓ 💎${cost.gems}` : `✓ $${cost.cash}`;
+
+    this.ctx.save();
+    this.ctx.font = '800 12px system-ui, sans-serif';
+    const confirmW = Math.max(66, this.ctx.measureText(label).width + 20);
+    const cancelW = 30;
+    const h = 28;
+    const gap = 6;
+    const totalW = confirmW + gap + cancelW;
+    const startX = p.x - totalW * 0.5;
+    const topY = p.y - 78 * scale;
+
+    this.ctx.fillStyle = '#16a34a';
+    this.ctx.strokeStyle = '#ffffff';
+    this.ctx.lineWidth = 2;
+    this.ctx.beginPath();
+    this.ctx.roundRect(startX, topY, confirmW, h, 14);
+    this.ctx.fill();
+    this.ctx.stroke();
+
+    this.ctx.fillStyle = '#ffffff';
+    this.ctx.textAlign = 'center';
+    this.ctx.textBaseline = 'middle';
+    this.ctx.fillText(label, startX + confirmW * 0.5, topY + h * 0.5 + 0.5);
+
+    const cancelX = startX + confirmW + gap;
+    this.ctx.fillStyle = '#ef4444';
+    this.ctx.beginPath();
+    this.ctx.roundRect(cancelX, topY, cancelW, h, 14);
+    this.ctx.fill();
+    this.ctx.stroke();
+
+    this.ctx.fillStyle = '#ffffff';
+    this.ctx.fillText('✕', cancelX + cancelW * 0.5, topY + h * 0.5 + 0.5);
+    this.ctx.restore();
+
+    this.pendingActionBoxes = {
+      confirm: { x: startX, y: topY, w: confirmW, h },
+      cancel: { x: cancelX, y: topY, w: cancelW, h },
+    };
   }
 }

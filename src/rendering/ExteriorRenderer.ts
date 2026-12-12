@@ -23,9 +23,11 @@ export class ExteriorRenderer {
     this.drawSunlitLawn(ctx, width, height, scale);
     this.drawRoadsAndPatio(ctx, scale);
     this.drawUpperAndFarNature(ctx, timeSec, scale);
-    this.drawStreetLampAt(ctx, cols * 0.5, -1.35, timeSec, scale);
-    this.drawStreetLampAt(ctx, -1.35, 0.05, timeSec, scale);
-    this.drawPlanterTreeAt(ctx, -0.85, 0.35, timeSec, scale);
+    // Streetlamps & planter trees placed along outer curbs so nothing clips the back walls
+    this.drawStreetLampAt(ctx, -4.75, -0.8, timeSec, scale);
+    this.drawStreetLampAt(ctx, 1.6, -4.75, timeSec, scale);
+    this.drawPlanterTreeAt(ctx, -5.3, -5.6, timeSec, scale);
+    this.drawPlanterTreeAt(ctx, cols + 1.2, -5.4, timeSec, scale);
     this.drawBackLeftPatioProps(ctx, scale);
     this.drawPassingVehicles(ctx, timeSec, scale);
 
@@ -41,17 +43,18 @@ export class ExteriorRenderer {
     }
   }
 
-  public renderForeground(ctx: CanvasRenderingContext2D, timeSec: number): void {
+  public renderForeground(ctx: CanvasRenderingContext2D, width: number, timeSec: number): void {
     const { cols, rows } = this.gridMap;
     const scale = this.projector.tileWidth / 96;
     const sway = Math.sin(timeSec * 1.6) * 1.4 * scale;
 
     this.drawFlowerBush(ctx, 1.2, rows + 2.1, '#f472b6', scale);
     this.drawFlowerBush(ctx, cols + 2.1, rows + 1.5, '#fbbf24', scale);
-    this.drawRoundTree(ctx, cols + 2.4, 2.4, -sway, scale);
+    this.drawRoundTree(ctx, cols + 2.65, 2.8, -sway, scale);
 
-    this.drawPlanterTreeAt(ctx, -0.45, rows + 0.45, timeSec, scale);
-    this.drawPlanterTreeAt(ctx, cols + 0.55, 0.55, timeSec, scale);
+    // Clear-spaced planter trees well outside the cafe corner silhouette
+    this.drawPlanterTreeAt(ctx, -1.75, rows + 0.55, timeSec, scale);
+    this.drawPlanterTreeAt(ctx, cols + 1.85, 1.45, timeSec, scale);
     this.drawFrontPatioProps(ctx, scale);
 
     const rowLoop = rows + 8;
@@ -62,12 +65,13 @@ export class ExteriorRenderer {
 
     const frontLamps: readonly [number, number][] = [
       [-1.15, rows + 0.15],
-      [cols + 0.45, rows + 0.55],
-      [cols + 1.05, 0.15],
+      [cols + 1.15, 0.25],
     ];
     for (const [col, row] of frontLamps) {
       this.drawStreetLampAt(ctx, col, row, timeSec, scale);
     }
+
+    this.drawLowerPedestrianPromenade(ctx, width, timeSec, scale);
   }
 
   private drawSunlitLawn(ctx: CanvasRenderingContext2D, width: number, height: number, scale: number): void {
@@ -309,6 +313,134 @@ export class ExteriorRenderer {
     ctx.restore();
   }
 
+  private drawLowerPedestrianPromenade(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    timeSec: number,
+    scale: number,
+  ): void {
+    const { cols, rows } = this.gridMap;
+    const bottomTip = this.projector.gridToScreen(cols, rows);
+    const walkY = bottomTip.y + 68 * scale;
+    const walkH = Math.max(22, 30 * scale);
+
+    ctx.save();
+    // Warm sandstone sidewalk across the lower lawn clear of the cafe
+    ctx.fillStyle = '#e7d7c5';
+    ctx.fillRect(-20, walkY, width + 40, walkH);
+    ctx.fillStyle = '#d4bfaa';
+    ctx.fillRect(-20, walkY, width + 40, 3 * scale);
+    ctx.fillStyle = '#b89f87';
+    ctx.fillRect(-20, walkY + walkH - 3 * scale, width + 40, 3 * scale);
+
+    ctx.strokeStyle = 'rgba(156, 130, 107, 0.35)';
+    ctx.lineWidth = 1;
+    const stepX = Math.max(28, 44 * scale);
+    for (let x = 0; x < width + stepX; x += stepX) {
+      ctx.beginPath();
+      ctx.moveTo(x, walkY + 3 * scale);
+      ctx.lineTo(x - 10 * scale, walkY + walkH - 3 * scale);
+      ctx.stroke();
+    }
+
+    // Small decorative floral tufts below promenade curb
+    for (let x = 60; x < width; x += 210 * scale) {
+      ctx.fillStyle = '#3ea353';
+      ctx.beginPath();
+      ctx.arc(x, walkY + walkH + 6 * scale, 5.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(x - 1.5 * scale, walkY + walkH + 5 * scale, 2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Far-left and far-right promenade streetlamps clear of cafe slab
+    this.drawLampGraphicAtScreen(ctx, bottomTip.x - 270 * scale, walkY + 5 * scale, timeSec, scale);
+    this.drawLampGraphicAtScreen(ctx, bottomTip.x + 270 * scale, walkY + 5 * scale, timeSec, scale);
+
+    // 4 cheerful strolling pedestrians moving smoothly left & right
+    const spanW = width + 120;
+    const walkers: readonly {
+      speed: number;
+      phase: number;
+      dir: 1 | -1;
+      yLane: number;
+      shirt: string;
+      hair: string;
+      prop: 'cup' | 'bag';
+    }[] = [
+      { speed: 34, phase: 40, dir: 1, yLane: 0.34, shirt: '#3b82f6', hair: '#451a03', prop: 'cup' },
+      { speed: 28, phase: 310, dir: -1, yLane: 0.62, shirt: '#ec4899', hair: '#92400e', prop: 'bag' },
+      { speed: 38, phase: 560, dir: 1, yLane: 0.48, shirt: '#10b981', hair: '#1e293b', prop: 'bag' },
+      { speed: 31, phase: 810, dir: -1, yLane: 0.72, shirt: '#f59e0b', hair: '#78350f', prop: 'cup' },
+    ];
+
+    for (let i = 0; i < walkers.length; i += 1) {
+      const w = walkers[i];
+      const raw = (timeSec * w.speed + w.phase) % spanW;
+      const x = w.dir === 1 ? raw - 60 : width + 60 - raw;
+      const y = walkY + walkH * w.yLane;
+      this.drawPromenadeWalker(ctx, x, y, w.shirt, w.hair, w.prop, timeSec + i * 0.9, scale);
+    }
+    ctx.restore();
+  }
+
+  private drawPromenadeWalker(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    shirtColor: string,
+    hairColor: string,
+    prop: 'cup' | 'bag',
+    timeSec: number,
+    scale: number,
+  ): void {
+    const bob = Math.abs(Math.sin(timeSec * 7.5)) * -2.2;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale * 0.88, scale * 0.88);
+
+    ctx.fillStyle = 'rgba(20, 24, 30, 0.18)';
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 7, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = shirtColor;
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-5, -13 + bob, 10, 12, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fbd8be';
+    ctx.beginPath();
+    ctx.arc(0, -18 + bob, 5.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = hairColor;
+    ctx.beginPath();
+    ctx.arc(0, -19.5 + bob, 5.8, Math.PI, 0);
+    ctx.fill();
+
+    if (prop === 'cup') {
+      ctx.fillStyle = '#fffbeb';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1;
+      ctx.fillRect(5, -11 + bob, 4, 5);
+      ctx.strokeRect(5, -11 + bob, 4, 5);
+    } else {
+      ctx.fillStyle = '#fb923c';
+      ctx.strokeStyle = '#9a3412';
+      ctx.lineWidth = 1;
+      ctx.fillRect(-8, -7 + bob, 4, 6);
+      ctx.strokeRect(-8, -7 + bob, 4, 6);
+    }
+    ctx.restore();
+  }
+
   private drawStreetLampAt(
     ctx: CanvasRenderingContext2D,
     col: number,
@@ -317,8 +449,19 @@ export class ExteriorRenderer {
     scale: number,
   ): void {
     const p = this.projector.gridToScreen(col, row);
+    this.drawLampGraphicAtScreen(ctx, p.x, p.y, timeSec, scale, col);
+  }
+
+  private drawLampGraphicAtScreen(
+    ctx: CanvasRenderingContext2D,
+    screenX: number,
+    screenY: number,
+    timeSec: number,
+    scale: number,
+    phase = 0,
+  ): void {
     ctx.save();
-    ctx.translate(p.x, p.y);
+    ctx.translate(screenX, screenY);
     ctx.scale(scale, scale);
 
     ctx.fillStyle = 'rgba(30, 35, 42, 0.25)';
@@ -333,7 +476,7 @@ export class ExteriorRenderer {
     ctx.lineTo(0, -44);
     ctx.stroke();
 
-    const glow = 0.18 + Math.sin(timeSec * 2.5 + col) * 0.04;
+    const glow = 0.18 + Math.sin(timeSec * 2.5 + phase) * 0.04;
     ctx.fillStyle = `rgba(254, 240, 138, ${glow.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(0, -47, 13, 0, Math.PI * 2);

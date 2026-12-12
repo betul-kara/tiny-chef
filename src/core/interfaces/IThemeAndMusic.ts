@@ -26,10 +26,13 @@ export interface IThemeRepository {
 }
 
 export interface IThemeService {
+  readonly previewThemeId: string | null;
   getLoadout(): RoomThemeLoadout;
   getActiveWall(): RoomThemeDefinition;
   getActiveFloor(): RoomThemeDefinition;
   isUnlocked(id: string): boolean;
+  setPreviewTheme(id: string | null): void;
+  confirmPreviewTheme(): boolean;
   buyOrApply(id: string): boolean;
   serialize(): RoomThemeSaveData;
   hydrate(data: RoomThemeSaveData): void;

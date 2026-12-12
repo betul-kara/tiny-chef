@@ -28,8 +28,13 @@ export class AvatarModalPresenter {
   private readonly tabsEl: HTMLElement;
   private readonly contentEl: HTMLElement;
   private readonly openBtn: HTMLButtonElement;
+  private readonly confirmBarEl: HTMLElement;
+  private readonly previewNameEl: HTMLElement;
+  private readonly confirmBuyBtn: HTMLButtonElement;
+  private readonly confirmCancelBtn: HTMLButtonElement;
 
   private activeSlot: AvatarSlot = 'hat';
+  private previewItemId: string | null = null;
   private previewRafId = 0;
 
   private readonly avatarService: IAvatarService;
@@ -63,18 +68,38 @@ export class AvatarModalPresenter {
     this.tabsEl = document.getElementById('avatar-slot-tabs') as HTMLElement;
     this.contentEl = document.getElementById('avatar-content') as HTMLElement;
     this.openBtn = document.getElementById('btn-avatar') as HTMLButtonElement;
+    this.confirmBarEl = document.getElementById('avatar-confirm-bar') as HTMLElement;
+    this.previewNameEl = document.getElementById('avatar-preview-name') as HTMLElement;
+    this.confirmBuyBtn = document.getElementById('btn-avatar-confirm') as HTMLButtonElement;
+    this.confirmCancelBtn = document.getElementById('btn-avatar-cancel') as HTMLButtonElement;
   }
 
   public init(): void {
     DialogHelpers.enhanceModal(this.dialog, this.platform);
     this.openBtn.addEventListener('click', () => {
+      this.previewItemId = null;
       this.render();
       DialogHelpers.openModal(this.dialog, this.platform);
       this.startPreviewAnimation();
     });
-    this.dialog.addEventListener('close', () => this.stopPreviewAnimation());
+    this.dialog.addEventListener('close', () => {
+      this.previewItemId = null;
+      this.stopPreviewAnimation();
+    });
     this.femaleBtn.addEventListener('click', () => this.avatarService.setGender('female'));
     this.maleBtn.addEventListener('click', () => this.avatarService.setGender('male'));
+    this.confirmBuyBtn.addEventListener('click', () => {
+      if (!this.previewItemId) return;
+      const purchased = this.avatarService.buyOrEquip(this.previewItemId);
+      if (purchased) {
+        this.previewItemId = null;
+        this.render();
+      }
+    });
+    this.confirmCancelBtn.addEventListener('click', () => {
+      this.previewItemId = null;
+      this.render();
+    });
 
     this.eventBus.on('avatar:changed', () => {
       if (this.dialog.open) this.render();
@@ -96,6 +121,7 @@ export class AvatarModalPresenter {
 
     this.renderTabs();
     this.renderItemGrid(loadout);
+    this.renderConfirmBar();
     this.drawPreviewFrame(performance.now() / 1000);
   }
 
@@ -108,6 +134,7 @@ export class AvatarModalPresenter {
       btn.textContent = `${s.icon} ${this.i18n.t(s.labelKey)}`;
       btn.addEventListener('click', () => {
         this.activeSlot = s.slot;
+        this.previewItemId = null;
         this.render();
       });
       this.tabsEl.appendChild(btn);
@@ -132,18 +159,21 @@ export class AvatarModalPresenter {
 
   private createAvatarCard(item: AvatarItemDefinition, isEquipped: boolean): HTMLButtonElement {
     const unlocked = this.avatarService.isUnlocked(item.id);
+    const isPreviewing = this.previewItemId === item.id;
+    const canAfford = this.economy.canAfford(item.cashCost, item.gemCost);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `avatar-card${isEquipped ? ' is-equipped' : ''}`;
-    btn.disabled = !unlocked && !this.economy.canAfford(item.cashCost, item.gemCost);
+    btn.className = `avatar-card${isEquipped ? ' is-equipped' : ''}${isPreviewing ? ' is-previewing' : ''}${!unlocked && !canAfford ? ' is-unaffordable' : ''}`;
 
     const priceLabel = isEquipped
       ? `✅ ${this.i18n.t('avatar.equipped')}`
-      : unlocked
-        ? this.i18n.t('avatar.equip')
-        : item.gemCost > 0
-          ? `💎 ${item.gemCost}`
-          : `$${item.cashCost}`;
+      : isPreviewing
+        ? `👁️ ${this.i18n.t('build.previewing')}`
+        : unlocked
+          ? this.i18n.t('avatar.equip')
+          : item.gemCost > 0
+            ? `💎 ${item.gemCost}`
+            : `$${item.cashCost}`;
 
     const preview = this.createItemPreviewCanvas(item);
     btn.innerHTML = `
@@ -152,8 +182,39 @@ export class AvatarModalPresenter {
     `;
     btn.prepend(preview);
 
-    btn.addEventListener('click', () => this.avatarService.buyOrEquip(item.id));
+    btn.addEventListener('click', () => {
+      if (unlocked) {
+        this.previewItemId = null;
+        this.avatarService.buyOrEquip(item.id);
+        return;
+      }
+      this.previewItemId = item.id;
+      this.render();
+    });
     return btn;
+  }
+
+  private renderConfirmBar(): void {
+    const item = this.previewItemId ? this.avatarRepo.getById(this.previewItemId) : undefined;
+    this.confirmBarEl.hidden = !item;
+    if (!item) return;
+
+    const priceStr = item.gemCost > 0 ? `💎 ${item.gemCost}` : `$${item.cashCost}`;
+    this.previewNameEl.textContent = this.i18n.t(item.nameKey);
+    this.confirmBuyBtn.textContent = `✅ ${this.i18n.t('build.confirmBuy', { price: priceStr })}`;
+    this.confirmBuyBtn.disabled = !this.economy.canAfford(item.cashCost, item.gemCost);
+    this.confirmCancelBtn.textContent = '✖';
+  }
+
+  private getEffectivePreviewLoadout() {
+    const loadout = { ...this.avatarService.getLoadout() };
+    const preview = this.previewItemId ? this.avatarRepo.getById(this.previewItemId) : undefined;
+    if (!preview) return loadout;
+    if (preview.slot === 'skin') loadout.skinId = preview.id;
+    else if (preview.slot === 'hair') loadout.hairId = preview.id;
+    else if (preview.slot === 'hat') loadout.hatId = preview.id;
+    else if (preview.slot === 'apron') loadout.apronId = preview.id;
+    return loadout;
   }
 
   private createItemPreviewCanvas(item: AvatarItemDefinition): HTMLCanvasElement {
@@ -226,7 +287,7 @@ export class AvatarModalPresenter {
       cssW * 0.5,
       cssH * 0.82 + bob,
       2.2,
-      this.avatarService.getLoadout(),
+      this.getEffectivePreviewLoadout(),
       this.avatarRepo,
       true,
     );

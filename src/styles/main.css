@@ -136,9 +136,10 @@ body {
   transform: translateY(-1px);
 }
 
-.status-pill.has-tutorial-arrow {
+.status-pill.has-tutorial-arrow,
+.status-pill.is-tutorial-spotlight {
   position: relative;
-  box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.85), var(--shadow-soft);
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.9), 0 0 18px rgba(245, 158, 11, 0.7), var(--shadow-soft);
   animation: pulse-cta 0.95s infinite;
 }
 
@@ -505,22 +506,143 @@ body {
   border: 2px solid #ffffff;
 }
 
-/* Onboarding Hint */
+/* Cohesive Chef Guide Banner */
 .onboarding-hint {
   position: fixed;
   bottom: 72px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(74, 46, 27, 0.92);
-  color: #fffbeb;
-  padding: 8px 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #fffaf0, #fef3c7);
+  color: #78350f;
+  border: 2.5px solid #d97706;
+  padding: 8px 16px;
   border-radius: 999px;
-  font-size: 13.5px;
-  font-weight: 700;
-  box-shadow: var(--shadow-soft);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 6px 20px rgba(180, 83, 9, 0.25), var(--shadow-soft);
   pointer-events: none;
-  z-index: 10;
+  z-index: 11;
   white-space: nowrap;
+}
+
+.onboarding-hint[hidden] {
+  display: none;
+}
+
+.hint-step-pill {
+  background: #d97706;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.hint-step-pill[hidden] {
+  display: none;
+}
+
+/* Contextual Non-Intrusive Chef Rule Coach Card */
+.coach-card {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  width: min(295px, calc(100vw - 32px));
+  background: linear-gradient(180deg, #fffdf7, #fef3c7);
+  border: 2.5px solid #d97706;
+  border-radius: 16px;
+  padding: 10px 12px;
+  box-shadow: 0 10px 26px rgba(42, 26, 14, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 18;
+  color: var(--wood-dark);
+}
+
+.coach-card[hidden] {
+  display: none;
+}
+
+.coach-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.coach-icon {
+  font-size: 18px;
+}
+
+.coach-tag {
+  font-size: 10.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #b45309;
+}
+
+.coach-title {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.coach-body {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #5c3a21;
+}
+
+.coach-dismiss-btn {
+  align-self: flex-end;
+  background: linear-gradient(180deg, #4ade80, #16a34a);
+  color: #ffffff;
+  border: 1.5px solid #15803d;
+  border-radius: 9px;
+  padding: 4px 12px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Bottom-Right Camera Zoom Controls */
+.camera-controls {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  display: flex;
+  gap: 4px;
+  background: rgba(255, 250, 240, 0.94);
+  border: 2px solid var(--wood-border);
+  border-radius: 12px;
+  padding: 4px;
+  box-shadow: var(--shadow-soft);
+  z-index: 13;
+}
+
+.cam-btn {
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid #d9c2a8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--wood-dark);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cam-btn:hover {
+  background: #fef3c7;
+  border-color: #d97706;
 }
 
 /* Persistent Unassigned Dish Reminder + Stacked Left Toasts */
@@ -772,9 +894,29 @@ body {
   color: #14532d;
 }
 
-.expand-mini-btn:disabled {
-  opacity: 0.55;
+.confirm-mini-btn {
+  background: linear-gradient(180deg, #4ade80, #16a34a);
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.confirm-mini-btn:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
+}
+
+.expand-mini-btn.is-confirming {
+  background: linear-gradient(180deg, #4ade80, #16a34a);
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.catalog-item.is-unaffordable {
+  opacity: 0.72;
+}
+
+.catalog-item.is-unaffordable .catalog-price {
+  color: #b91c1c;
 }
 
 .build-catalog {
@@ -1094,6 +1236,16 @@ dialog.game-dialog::backdrop {
   font-size: 14px;
 }
 
+.staff-hire-btn.is-confirm {
+  background: linear-gradient(180deg, #22c55e, #15803d);
+}
+
+.staff-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .staff-hire-btn:disabled,
 .staff-upgrade-btn:disabled,
 .daily-claim-btn:disabled {
@@ -1191,6 +1343,88 @@ dialog.avatar-studio-dialog {
 .avatar-card.is-equipped {
   border-color: #16a34a;
   background: #f0fdf4;
+}
+
+.avatar-card.is-previewing {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35);
+}
+
+.avatar-card.is-unaffordable .avatar-price {
+  color: #b91c1c;
+}
+
+.avatar-confirm-bar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #ffffff;
+  border: 1.5px solid #f59e0b;
+  border-radius: 10px;
+  padding: 6px;
+  text-align: center;
+}
+
+.avatar-confirm-bar[hidden] {
+  display: none;
+}
+
+.avatar-preview-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--wood-dark);
+}
+
+.avatar-confirm-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+
+.avatar-confirm-actions .confirm-mini-btn {
+  flex: 1;
+}
+
+/* Cafe Guide Handbook Modal */
+dialog.guide-dialog {
+  width: min(540px, calc(100vw - 24px));
+}
+
+.guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.guide-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #ffffff;
+  border: 2px solid #e0cbb3;
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+
+.guide-card-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.guide-card-copy strong {
+  display: block;
+  font-size: 13px;
+  color: var(--wood-dark);
+  margin-bottom: 2px;
+}
+
+.guide-card-copy p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: #5c3a21;
 }
 
 .avatar-card:disabled {

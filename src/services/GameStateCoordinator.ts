@@ -2,6 +2,7 @@ import {
   ICafeReputationService,
   ICafeStatusService,
   IFeatureUnlockService,
+  ITipCoachService,
 } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import {
@@ -44,6 +45,7 @@ export class GameStateCoordinator {
   private readonly retention: IRetentionService;
   private readonly buildService: IBuildService;
   private readonly achievements: IAchievementService;
+  private readonly tipCoach: ITipCoachService;
   private readonly saveService: ISaveService;
   private readonly eventBus: IEventBus;
   private isResetting = false;
@@ -65,6 +67,7 @@ export class GameStateCoordinator {
     retention: IRetentionService,
     buildService: IBuildService,
     achievements: IAchievementService,
+    tipCoach: ITipCoachService,
     saveService: ISaveService,
     eventBus: IEventBus,
   ) {
@@ -84,6 +87,7 @@ export class GameStateCoordinator {
     this.retention = retention;
     this.buildService = buildService;
     this.achievements = achievements;
+    this.tipCoach = tipCoach;
     this.saveService = saveService;
     this.eventBus = eventBus;
   }
@@ -122,6 +126,7 @@ export class GameStateCoordinator {
       retention: this.retention.serialize(),
       inventory: this.buildService.serializeInventory(),
       achievements: this.achievements.serialize(),
+      seenTips: this.tipCoach.serialize(),
       furniture: this.gridMap.getAllFurniture().map((item) => ({
         ...item,
         position: new GridPoint(item.position.col, item.position.row),
@@ -185,6 +190,7 @@ export class GameStateCoordinator {
     if (saved.retention) this.retention.hydrate(saved.retention);
     if (saved.inventory) this.buildService.hydrateInventory(saved.inventory);
     if (saved.achievements) this.achievements.hydrate(saved.achievements);
+    this.tipCoach.hydrate(saved.seenTips);
 
     // Ensure Phase 3 legacy saves have an espresso machine stored if none exists yet
     if (!this.cooking.getOwnedStationTypes().has('espresso_machine') && this.buildService.getInventoryCount('espresso_machine') === 0) {
@@ -258,6 +264,7 @@ export class GameStateCoordinator {
     this.eventBus.on('reputation:changed', () => this.saveNow());
     this.eventBus.on('chef:upgraded', () => this.saveNow());
     this.eventBus.on('retention:dailyUpdated', () => this.saveNow());
+    this.eventBus.on('coach:changed', () => this.saveNow());
     window.addEventListener('beforeunload', () => this.saveNow());
   }
 }

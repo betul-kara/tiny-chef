@@ -81,3 +81,17 @@ export interface IFeatureUnlockService {
   serialize(): UnlockableFeatureId[];
   hydrate(unlocked: UnlockableFeatureId[] | undefined): void;
 }
+
+export interface CoachTipCard {
+  readonly id: string;
+  readonly icon: string;
+  readonly titleKey: string;
+  readonly bodyKey: string;
+}
+
+export interface ITipCoachService {
+  getActiveTip(): CoachTipCard | null;
+  dismissActiveTip(): void;
+  serialize(): string[];
+  hydrate(seenIds: string[] | undefined): void;
+}

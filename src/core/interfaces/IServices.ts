@@ -73,6 +73,8 @@ export interface IBuildService {
   readonly isBuildMode: boolean;
   readonly selectedCatalogId: string | null;
   readonly movingInstanceId: string | null;
+  readonly pendingPlacementTile: GridPoint | null;
+  readonly hasPendingPurchase: boolean;
   readonly previewFacing: FacingDirection;
 
   toggleBuildMode(): void;
@@ -84,6 +86,8 @@ export interface IBuildService {
   cancelSelection(): void;
   canPlaceAt(tile: GridPoint): { valid: boolean; reasonKey?: string };
   tryPlaceAt(tile: GridPoint): boolean;
+  getPendingPurchaseCost(): { cash: number; gems: number; fromStorage: boolean } | null;
+  confirmPendingPurchase(): boolean;
   getInventoryCount(definitionId: string): number;
   getSellRefund(instanceId: string): { cash: number; gems: number };
   canRemoveMovingItem(): { allowed: boolean; reasonKey?: string };
@@ -91,6 +95,22 @@ export interface IBuildService {
   sellMovingItem(): boolean;
   serializeInventory(): Record<string, number>;
   hydrateInventory(data: Record<string, number>): void;
+}
+
+export interface ICameraController {
+  readonly zoom: number;
+  readonly panX: number;
+  readonly panY: number;
+  zoomBy(delta: number, pivotX?: number, pivotY?: number, viewportW?: number, viewportH?: number): void;
+  panBy(dx: number, dy: number): void;
+  clampToViewport(
+    viewportW: number,
+    viewportH: number,
+    roomPixelW: number,
+    roomPixelH: number,
+    isBuildMode: boolean,
+  ): void;
+  reset(): void;
 }
 
 export interface IFurniturePreviewRenderer {
