@@ -95,6 +95,9 @@ export interface AvatarLoadout {
   hairId: string;
   hatId: string;
   apronId: string;
+  hairColor?: string;
+  hatColor?: string;
+  apronColor?: string;
   hasCompletedSetup?: boolean;
 }
 

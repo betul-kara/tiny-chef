@@ -278,6 +278,7 @@ export class HudPresenter implements IUpdatable {
       this.renderPopularity();
     });
     this.eventBus.on('build:modeChanged', () => {
+      this.renderFeatureVisibility();
       this.renderUnassignedCard();
       this.renderDockBadges();
     });
@@ -364,7 +365,7 @@ export class HudPresenter implements IUpdatable {
   }
 
   private renderFeatureVisibility(): void {
-    this.buildToggleBtn.hidden = !this.featureUnlocks.isUnlocked('build');
+    this.buildToggleBtn.hidden = !this.featureUnlocks.isUnlocked('build') && !this.buildService.isBuildMode;
     this.staffOpenBtn.hidden = !this.featureUnlocks.isUnlocked('staff');
     this.achievementsOpenBtn.hidden = !this.featureUnlocks.isUnlocked('achievements');
     this.rushCardEl.hidden = !this.featureUnlocks.isUnlocked('rushHour');

@@ -21,6 +21,7 @@ const SLOTS: readonly { slot: AvatarSlot; icon: string; labelKey: string }[] = [
 export class AvatarModalPresenter {
   private readonly dialog: HTMLDialogElement;
   private readonly titleEl: HTMLElement;
+  private readonly pausedTagEl: HTMLElement;
   private readonly closeBtn: HTMLButtonElement;
   private readonly previewCanvas: HTMLCanvasElement;
   private readonly femaleBtn: HTMLButtonElement;
@@ -35,6 +36,7 @@ export class AvatarModalPresenter {
 
   private activeSlot: AvatarSlot = 'hat';
   private previewItemId: string | null = null;
+  private previewColor: string | null = null;
   private previewRafId = 0;
 
   private readonly avatarService: IAvatarService;
@@ -61,6 +63,7 @@ export class AvatarModalPresenter {
 
     this.dialog = document.getElementById('avatar-dialog') as HTMLDialogElement;
     this.titleEl = document.getElementById('avatar-dialog-title') as HTMLElement;
+    this.pausedTagEl = document.getElementById('avatar-paused-tag') as HTMLElement;
     this.closeBtn = document.getElementById('avatar-close-btn') as HTMLButtonElement;
     this.previewCanvas = document.getElementById('avatar-preview-canvas') as HTMLCanvasElement;
     this.femaleBtn = document.getElementById('btn-wardrobe-female') as HTMLButtonElement;
@@ -74,30 +77,38 @@ export class AvatarModalPresenter {
     this.confirmCancelBtn = document.getElementById('btn-avatar-cancel') as HTMLButtonElement;
   }
 
+  public get isOpen(): boolean {
+    return this.dialog.open;
+  }
+
   public init(): void {
     DialogHelpers.enhanceModal(this.dialog, this.platform);
     this.openBtn.addEventListener('click', () => {
       this.previewItemId = null;
+      this.previewColor = null;
       this.render();
       DialogHelpers.openModal(this.dialog, this.platform);
       this.startPreviewAnimation();
     });
     this.dialog.addEventListener('close', () => {
       this.previewItemId = null;
+      this.previewColor = null;
       this.stopPreviewAnimation();
     });
     this.femaleBtn.addEventListener('click', () => this.avatarService.setGender('female'));
     this.maleBtn.addEventListener('click', () => this.avatarService.setGender('male'));
     this.confirmBuyBtn.addEventListener('click', () => {
       if (!this.previewItemId) return;
-      const purchased = this.avatarService.buyOrEquip(this.previewItemId);
+      const purchased = this.avatarService.buyOrEquip(this.previewItemId, this.previewColor ?? undefined);
       if (purchased) {
         this.previewItemId = null;
+        this.previewColor = null;
         this.render();
       }
     });
     this.confirmCancelBtn.addEventListener('click', () => {
       this.previewItemId = null;
+      this.previewColor = null;
       this.render();
     });
 
@@ -111,6 +122,7 @@ export class AvatarModalPresenter {
 
   private render(): void {
     this.titleEl.textContent = `🎩 ${this.i18n.t('avatar.modalTitle')}`;
+    this.pausedTagEl.textContent = `⏸ ${this.i18n.t('avatar.pausedTag')}`;
     this.closeBtn.textContent = this.i18n.t('recipe.close');
 
     const loadout = this.avatarService.getLoadout();
@@ -135,6 +147,7 @@ export class AvatarModalPresenter {
       btn.addEventListener('click', () => {
         this.activeSlot = s.slot;
         this.previewItemId = null;
+        this.previewColor = null;
         this.render();
       });
       this.tabsEl.appendChild(btn);
@@ -143,6 +156,46 @@ export class AvatarModalPresenter {
 
   private renderItemGrid(loadout: ReturnType<IAvatarService['getLoadout']>): void {
     this.contentEl.replaceChildren();
+    const palette = this.avatarRepo.getColorPalette(this.activeSlot);
+    if (palette.length > 0 && this.activeSlot !== 'skin') {
+      const slotName = this.activeSlot;
+      const activeColor =
+        this.previewColor ??
+        (slotName === 'hair'
+          ? loadout.hairColor ?? this.avatarRepo.getById(loadout.hairId)?.color
+          : slotName === 'hat'
+            ? loadout.hatColor ?? this.avatarRepo.getById(loadout.hatId)?.color
+            : loadout.apronColor ?? this.avatarRepo.getById(loadout.apronId)?.color);
+
+      const bar = document.createElement('div');
+      bar.className = 'avatar-color-bar';
+      const label = document.createElement('span');
+      label.className = 'avatar-color-label';
+      label.textContent = `🎨 ${this.i18n.t('avatar.colorLabel')}`;
+      bar.appendChild(label);
+
+      const dots = document.createElement('div');
+      dots.className = 'avatar-color-dots';
+      for (const hex of palette) {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `avatar-swatch-dot${activeColor === hex ? ' is-active' : ''}`;
+        dot.style.background = hex;
+        dot.setAttribute('aria-label', hex);
+        dot.addEventListener('click', () => {
+          if (this.previewItemId) {
+            this.previewColor = hex;
+            this.render();
+          } else {
+            this.avatarService.setSlotColor(slotName, hex);
+          }
+        });
+        dots.appendChild(dot);
+      }
+      bar.appendChild(dots);
+      this.contentEl.appendChild(bar);
+    }
+
     const row = document.createElement('div');
     row.className = 'avatar-row';
 
@@ -152,12 +205,22 @@ export class AvatarModalPresenter {
         loadout.hairId === item.id ||
         loadout.hatId === item.id ||
         loadout.apronId === item.id;
-      row.appendChild(this.createAvatarCard(item, isEquipped));
+      const effectiveCardColor =
+        isEquipped && this.activeSlot !== 'skin'
+          ? (this.activeSlot === 'hair'
+              ? loadout.hairColor
+              : this.activeSlot === 'hat'
+                ? loadout.hatColor
+                : loadout.apronColor)
+          : this.previewItemId === item.id
+            ? (this.previewColor ?? undefined)
+            : undefined;
+      row.appendChild(this.createAvatarCard(item, isEquipped, effectiveCardColor));
     }
     this.contentEl.appendChild(row);
   }
 
-  private createAvatarCard(item: AvatarItemDefinition, isEquipped: boolean): HTMLButtonElement {
+  private createAvatarCard(item: AvatarItemDefinition, isEquipped: boolean, overrideColor?: string): HTMLButtonElement {
     const unlocked = this.avatarService.isUnlocked(item.id);
     const isPreviewing = this.previewItemId === item.id;
     const canAfford = this.economy.canAfford(item.cashCost, item.gemCost);
@@ -175,7 +238,7 @@ export class AvatarModalPresenter {
             ? `💎 ${item.gemCost}`
             : `$${item.cashCost}`;
 
-    const preview = this.createItemPreviewCanvas(item);
+    const preview = this.createItemPreviewCanvas(item, overrideColor);
     btn.innerHTML = `
       <span class="avatar-label">${this.i18n.t(item.nameKey)}</span>
       <span class="avatar-price">${priceLabel}</span>
@@ -185,10 +248,12 @@ export class AvatarModalPresenter {
     btn.addEventListener('click', () => {
       if (unlocked) {
         this.previewItemId = null;
+        this.previewColor = null;
         this.avatarService.buyOrEquip(item.id);
         return;
       }
       this.previewItemId = item.id;
+      this.previewColor = null;
       this.render();
     });
     return btn;
@@ -211,13 +276,20 @@ export class AvatarModalPresenter {
     const preview = this.previewItemId ? this.avatarRepo.getById(this.previewItemId) : undefined;
     if (!preview) return loadout;
     if (preview.slot === 'skin') loadout.skinId = preview.id;
-    else if (preview.slot === 'hair') loadout.hairId = preview.id;
-    else if (preview.slot === 'hat') loadout.hatId = preview.id;
-    else if (preview.slot === 'apron') loadout.apronId = preview.id;
+    else if (preview.slot === 'hair') {
+      loadout.hairId = preview.id;
+      loadout.hairColor = this.previewColor ?? preview.color;
+    } else if (preview.slot === 'hat') {
+      loadout.hatId = preview.id;
+      loadout.hatColor = this.previewColor ?? preview.color;
+    } else if (preview.slot === 'apron') {
+      loadout.apronId = preview.id;
+      loadout.apronColor = this.previewColor ?? preview.color;
+    }
     return loadout;
   }
 
-  private createItemPreviewCanvas(item: AvatarItemDefinition): HTMLCanvasElement {
+  private createItemPreviewCanvas(item: AvatarItemDefinition, overrideColor?: string): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssW = 72;
@@ -229,7 +301,7 @@ export class AvatarModalPresenter {
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.scale(dpr, dpr);
-      ChefAvatarRenderer.drawWardrobeItemPreview(ctx, cssW, cssH, item);
+      ChefAvatarRenderer.drawWardrobeItemPreview(ctx, cssW, cssH, item, overrideColor);
     }
     return canvas;
   }

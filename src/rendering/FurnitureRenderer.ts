@@ -1,4 +1,5 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
+import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IFurniturePreviewRenderer, IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
@@ -18,6 +19,7 @@ const TALL_THUMB_IDS = new Set(['bookshelf', 'grandfather_clock', 'lamp', 'jukeb
  */
 export class FurnitureRenderer implements IFurniturePreviewRenderer {
   private readonly projector: IIsometricProjector;
+  private readonly gridMap: IGridMap;
   private readonly furnitureRepo: IFurnitureRepository;
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
@@ -26,6 +28,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
 
   constructor(
     projector: IIsometricProjector,
+    gridMap: IGridMap,
     furnitureRepo: IFurnitureRepository,
     cookingService: ICookingService,
     customerService: ICustomerService,
@@ -33,6 +36,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     eventBus: IEventBus,
   ) {
     this.projector = projector;
+    this.gridMap = gridMap;
     this.furnitureRepo = furnitureRepo;
     this.cookingService = cookingService;
     this.customerService = customerService;
@@ -121,7 +125,12 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     const center = this.projector.gridToScreen(item.position.col + 0.5, item.position.row + 0.5);
     const scale = this.projector.tileWidth / 96;
     const bounce = this.computeBounceScale(item.instanceId);
-    const flipX = item.facing === FacingDirection.West || item.facing === FacingDirection.North ? -1 : 1;
+    const isCounter = item.definitionId === 'counter';
+    const flipX = isCounter
+      ? 1
+      : item.facing === FacingDirection.West || item.facing === FacingDirection.North
+        ? -1
+        : 1;
 
     ctx.save();
     ctx.translate(center.x, center.y);
@@ -130,10 +139,14 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
 
     const origin: ScreenPoint = { x: 0, y: 0 };
 
-    ctx.save();
-    ctx.scale(flipX, 1);
-    this.drawFurnitureGeometry(ctx, origin, item, timeSec);
-    ctx.restore();
+    if (isCounter) {
+      this.drawCounterBody(ctx, origin, item, isGhost);
+    } else {
+      ctx.save();
+      ctx.scale(flipX, 1);
+      this.drawFurnitureGeometry(ctx, origin, item, timeSec);
+      ctx.restore();
+    }
 
     if (isGhost) {
       this.drawFacingArrow(ctx, item.facing);
@@ -173,7 +186,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
         this.drawStoveBody(ctx, origin, item.instanceId);
         break;
       case 'counter':
-        this.drawCounterBody(ctx, origin, item.instanceId);
+        this.drawCounterBody(ctx, origin, item, true);
         break;
       case 'table':
         this.drawTableBody(ctx, origin, item);
@@ -522,11 +535,45 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     }
   }
 
-  private drawCounterBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string): void {
+  private hasCounterAt(col: number, row: number): boolean {
+    const p = new GridPoint(col, row);
+    if (!this.gridMap.isInsideBounds(p)) return false;
+    return this.gridMap.getFurnitureAt(p)?.definitionId === 'counter';
+  }
+
+  private drawCounterBody(
+    ctx: CanvasRenderingContext2D,
+    center: ScreenPoint,
+    item: PlacedFurniture,
+    skipNeighborMerge = false,
+  ): void {
     this.drawContactShadow(ctx, 36, 18, 5);
+
+    const mergePrevCol =
+      !skipNeighborMerge && item.instanceId !== '__thumb__' && this.hasCounterAt(item.position.col - 1, item.position.row);
+    const mergePrevRow =
+      !skipNeighborMerge && item.instanceId !== '__thumb__' && this.hasCounterAt(item.position.col, item.position.row - 1);
+
+    // Seamless cafe-bar bridge connecting side-by-side counters along +col or +row
+    if (mergePrevCol) {
+      this.drawCounterBridgeCol(ctx, center);
+    }
+    if (mergePrevRow) {
+      this.drawCounterBridgeRow(ctx, center);
+    }
+
     // Clean pastel bistro display counter with oak top & flush glass cabinet door
     IsoDrawHelpers.drawIsoBox(ctx, center, 66, 33, 27, '#fff7ed', '#6ea8cf', '#4f8db8');
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 27 }, 68, 34, 4, '#fffaf5', '#d4a373', '#b07d4f');
+
+    // Overpaint smooth seam top along counter surface so joined oak tops flow cleanly without a divider line
+    if (mergePrevCol) {
+      IsoDrawHelpers.drawIsoPrism(ctx, center.x - 24, center.y - 43, 12, 16, 0.2, '#fffaf5', '#fffaf5', '#fffaf5', '#fffaf5', 0);
+    }
+    if (mergePrevRow) {
+      IsoDrawHelpers.drawIsoPrism(ctx, center.x + 24, center.y - 43, 16, 12, 0.2, '#fffaf5', '#fffaf5', '#fffaf5', '#fffaf5', 0);
+    }
+
     IsoDrawHelpers.drawRightFaceQuad(
       ctx,
       center,
@@ -541,7 +588,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       1.3,
     );
 
-    const counter = this.cookingService.getCounter(instanceId);
+    const counter = this.cookingService.getCounter(item.instanceId);
     if (counter && counter.isEmpty && !counter.assignedRecipeId) {
       // Subtle translucent glass vitrine dome on unassigned counters
       IsoDrawHelpers.drawIsoBox(
@@ -556,6 +603,39 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
         '#7dd3fc',
       );
     }
+  }
+
+  private drawCounterBridgeCol(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 24, center.y - 12, 11, 16.5, 27, '#fff7ed', '#6ea8cf', '#4f8db8', '#6ea8cf', 0);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 24, center.y - 39, 11, 17, 4, '#fffaf5', '#d4a373', '#b07d4f', '#d4a373', 0);
+    // Continuous front-left & back-right outer outline strokes over the bridge gap
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(center.x - 51, center.y - 25);
+    ctx.lineTo(center.x - 31, center.y - 15);
+    ctx.moveTo(center.x - 51, center.y - 52);
+    ctx.lineTo(center.x - 31, center.y - 42);
+    ctx.moveTo(center.x - 51, center.y - 56);
+    ctx.lineTo(center.x - 31, center.y - 46);
+    ctx.moveTo(center.x - 16, center.y - 42);
+    ctx.lineTo(center.x + 2, center.y - 33);
+    ctx.stroke();
+  }
+
+  private drawCounterBridgeRow(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 24, center.y - 12, 16.5, 11, 27, '#fff7ed', '#6ea8cf', '#4f8db8', '#4f8db8', 0);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 24, center.y - 39, 17, 11, 4, '#fffaf5', '#d4a373', '#b07d4f', '#b07d4f', 0);
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(center.x + 51, center.y - 25);
+    ctx.lineTo(center.x + 31, center.y - 15);
+    ctx.moveTo(center.x + 51, center.y - 52);
+    ctx.lineTo(center.x + 31, center.y - 42);
+    ctx.moveTo(center.x + 51, center.y - 56);
+    ctx.lineTo(center.x + 31, center.y - 46);
+    ctx.stroke();
   }
 
   private drawCounterOverlay(

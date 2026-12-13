@@ -195,7 +195,12 @@ export class InputController {
     if (event.key === 'r' || event.key === 'R') {
       this.buildService.rotatePreview();
     } else if (event.key === 'Escape') {
-      this.buildService.cancelSelection();
+      if (this.buildService.selectedCatalogId || this.buildService.movingInstanceId || this.wallDecor.selectedWallDecorId) {
+        this.wallDecor.selectWallDecor(null);
+        this.buildService.cancelSelection();
+      } else {
+        this.buildService.exitBuildMode();
+      }
     }
   };
 

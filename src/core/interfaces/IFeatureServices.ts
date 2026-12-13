@@ -58,9 +58,10 @@ export interface IAvatarService {
   readonly hasCompletedSetup: boolean;
   getLoadout(): AvatarLoadout;
   setGender(gender: ChefGender): void;
+  setSlotColor(slot: 'hair' | 'hat' | 'apron', color: string): void;
   completeSetup(): void;
   isUnlocked(itemId: string): boolean;
-  buyOrEquip(itemId: string): boolean;
+  buyOrEquip(itemId: string, customColor?: string): boolean;
   serialize(): AvatarSaveData;
   hydrate(data: AvatarSaveData): void;
 }

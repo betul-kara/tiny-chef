@@ -77,6 +77,7 @@ export class CharacterRenderer {
     timeSec: number,
     overrideScreenPos?: ScreenPoint,
     bubbleOffsetX = 0,
+    seatFacing?: { seatIndex: 0 | 1; flipX: 1 | -1 },
   ): void {
     const pos =
       overrideScreenPos ??
@@ -98,7 +99,12 @@ export class CharacterRenderer {
       ctx.stroke();
     }
 
-    this.drawCartoonBody(ctx, { x: 0, y: 0 }, customer.appearance, isEating, !isSeated);
+    if (isSeated && seatFacing?.seatIndex === 1) {
+      this.drawSeatedBackBody(ctx, { x: 0, y: 0 }, customer.appearance, seatFacing.flipX);
+    } else {
+      const gazeShiftX = isSeated && seatFacing ? seatFacing.flipX * 2.2 : 0;
+      this.drawCartoonBody(ctx, { x: 0, y: 0 }, customer.appearance, isEating, !isSeated, gazeShiftX);
+    }
 
     if (customer.isVip) {
       ChefAvatarRenderer.drawHat(ctx, 'crown', '#fbbf24');
@@ -201,12 +207,65 @@ export class CharacterRenderer {
     DishIconRenderer.drawDish(ctx, recipeId, x, y - 6, 0.72);
   }
 
+  private drawSeatedBackBody(
+    ctx: CanvasRenderingContext2D,
+    base: ScreenPoint,
+    look: CharacterAppearance,
+    tableFlipX: 1 | -1,
+  ): void {
+    // Compact seated shirt back
+    ctx.fillStyle = look.shirtColor;
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(base.x - 10, base.y - 22, 20, 17, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle neck collar
+    ctx.fillStyle = look.skinColor;
+    ctx.fillRect(base.x - 3, base.y - 24, 6, 4);
+
+    // 3/4 back head: slight cheek profile toward the table (-tableFlipX), full rounded back hair toward camera
+    const peekDir = -tableFlipX;
+    ctx.fillStyle = look.skinColor;
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(base.x, base.y - 33, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Full hair cap covering back of head cleanly
+    ctx.fillStyle = look.hairColor;
+    ctx.beginPath();
+    ctx.arc(base.x, base.y - 34, 12.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Small profile cheek + ear facing the partner & table on peekDir side
+    ctx.fillStyle = look.skinColor;
+    ctx.beginPath();
+    ctx.arc(base.x + peekDir * 8.2, base.y - 31.2, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#3a2a22';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Tiny profile eye dot peeking toward partner across tabletop
+    ctx.fillStyle = '#241914';
+    ctx.beginPath();
+    ctx.arc(base.x + peekDir * 9.8, base.y - 32.5, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   private drawCartoonBody(
     ctx: CanvasRenderingContext2D,
     base: ScreenPoint,
     look: CharacterAppearance,
     isHappyClosedEyes: boolean,
     drawShadow = true,
+    gazeShiftX = 0,
   ): void {
     if (drawShadow) {
       ctx.fillStyle = 'rgba(0,0,0,0.20)';
@@ -240,29 +299,29 @@ export class CharacterRenderer {
     // Rosy cheeks
     ctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
     ctx.beginPath();
-    ctx.arc(base.x - 7, base.y - 29.5, 2.5, 0, Math.PI * 2);
-    ctx.arc(base.x + 7, base.y - 29.5, 2.5, 0, Math.PI * 2);
+    ctx.arc(base.x - 7 + gazeShiftX * 0.5, base.y - 29.5, 2.5, 0, Math.PI * 2);
+    ctx.arc(base.x + 7 + gazeShiftX * 0.5, base.y - 29.5, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
     if (isHappyClosedEyes) {
       ctx.strokeStyle = '#241914';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(base.x - 4, base.y - 31.5, 2.4, Math.PI, 0);
+      ctx.arc(base.x - 4 + gazeShiftX, base.y - 31.5, 2.4, Math.PI, 0);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(base.x + 4, base.y - 31.5, 2.4, Math.PI, 0);
+      ctx.arc(base.x + 4 + gazeShiftX, base.y - 31.5, 2.4, Math.PI, 0);
       ctx.stroke();
     } else {
-      // Glossy expressive cartoon eyes
-      for (const eyeX of [base.x - 4, base.x + 4]) {
+      // Glossy expressive cartoon eyes shifted softly toward partner when seated
+      for (const eyeX of [base.x - 4 + gazeShiftX, base.x + 4 + gazeShiftX]) {
         ctx.fillStyle = '#241914';
         ctx.beginPath();
         ctx.arc(eyeX, base.y - 32.5, 2.1, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(eyeX - 0.6, base.y - 33.2, 0.75, 0, Math.PI * 2);
+        ctx.arc(eyeX - 0.6 + gazeShiftX * 0.15, base.y - 33.2, 0.75, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -271,7 +330,7 @@ export class CharacterRenderer {
     ctx.strokeStyle = '#4a2e1b';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.arc(base.x, base.y - 29, 3, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.arc(base.x + gazeShiftX * 0.7, base.y - 29, 3, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
   }
 

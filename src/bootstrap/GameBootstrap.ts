@@ -232,7 +232,7 @@ export class GameBootstrap {
       cafeStatus,
       i18n,
     );
-    const furnitureRenderer = new FurnitureRenderer(projector, furnitureRepo, cooking, customers, i18n, eventBus);
+    const furnitureRenderer = new FurnitureRenderer(projector, gridMap, furnitureRepo, cooking, customers, i18n, eventBus);
     const characterRenderer = new CharacterRenderer(projector, avatar, avatarRepo, cooking, rushHour, chefActor);
     const sceneRenderer = new CafeSceneRenderer(
       canvas,
@@ -298,7 +298,8 @@ export class GameBootstrap {
     new RecipeModalPresenter(recipeRepo, chefActor, mastery, economy, platform, i18n, eventBus).init();
     new CounterModalPresenter(recipeRepo, cooking, economy, platform, i18n, eventBus).init();
     new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
-    new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus).init();
+    const avatarModal = new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus);
+    avatarModal.init();
     new RetentionModalPresenter(retention, platform, i18n, eventBus).init();
     new AchievementsModalPresenter(achievements, platform, i18n, eventBus).init();
     new GuideModalPresenter(platform, i18n, eventBus).init();
@@ -332,12 +333,12 @@ export class GameBootstrap {
     new ToastPresenter(eventBus).init();
     new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
 
-    // 8. Start simulation loop (simulation pauses cleanly during Decorate & Build mode)
+    // 8. Start simulation loop (pauses cleanly while decorating or customizing Chef Style)
     const loop = new GameLoop(
       [cooking, customers, staff, chefActor, rushHour, boosters, reputation],
       [particles, hud],
       () => sceneRenderer.render(),
-      () => buildService.isBuildMode,
+      () => buildService.isBuildMode || avatarModal.isOpen,
     );
     loop.start();
     return loop;

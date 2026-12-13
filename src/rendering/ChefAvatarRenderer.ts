@@ -20,6 +20,9 @@ export class ChefAvatarRenderer {
     const hair = repo.getById(loadout.hairId);
     const hat = repo.getById(loadout.hatId);
     const apron = repo.getById(loadout.apronId);
+    const effectiveHairColor = loadout.hairColor ?? hair?.color ?? '#5c3317';
+    const effectiveHatColor = loadout.hatColor ?? hat?.color ?? '#ffffff';
+    const effectiveApronColor = loadout.apronColor ?? apron?.color ?? '#ffffff';
 
     ctx.save();
     ctx.translate(x, y);
@@ -34,13 +37,13 @@ export class ChefAvatarRenderer {
 
     // Back hair / feminine locks behind face
     if (loadout.gender === 'female') {
-      this.drawFemaleBackHair(ctx, hair?.color ?? '#5c3317', hair?.style ?? 'classic');
+      this.drawFemaleBackHair(ctx, effectiveHairColor, hair?.style ?? 'classic');
     }
 
-    this.drawOutfitBody(ctx, apron?.color ?? '#ffffff', apron?.style ?? 'classic');
+    this.drawOutfitBody(ctx, effectiveApronColor, apron?.style ?? 'classic');
     this.drawHeadAndFace(ctx, skin, loadout.gender);
-    this.drawFrontHair(ctx, hair?.color ?? '#5c3317', hair?.style ?? 'classic', loadout.gender);
-    this.drawHat(ctx, hat?.style ?? 'toque', hat?.color ?? '#ffffff');
+    this.drawFrontHair(ctx, effectiveHairColor, hair?.style ?? 'classic', loadout.gender);
+    this.drawHat(ctx, hat?.style ?? 'toque', effectiveHatColor);
 
     ctx.restore();
   }
@@ -50,7 +53,9 @@ export class ChefAvatarRenderer {
     cssW: number,
     cssH: number,
     item: AvatarItemDefinition,
+    overrideColor?: string,
   ): void {
+    const color = overrideColor ?? item.color;
     ctx.save();
     const cx = cssW * 0.5;
     if (item.slot === 'hat') {
@@ -66,7 +71,7 @@ export class ChefAvatarRenderer {
         ctx.stroke();
       } else {
         ctx.translate(0, 32);
-        this.drawHat(ctx, item.style, item.color);
+        this.drawHat(ctx, item.style, color);
       }
       ctx.restore();
       return;
@@ -83,7 +88,7 @@ export class ChefAvatarRenderer {
       ctx.arc(0, -33, 11.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      this.drawFrontHair(ctx, item.color, item.style, 'female');
+      this.drawFrontHair(ctx, color, item.style, 'female');
       ctx.restore();
       return;
     }
@@ -91,14 +96,14 @@ export class ChefAvatarRenderer {
     if (item.slot === 'apron') {
       ctx.translate(cx, cssH * 0.78);
       ctx.scale(1.55, 1.55);
-      this.drawOutfitBody(ctx, item.color, item.style);
+      this.drawOutfitBody(ctx, color, item.style);
       ctx.restore();
       return;
     }
 
     // Skin tone swatch portrait
     ctx.translate(cx, cssH * 0.54);
-    ctx.fillStyle = item.color;
+    ctx.fillStyle = color;
     ctx.strokeStyle = '#3a2a22';
     ctx.lineWidth = 2;
     ctx.beginPath();

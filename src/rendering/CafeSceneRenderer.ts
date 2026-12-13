@@ -350,9 +350,14 @@ export class CafeSceneRenderer {
           const tableDepth = tableItem.position.col + tableItem.position.row;
           const seatPos = TableSeatLayout.getSeatedCharacterPos(this.projector, tableItem, customer.seatIndex);
           const bubbleDx = TableSeatLayout.getBubbleOffsetX(tableItem.facing, customer.seatIndex);
+          const flipX = TableSeatLayout.getFlipX(tableItem.facing);
           queue.push({
             depth: customer.seatIndex === 0 ? tableDepth - 0.03 : tableDepth + 0.04,
-            draw: (c) => this.characterRenderer.renderCustomer(c, customer, this.elapsedSec, seatPos, bubbleDx),
+            draw: (c) =>
+              this.characterRenderer.renderCustomer(c, customer, this.elapsedSec, seatPos, bubbleDx, {
+                seatIndex: customer.seatIndex,
+                flipX,
+              }),
           });
         } else {
           queue.push({

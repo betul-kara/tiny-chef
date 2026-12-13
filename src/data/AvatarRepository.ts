@@ -37,6 +37,13 @@ const AVATAR_ITEMS: readonly AvatarItemDefinition[] = [
   { id: 'apron_gold', slot: 'apron', nameKey: 'avatar.apronGold', color: '#f59e0b', style: 'royal', cashCost: 0, gemCost: 8 },
 ];
 
+const SLOT_COLOR_PALETTES: Record<AvatarItemDefinition['slot'], readonly string[]> = {
+  skin: [],
+  hair: ['#5c3317', '#1f2937', '#eab308', '#c84b31', '#1e1b4b', '#b45309', '#ec4899', '#e2e8f0'],
+  hat: ['#ffffff', '#be123c', '#2563eb', '#16a34a', '#f59e0b', '#9333ea', '#0d9488', '#1e293b'],
+  apron: ['#ffffff', '#78350f', '#dc2626', '#0d9488', '#1d4ed8', '#9333ea', '#f59e0b', '#ec4899'],
+};
+
 export class AvatarRepository implements IAvatarRepository {
   public getAll(): readonly AvatarItemDefinition[] {
     return AVATAR_ITEMS;
@@ -48,5 +55,9 @@ export class AvatarRepository implements IAvatarRepository {
 
   public getById(id: string): AvatarItemDefinition | undefined {
     return AVATAR_ITEMS.find((item) => item.id === id);
+  }
+
+  public getColorPalette(slot: AvatarItemDefinition['slot']): readonly string[] {
+    return SLOT_COLOR_PALETTES[slot] ?? [];
   }
 }

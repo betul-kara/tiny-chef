@@ -62,6 +62,14 @@ export class AvatarService implements IAvatarService {
     this.eventBus.emit('avatar:changed', undefined);
   }
 
+  public setSlotColor(slot: 'hair' | 'hat' | 'apron', color: string): void {
+    if (slot === 'hair') this.loadout.hairColor = color;
+    else if (slot === 'hat') this.loadout.hatColor = color;
+    else this.loadout.apronColor = color;
+    this.audio.playClick();
+    this.eventBus.emit('avatar:changed', undefined);
+  }
+
   public completeSetup(): void {
     if (this.loadout.hasCompletedSetup) return;
     this.loadout.hasCompletedSetup = true;
@@ -72,7 +80,7 @@ export class AvatarService implements IAvatarService {
     return this.unlocked.has(itemId);
   }
 
-  public buyOrEquip(itemId: string): boolean {
+  public buyOrEquip(itemId: string, customColor?: string): boolean {
     const item = this.avatarRepo.getById(itemId);
     if (!item) return false;
 
@@ -88,10 +96,18 @@ export class AvatarService implements IAvatarService {
       this.audio.playClick();
     }
 
-    if (item.slot === 'skin') this.loadout.skinId = item.id;
-    else if (item.slot === 'hair') this.loadout.hairId = item.id;
-    else if (item.slot === 'hat') this.loadout.hatId = item.id;
-    else this.loadout.apronId = item.id;
+    if (item.slot === 'skin') {
+      this.loadout.skinId = item.id;
+    } else if (item.slot === 'hair') {
+      this.loadout.hairId = item.id;
+      this.loadout.hairColor = customColor ?? item.color;
+    } else if (item.slot === 'hat') {
+      this.loadout.hatId = item.id;
+      this.loadout.hatColor = customColor ?? item.color;
+    } else {
+      this.loadout.apronId = item.id;
+      this.loadout.apronColor = customColor ?? item.color;
+    }
 
     this.eventBus.emit('avatar:changed', undefined);
     return true;
@@ -112,6 +128,9 @@ export class AvatarService implements IAvatarService {
       hairId: raw?.hairId ?? 'hair_brown',
       hatId: raw?.hatId ?? 'hat_toque',
       apronId: raw?.apronId ?? 'apron_white',
+      hairColor: raw?.hairColor,
+      hatColor: raw?.hatColor,
+      apronColor: raw?.apronColor,
       hasCompletedSetup: raw?.hasCompletedSetup ?? false,
     };
     this.unlocked.clear();

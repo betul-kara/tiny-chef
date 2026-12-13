@@ -27,6 +27,7 @@ export interface IAvatarRepository {
   getAll(): readonly AvatarItemDefinition[];
   getBySlot(slot: AvatarItemDefinition['slot']): readonly AvatarItemDefinition[];
   getById(id: string): AvatarItemDefinition | undefined;
+  getColorPalette(slot: AvatarItemDefinition['slot']): readonly string[];
 }
 
 export interface IExpansionRepository {
