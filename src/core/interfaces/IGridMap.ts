@@ -8,6 +8,8 @@ export interface IGridMap {
   readonly entranceTile: GridPoint;
 
   expand(newCols: number, newRows: number): void;
+  setDimensions(cols: number, rows: number): void;
+  clearAllFurniture(): void;
   isInsideBounds(point: GridPoint): boolean;
   isWalkable(point: GridPoint): boolean;
   isTileOccupiedByBlockingFurniture(point: GridPoint, ignoreInstanceId?: string): boolean;

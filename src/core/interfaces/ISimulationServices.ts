@@ -1,9 +1,17 @@
 import { CounterEntity } from '../../entities/CounterEntity';
 import { CustomerEntity } from '../../entities/CustomerEntity';
+import { SousChefEntity } from '../../entities/SousChefEntity';
 import { StoveEntity } from '../../entities/StoveEntity';
 import { TableEntity } from '../../entities/TableEntity';
 import { WaiterEntity } from '../../entities/WaiterEntity';
-import { CookingStationType, PlacedFurniture, RecipeDefinition, UnlockableFeatureId } from '../types/DomainModels';
+import {
+  BranchId,
+  CookingStationType,
+  PlacedFurniture,
+  RecipeDefinition,
+  UnlockableFeatureId,
+} from '../types/DomainModels';
+import { BranchesSaveData, BranchStaffSaveData } from './IBranchServices';
 import { CafeReputationSaveData, CafeStatusSaveData } from './ICafeSoulServices';
 import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
 import { AchievementSaveData } from './IPhase4Services';
@@ -14,6 +22,7 @@ import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
  * Interface Segregation: exposes only counter stock operations for serving & ordering.
  */
 export interface ICounterStorage {
+  readonly activeBranchId: BranchId;
   getCounters(): readonly CounterEntity[];
   getStockedRecipeIds(): string[];
   getAssignedRecipeIds(): string[];
@@ -60,6 +69,8 @@ export interface ICookingService extends IUpdatable, ICounterStorage {
   depositBatchToCounter(counterId: string, recipeId: string, portions: number, isFresh: boolean, stoveId?: string): boolean;
   serializeCounters(): Record<string, string>;
   hydrateCounters(assignments: Record<string, string>): void;
+  setActiveBranch(branchId: BranchId): void;
+  resetForBranch(branchId: BranchId): void;
 }
 
 export interface ICustomerService extends IUpdatable {
@@ -76,6 +87,7 @@ export interface ICustomerService extends IUpdatable {
   handleTableClick(tableId: string): boolean;
   deliverDishToTable(tableId: string, recipeId: string, isFresh: boolean, targetSeatIndex?: 0 | 1): boolean;
   cleanTable(tableId: string): boolean;
+  resetForBranch(): void;
 }
 
 export type StaffType = 'waiter';
@@ -96,9 +108,12 @@ export interface IStaffService extends IUpdatable, IChefUpgradeProvider {
   readonly maxChefSpeedLevel: number;
   readonly maxChefTrayLevel: number;
   readonly maxWaiterLevel: number;
+  readonly hasSousChef: boolean;
   getWaiters(): readonly WaiterEntity[];
+  getSousChef(): SousChefEntity | undefined;
   getCount(type: StaffType): number;
   getHireCost(type: StaffType): number;
+  getSousChefCost(): number;
   getUpgradeCost(): number;
   getChefSpeedUpgradeCost(): number;
   getChefTrayUpgradeCost(): number;
@@ -106,11 +121,14 @@ export interface IStaffService extends IUpdatable, IChefUpgradeProvider {
   canAffordFirstWaiter(): boolean;
   hasAffordableUpgradeOrHire(): boolean;
   hireStaff(type: StaffType): boolean;
+  hireSousChef(): boolean;
   upgradeStaff(): boolean;
   upgradeChefSpeed(): boolean;
   upgradeChefTray(): boolean;
   serialize(): StaffSaveData;
   hydrate(data: StaffSaveData): void;
+  serializeBranchStaff(): BranchStaffSaveData;
+  hydrateBranchStaff(data: BranchStaffSaveData, branchId: BranchId): void;
 }
 
 export interface StaffSaveData {
@@ -140,6 +158,7 @@ export interface GameSaveSnapshot {
   unlockedFeatures?: UnlockableFeatureId[];
   seenTips?: string[];
   wallDecor?: Record<string, string>;
+  branches?: BranchesSaveData;
 }
 
 export interface ISaveService {

@@ -33,6 +33,13 @@ export enum WaiterState {
   WalkingToClean = 'walking_to_clean',
 }
 
+export enum SousChefState {
+  Idle = 'idle',
+  WalkingToStartCook = 'walking_to_start_cook',
+  WalkingToCollect = 'walking_to_collect',
+  DeliveringBatchToCounter = 'delivering_batch_to_counter',
+}
+
 export enum MissionMetric {
   DishesCooked = 'dishes_cooked',
   CustomersServed = 'customers_served',
@@ -40,6 +47,8 @@ export enum MissionMetric {
   ItemsPlaced = 'items_placed',
   WaitersHired = 'waiters_hired',
   MenuVariety = 'menu_variety',
+  SousChefHired = 'sous_chef_hired',
+  BranchesUnlocked = 'branches_unlocked',
 }
 
 export type LocaleCode = 'en' | 'tr';

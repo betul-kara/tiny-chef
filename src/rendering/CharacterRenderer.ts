@@ -6,6 +6,7 @@ import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { CustomerState } from '../core/types/GameEnums';
 import { ScreenPoint } from '../core/types/GridPoint';
 import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
+import { SousChefEntity } from '../entities/SousChefEntity';
 import { WaiterEntity } from '../entities/WaiterEntity';
 import { ChefAvatarRenderer } from './ChefAvatarRenderer';
 import { DishIconRenderer } from './DishIconRenderer';
@@ -152,6 +153,49 @@ export class CharacterRenderer {
 
     if (waiter.carrying) {
       this.drawCarriedTray(ctx, 14, -26, waiter.carrying.recipeId);
+    }
+
+    ctx.restore();
+  }
+
+  public renderSousChef(ctx: CanvasRenderingContext2D, sousChef: SousChefEntity, timeSec: number): void {
+    const pos = this.projector.gridToScreen(sousChef.mover.position.col + 0.5, sousChef.mover.position.row + 0.5);
+    const scale = this.projector.tileWidth / 96;
+    const bob = sousChef.mover.isMoving ? Math.abs(Math.sin(timeSec * 13)) * -3.5 : Math.sin(timeSec * 3.5) * 1.2;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y + bob);
+    ctx.scale(scale, scale);
+
+    this.drawCartoonBody(
+      ctx,
+      { x: 0, y: 0 },
+      {
+        skinColor: '#fbd8be',
+        hairColor: '#9a3412',
+        shirtColor: '#f8fafc',
+      },
+      false,
+    );
+
+    // Amber Sous-Chef neckerchief & gold star pin
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.moveTo(-6, -22);
+    ctx.lineTo(6, -22);
+    ctx.lineTo(0, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(4.5, -13.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tall classic Sous-Chef toque
+    ChefAvatarRenderer.drawHat(ctx, 'toque', '#ffffff');
+
+    if (sousChef.carryingBatch) {
+      this.drawCarriedTray(ctx, 14, -26, sousChef.carryingBatch.recipeId);
     }
 
     ctx.restore();

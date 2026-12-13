@@ -73,6 +73,7 @@ export interface IChefActorService extends IUpdatable {
   enqueuePickupFromCounter(counterId: string): void;
   enqueueServeOrCleanTable(tableId: string, preferredSeatIndex?: 0 | 1): void;
   cancelTasksForFurniture(furnitureId: string): void;
+  resetForBranch(): void;
 }
 
 export interface IFeatureUnlockService {

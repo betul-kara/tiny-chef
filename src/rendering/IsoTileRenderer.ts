@@ -641,7 +641,7 @@ export class IsoTileRenderer {
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, 0, 0);
+    ctx.fillText(text, 0, 0, Math.max(12, Math.abs(dx) * 0.86));
     ctx.restore();
   }
 

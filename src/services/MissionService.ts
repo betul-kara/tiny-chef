@@ -36,6 +36,7 @@ export class MissionService implements IMissionService {
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
+    this.counters.set(MissionMetric.BranchesUnlocked, 1);
     this.subscribeToGameEvents();
   }
 
@@ -91,6 +92,10 @@ export class MissionService implements IMissionService {
     for (const [key, value] of Object.entries(data.counters)) {
       this.counters.set(key as MissionMetric, value);
     }
+    this.counters.set(
+      MissionMetric.BranchesUnlocked,
+      Math.max(1, this.getMetricValue(MissionMetric.BranchesUnlocked)),
+    );
     this.eventBus.emit('mission:updated', undefined);
   }
 
@@ -104,6 +109,17 @@ export class MissionService implements IMissionService {
       if (isNewPurchase) this.increment(MissionMetric.ItemsPlaced, 1);
     });
     this.eventBus.on('staff:hired', () => this.increment(MissionMetric.WaitersHired, 1));
+    this.eventBus.on('staff:sousChefHired', () => this.increment(MissionMetric.SousChefHired, 1));
+    this.eventBus.on('branch:unlocked', ({ unlockedCount }) => {
+      if (unlockedCount > this.getMetricValue(MissionMetric.BranchesUnlocked)) {
+        const wasDone = this.getActiveMission()?.isCompleted ?? false;
+        this.counters.set(MissionMetric.BranchesUnlocked, unlockedCount);
+        this.eventBus.emit('mission:updated', undefined);
+        if (!wasDone && this.getActiveMission()?.isCompleted) {
+          this.notifyMissionReady();
+        }
+      }
+    });
     this.eventBus.on('counter:assigned', () => {
       const variety = this.cooking.getAssignedRecipeIds().length;
       if (variety > this.getMetricValue(MissionMetric.MenuVariety)) {

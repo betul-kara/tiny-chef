@@ -39,10 +39,18 @@ export class GridMap implements IGridMap {
   }
 
   public expand(newCols: number, newRows: number): void {
-    this._cols = Math.max(this._cols, newCols);
-    this._rows = Math.max(this._rows, newRows);
+    this.setDimensions(Math.max(this._cols, newCols), Math.max(this._rows, newRows));
+  }
+
+  public setDimensions(cols: number, rows: number): void {
+    this._cols = cols;
+    this._rows = rows;
     const doorRow = Math.min(this._rows - 2, Math.max(3, Math.floor(this._rows * 0.5)));
     this._entranceTile = new GridPoint(0, doorRow);
+  }
+
+  public clearAllFurniture(): void {
+    this.furnitureById.clear();
   }
 
   public isInsideBounds(point: GridPoint): boolean {

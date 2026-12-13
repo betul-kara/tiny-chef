@@ -287,11 +287,14 @@ export class HudPresenter implements IUpdatable {
     this.eventBus.on('rushHour:changed', () => this.renderRushHour());
     this.eventBus.on('booster:changed', () => this.renderBoosters());
     this.eventBus.on('staff:changed', () => this.renderDockLabels());
+    this.eventBus.on('branch:changed', () => this.renderAll());
     this.eventBus.on('locale:changed', () => this.renderAll());
   }
 
   private announceUnlockedRecipes(level: number): void {
-    const newlyUnlocked = this.recipeRepo.getAll().filter((r) => r.unlockLevel === level);
+    const newlyUnlocked = this.recipeRepo
+      .getByBranch(this.cooking.activeBranchId)
+      .filter((r) => r.unlockLevel === level);
     if (newlyUnlocked.length === 0) return;
 
     const ownedStations = this.cooking.getOwnedStationTypes();
@@ -664,7 +667,7 @@ export class HudPresenter implements IUpdatable {
     const stoves = this.cooking.getStoves();
     const hasFood = Boolean(this.cooking.findCounterWithFood());
 
-    if (this.cafeStatus.servedEverCount === 0) {
+    if (this.cafeStatus.servedEverCount === 0 && this.cooking.activeBranchId === 'shop_bistro') {
       if (!hasFood) {
         if (stoves.some((s) => s.isReady)) return 'hint.openingStep2Collect';
         if (stoves.some((s) => s.state === StoveState.Cooking)) return 'hint.openingBrewing';

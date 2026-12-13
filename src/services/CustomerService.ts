@@ -97,6 +97,13 @@ export class CustomerService implements ICustomerService {
     return true;
   }
 
+  public resetForBranch(): void {
+    this.tables.clear();
+    this.customers.clear();
+    this.spawnTimer = 1.1;
+    this.lastPickedRecipeId = null;
+  }
+
   public getTables(): readonly TableEntity[] {
     return Array.from(this.tables.values());
   }
@@ -213,7 +220,7 @@ export class CustomerService implements ICustomerService {
     this.economy.addCash(revenue, true);
     this.economy.addXp(customer.isVip ? recipe.xpReward * 2 : recipe.xpReward);
     if (customer.isVip) {
-      this.economy.addGems(2);
+      this.economy.addGems(1);
       this.eventBus.emit('ui:toast', {
         message: this.i18n.t('toast.vipServed', { cash: revenue }),
         tone: 'success',
@@ -406,7 +413,7 @@ export class CustomerService implements ICustomerService {
   ): void {
     const furniture = this.gridMap.getFurnitureById(tableId);
     if (!furniture) return;
-    const suffix = isVip ? ' 👑+2💎' : this.rushHour.isActive ? ' 🔥⚡' : isFresh ? ' 🔥' : '';
+    const suffix = isVip ? ' 👑+1💎' : this.rushHour.isActive ? ' 🔥⚡' : isFresh ? ' 🔥' : '';
     this.eventBus.emit('vfx:floatingText', {
       col: furniture.position.col,
       row: furniture.position.row,
@@ -520,13 +527,17 @@ export class CustomerService implements ICustomerService {
    * (with anti-repeat variety when 2+ dishes are assigned) so every order is solvable.
    */
   private pickDesiredRecipeId(isTutorialGuest: boolean, assignedRecipes: string[]): string {
-    if (isTutorialGuest && assignedRecipes.includes('espresso')) {
-      this.lastPickedRecipeId = 'espresso';
-      return 'espresso';
+    if (isTutorialGuest && assignedRecipes.length > 0) {
+      const preferred = assignedRecipes.includes('espresso') ? 'espresso' : assignedRecipes[0];
+      this.lastPickedRecipeId = preferred;
+      return preferred;
     }
 
     let pool = [...assignedRecipes];
-    if (pool.length === 0) pool = ['espresso'];
+    if (pool.length === 0) {
+      const branchFirst = this.recipeRepo.getByBranch(this.counterStorage.activeBranchId)[0]?.id ?? 'espresso';
+      pool = [branchFirst];
+    }
 
     if (pool.length > 1 && this.lastPickedRecipeId) {
       const varied = pool.filter((id) => id !== this.lastPickedRecipeId);

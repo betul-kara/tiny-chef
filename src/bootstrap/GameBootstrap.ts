@@ -1,6 +1,7 @@
 import { GridPoint } from '../core/types/GridPoint';
 import { AchievementRepository } from '../data/AchievementRepository';
 import { AvatarRepository } from '../data/AvatarRepository';
+import { BranchRepository } from '../data/BranchRepository';
 import { ExpansionRepository } from '../data/ExpansionRepository';
 import { FurnitureRepository } from '../data/FurnitureRepository';
 import { MissionRepository } from '../data/MissionRepository';
@@ -26,6 +27,7 @@ import { ParticleSystem } from '../rendering/ParticleSystem';
 import { AchievementService } from '../services/AchievementService';
 import { AvatarService } from '../services/AvatarService';
 import { BoosterService } from '../services/BoosterService';
+import { BranchService } from '../services/BranchService';
 import { BuildService } from '../services/BuildService';
 import { CafeMusicService } from '../services/CafeMusicService';
 import { CafeReputationService } from '../services/CafeReputationService';
@@ -53,6 +55,7 @@ import { AchievementsModalPresenter } from '../ui/AchievementsModalPresenter';
 import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
 import { BuildBarPresenter } from '../ui/BuildBarPresenter';
 import { CafeNameModalPresenter } from '../ui/CafeNameModalPresenter';
+import { CityMapModalPresenter } from '../ui/CityMapModalPresenter';
 import { CounterModalPresenter } from '../ui/CounterModalPresenter';
 import { GuideModalPresenter } from '../ui/GuideModalPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
@@ -93,6 +96,7 @@ export class GameBootstrap {
     const expansionRepo = new ExpansionRepository();
     const themeRepo = new ThemeRepository();
     const wallDecorRepo = new WallDecorRepository();
+    const branchRepo = new BranchRepository();
 
     // 3. Spatial grid & pathfinding
     const gridMap = new GridMap(INITIAL_GRID_SIZE, INITIAL_GRID_SIZE, ENTRANCE_TILE, furnitureRepo);
@@ -153,6 +157,8 @@ export class GameBootstrap {
       customers,
       economy,
       boosters,
+      recipeRepo,
+      branchRepo,
       eventBus,
       audio,
       i18n,
@@ -191,6 +197,24 @@ export class GameBootstrap {
       i18n,
     );
     const tipCoach = new TipCoachService(eventBus);
+    const branchService = new BranchService(
+      branchRepo,
+      gridMap,
+      economy,
+      cooking,
+      customers,
+      staff,
+      chefActor,
+      expansion,
+      theme,
+      wallDecor,
+      cafeStatus,
+      reputation,
+      buildService,
+      eventBus,
+      audio,
+      i18n,
+    );
 
     // 5. Persistence & starter world seeding
     const stateCoordinator = new GameStateCoordinator(
@@ -212,6 +236,7 @@ export class GameBootstrap {
       buildService,
       achievements,
       tipCoach,
+      branchService,
       saveService,
       eventBus,
     );
@@ -221,7 +246,7 @@ export class GameBootstrap {
     const camera = new CameraController();
     const hitTester = new IsometricHitTester(gridMap, projector, furnitureRepo, cooking, customers);
     const particles = new ParticleSystem(projector, eventBus);
-    const exteriorRenderer = new ExteriorRenderer(gridMap, projector);
+    const exteriorRenderer = new ExteriorRenderer(gridMap, projector, branchService);
     const tileRenderer = new IsoTileRenderer(
       gridMap,
       projector,
@@ -295,11 +320,13 @@ export class GameBootstrap {
     hud.init();
 
     new CafeNameModalPresenter(cafeStatus, platform, i18n, eventBus).init();
-    new RecipeModalPresenter(recipeRepo, chefActor, mastery, economy, platform, i18n, eventBus).init();
-    new CounterModalPresenter(recipeRepo, cooking, economy, platform, i18n, eventBus).init();
+    new RecipeModalPresenter(recipeRepo, chefActor, branchService, mastery, economy, platform, i18n, eventBus).init();
+    new CounterModalPresenter(recipeRepo, cooking, branchService, economy, platform, i18n, eventBus).init();
     new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
     const avatarModal = new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus);
     avatarModal.init();
+    const cityMapModal = new CityMapModalPresenter(branchService, recipeRepo, economy, platform, i18n, eventBus);
+    cityMapModal.init();
     new RetentionModalPresenter(retention, platform, i18n, eventBus).init();
     new AchievementsModalPresenter(achievements, platform, i18n, eventBus).init();
     new GuideModalPresenter(platform, i18n, eventBus).init();
@@ -322,6 +349,7 @@ export class GameBootstrap {
       recipeRepo,
       furnitureRepo,
       cooking,
+      branchService,
       mastery,
       economy,
       chefActor,
@@ -333,12 +361,12 @@ export class GameBootstrap {
     new ToastPresenter(eventBus).init();
     new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
 
-    // 8. Start simulation loop (pauses cleanly while decorating or customizing Chef Style)
+    // 8. Start simulation loop (pauses cleanly while decorating, styling Chef, or viewing City Map)
     const loop = new GameLoop(
-      [cooking, customers, staff, chefActor, rushHour, boosters, reputation],
-      [particles, hud],
+      [cooking, customers, staff, chefActor, rushHour, boosters, reputation, branchService],
+      [particles, hud, cityMapModal],
       () => sceneRenderer.render(),
-      () => buildService.isBuildMode || avatarModal.isOpen,
+      () => buildService.isBuildMode || avatarModal.isOpen || cityMapModal.isOpen,
     );
     loop.start();
     return loop;

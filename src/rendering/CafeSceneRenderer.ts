@@ -152,7 +152,13 @@ export class CafeSceneRenderer {
   }
 
   private renderGrandOpeningArrow(): void {
-    if (this.buildService.isBuildMode || this.cafeStatus.servedEverCount >= 1) return;
+    if (
+      this.buildService.isBuildMode ||
+      this.cafeStatus.servedEverCount >= 1 ||
+      this.cookingService.activeBranchId !== 'shop_bistro'
+    ) {
+      return;
+    }
 
     const guide = this.resolveGrandOpeningGuide();
     if (!guide) return;
@@ -372,6 +378,14 @@ export class CafeSceneRenderer {
         queue.push({
           depth: waiter.mover.position.col + waiter.mover.position.row + 0.12,
           draw: (c) => this.characterRenderer.renderWaiter(c, waiter, this.elapsedSec),
+        });
+      }
+
+      const sousChef = this.staffService.getSousChef();
+      if (sousChef) {
+        queue.push({
+          depth: sousChef.mover.position.col + sousChef.mover.position.row + 0.13,
+          draw: (c) => this.characterRenderer.renderSousChef(c, sousChef, this.elapsedSec),
         });
       }
     }

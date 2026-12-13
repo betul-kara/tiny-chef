@@ -1,7 +1,9 @@
+import { IBranchRepository, BranchStaffSaveData } from '../core/interfaces/IBranchServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IBoosterService } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IPathfinder } from '../core/interfaces/IPathfinder';
+import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import {
   ICookingService,
@@ -10,7 +12,9 @@ import {
   StaffSaveData,
   StaffType,
 } from '../core/interfaces/ISimulationServices';
-import { WaiterState } from '../core/types/GameEnums';
+import { BranchId } from '../core/types/DomainModels';
+import { SousChefState, StoveState, WaiterState } from '../core/types/GameEnums';
+import { SousChefEntity } from '../entities/SousChefEntity';
 import { WaiterEntity } from '../entities/WaiterEntity';
 
 const MAX_WAITERS = 3;
@@ -23,13 +27,17 @@ const WAITER_COST_STEP = 150;
 const BASE_WAITER_UPGRADE_COST = 140;
 const BASE_WAITER_WALK_SPEED = 2.45;
 const BASE_CHEF_WALK_SPEED = 3.3;
+const BASE_SOUS_CHEF_WALK_SPEED = 2.7;
+const SOUS_CHEF_STOCK_CAP = 8;
 
 /**
- * Manages Waiters (who auto-serve stocked dishes & clean dirty tables)
- * plus Tiny Chef physical upgrades (Walk/Clean Speed & Multi-Plate Tray Capacity).
+ * Manages Waiters (who auto-serve stocked dishes & clean dirty tables),
+ * automated Sous-Chef kitchen helpers, and Tiny Chef physical upgrades.
  */
 export class StaffService implements IStaffService {
   private readonly waiters: WaiterEntity[] = [];
+  private sousChef: SousChefEntity | undefined;
+  private activeBranchId: BranchId = 'shop_bistro';
   private _waiterLevel = 1;
   private _chefSpeedLevel = 1;
   private _chefTrayLevel = 1;
@@ -40,6 +48,8 @@ export class StaffService implements IStaffService {
   private readonly customerService: ICustomerService;
   private readonly economy: IEconomyService;
   private readonly boosters: IBoosterService;
+  private readonly recipeRepo: IRecipeRepository;
+  private readonly branchRepo: IBranchRepository;
   private readonly eventBus: IEventBus;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
@@ -51,6 +61,8 @@ export class StaffService implements IStaffService {
     customerService: ICustomerService,
     economy: IEconomyService,
     boosters: IBoosterService,
+    recipeRepo: IRecipeRepository,
+    branchRepo: IBranchRepository,
     eventBus: IEventBus,
     audio: IAudioService,
     i18n: ILocalizationService,
@@ -61,21 +73,30 @@ export class StaffService implements IStaffService {
     this.customerService = customerService;
     this.economy = economy;
     this.boosters = boosters;
+    this.recipeRepo = recipeRepo;
+    this.branchRepo = branchRepo;
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
 
+    this.eventBus.on('branch:changed', ({ branchId }) => {
+      this.activeBranchId = branchId;
+    });
     this.eventBus.on('chef:claimedTable', ({ tableId, seatIndex }) => this.yieldTableToChef(tableId, seatIndex));
     this.eventBus.on('build:modeChanged', ({ active }) => {
       if (active) {
         for (const waiter of this.waiters) {
           this.abortWaiterTask(waiter);
         }
+        this.abortSousChefTask();
       } else {
         for (const waiter of this.waiters) {
           if (!this.gridMap.isWalkable(waiter.mover.currentGridPoint)) {
             waiter.mover.teleport(this.gridMap.findNearestWalkableTile(waiter.mover.currentGridPoint));
           }
+        }
+        if (this.sousChef && !this.gridMap.isWalkable(this.sousChef.mover.currentGridPoint)) {
+          this.sousChef.mover.teleport(this.gridMap.findNearestWalkableTile(this.sousChef.mover.currentGridPoint));
         }
       }
     });
@@ -105,8 +126,20 @@ export class StaffService implements IStaffService {
     return MAX_WAITER_LEVEL;
   }
 
+  public get hasSousChef(): boolean {
+    return this.sousChef !== undefined;
+  }
+
   public getWaiters(): readonly WaiterEntity[] {
     return this.waiters;
+  }
+
+  public getSousChef(): SousChefEntity | undefined {
+    return this.sousChef;
+  }
+
+  public getSousChefCost(): number {
+    return this.branchRepo.getById(this.activeBranchId)?.sousChefCost ?? 480;
   }
 
   public getCount(_type: StaffType): number {
@@ -159,11 +192,31 @@ export class StaffService implements IStaffService {
     if (this._chefTrayLevel < MAX_CHEF_TRAY_LEVEL && this.economy.canAfford(this.getChefTrayUpgradeCost())) {
       return true;
     }
+    if (!this.sousChef && this.economy.canAfford(this.getSousChefCost())) {
+      return true;
+    }
     return (
       this.waiters.length > 0 &&
       this._waiterLevel < MAX_WAITER_LEVEL &&
       this.economy.canAfford(this.getUpgradeCost())
     );
+  }
+
+  public hireSousChef(): boolean {
+    if (this.sousChef) return false;
+    const cost = this.getSousChefCost();
+    if (!this.economy.spend(cost)) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
+      return false;
+    }
+
+    this.spawnSousChef();
+    this.audio.playMissionComplete();
+    this.eventBus.emit('staff:sousChefHired', { branchId: this.activeBranchId });
+    this.eventBus.emit('staff:changed', undefined);
+    this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.sousChefHired'), tone: 'success' });
+    return true;
   }
 
   public hireStaff(type: StaffType): boolean {
@@ -244,6 +297,10 @@ export class StaffService implements IStaffService {
     for (const waiter of this.waiters) {
       this.updateWaiter(waiter, deltaSeconds, speed);
     }
+    if (this.sousChef) {
+      const sousSpeed = (BASE_SOUS_CHEF_WALK_SPEED + (this._waiterLevel - 1) * 0.35) * this.boosters.getSpeedMultiplier();
+      this.updateSousChef(this.sousChef, deltaSeconds, sousSpeed);
+    }
   }
 
   public serialize(): StaffSaveData {
@@ -252,16 +309,43 @@ export class StaffService implements IStaffService {
       waiterLevel: this._waiterLevel,
       chefSpeedLevel: this._chefSpeedLevel,
       chefTrayLevel: this._chefTrayLevel,
+      sousChefCount: this.sousChef ? 1 : 0,
     };
   }
 
   public hydrate(data: StaffSaveData): void {
     this.waiters.length = 0;
+    this.sousChef = undefined;
     this._waiterLevel = Math.max(1, Math.min(MAX_WAITER_LEVEL, data.waiterLevel ?? 1));
     this._chefSpeedLevel = Math.max(1, Math.min(MAX_CHEF_SPEED_LEVEL, data.chefSpeedLevel ?? 1));
     this._chefTrayLevel = Math.max(1, Math.min(MAX_CHEF_TRAY_LEVEL, data.chefTrayLevel ?? 1));
     for (let i = 0; i < Math.min(MAX_WAITERS, data.waiterCount ?? 0); i += 1) {
       this.spawnWaiter();
+    }
+    if ((data.sousChefCount ?? 0) > 0) {
+      this.spawnSousChef();
+    }
+    this.eventBus.emit('staff:changed', undefined);
+  }
+
+  public serializeBranchStaff(): BranchStaffSaveData {
+    return {
+      waiterCount: this.waiters.length,
+      waiterLevel: this._waiterLevel,
+      sousChefCount: this.sousChef ? 1 : 0,
+    };
+  }
+
+  public hydrateBranchStaff(data: BranchStaffSaveData, branchId: BranchId): void {
+    this.activeBranchId = branchId;
+    this.waiters.length = 0;
+    this.sousChef = undefined;
+    this._waiterLevel = Math.max(1, Math.min(MAX_WAITER_LEVEL, data.waiterLevel ?? 1));
+    for (let i = 0; i < Math.min(MAX_WAITERS, data.waiterCount ?? 0); i += 1) {
+      this.spawnWaiter();
+    }
+    if ((data.sousChefCount ?? 0) > 0) {
+      this.spawnSousChef();
     }
     this.eventBus.emit('staff:changed', undefined);
   }
@@ -269,6 +353,169 @@ export class StaffService implements IStaffService {
   private spawnWaiter(): void {
     const id = `waiter_${this.waiters.length + 1}`;
     this.waiters.push(new WaiterEntity(id, this.gridMap.entranceTile));
+  }
+
+  private spawnSousChef(): void {
+    this.sousChef = new SousChefEntity(`sous_chef_${this.activeBranchId}`, this.gridMap.entranceTile);
+  }
+
+  private updateSousChef(sous: SousChefEntity, deltaSeconds: number, speed: number): void {
+    if (sous.state === SousChefState.Idle) {
+      sous.scanCooldown -= deltaSeconds;
+      if (sous.scanCooldown <= 0) {
+        sous.scanCooldown = 0.45;
+        this.tryAssignSousChefTask(sous);
+      }
+      return;
+    }
+
+    if (!this.isSousChefTaskValid(sous)) {
+      this.abortSousChefTask();
+      return;
+    }
+
+    const arrived = sous.mover.advance(deltaSeconds, speed);
+    if (!arrived) return;
+
+    if (sous.state === SousChefState.WalkingToStartCook) {
+      this.handleSousChefArrivedToCook(sous);
+    } else if (sous.state === SousChefState.WalkingToCollect) {
+      this.handleSousChefArrivedToCollect(sous);
+    } else if (sous.state === SousChefState.DeliveringBatchToCounter) {
+      this.handleSousChefArrivedAtCounter(sous);
+    }
+  }
+
+  private tryAssignSousChefTask(sous: SousChefEntity): void {
+    for (const stove of this.cooking.getStoves()) {
+      if (!stove.isReady || !stove.activeRecipeId) continue;
+      if (!this.cooking.canAcceptRecipeOnCounters(stove.activeRecipeId)) continue;
+      const stoveItem = this.gridMap.getFurnitureById(stove.furnitureId);
+      const adjacent = stoveItem ? this.gridMap.getAdjacentWalkableTile(stoveItem.position) : undefined;
+      if (!adjacent) continue;
+
+      if (sous.mover.currentGridPoint.equals(adjacent)) {
+        sous.assignCollectTask(stove.furnitureId, []);
+        this.handleSousChefArrivedToCollect(sous);
+        return;
+      }
+      const path = this.pathfinder.findPath(sous.mover.currentGridPoint, adjacent);
+      if (path.length > 0) {
+        sous.assignCollectTask(stove.furnitureId, path);
+        return;
+      }
+    }
+
+    const assignedIds = this.cooking.getAssignedRecipeIds();
+    const candidates = assignedIds
+      .map((id) => this.recipeRepo.getById(id))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r && r.branchId === this.activeBranchId))
+      .map((recipe) => ({ recipe, stock: this.cooking.getTotalStockForRecipe(recipe.id) }))
+      .filter((entry) => entry.stock < SOUS_CHEF_STOCK_CAP)
+      .sort((a, b) => a.stock - b.stock);
+
+    for (const { recipe, stock } of candidates) {
+      if (!this.economy.canAfford(recipe.cookCost)) continue;
+      const alreadyInProgress = this.cooking
+        .getStoves()
+        .some((s) => s.activeRecipeId === recipe.id && s.state !== StoveState.Idle);
+      if (alreadyInProgress && stock > 0) continue;
+
+      const idleStove = this.cooking.findIdleStoveForStation(recipe.station);
+      if (!idleStove) continue;
+      const stoveItem = this.gridMap.getFurnitureById(idleStove.furnitureId);
+      const adjacent = stoveItem ? this.gridMap.getAdjacentWalkableTile(stoveItem.position) : undefined;
+      if (!adjacent) continue;
+
+      if (sous.mover.currentGridPoint.equals(adjacent)) {
+        sous.assignCookTask(idleStove.furnitureId, recipe.id, []);
+        this.handleSousChefArrivedToCook(sous);
+        return;
+      }
+      const path = this.pathfinder.findPath(sous.mover.currentGridPoint, adjacent);
+      if (path.length > 0) {
+        sous.assignCookTask(idleStove.furnitureId, recipe.id, path);
+        return;
+      }
+    }
+  }
+
+  private isSousChefTaskValid(sous: SousChefEntity): boolean {
+    if (sous.state === SousChefState.WalkingToStartCook) {
+      return Boolean(sous.targetStoveId && this.cooking.getStove(sous.targetStoveId)?.state === StoveState.Idle);
+    }
+    if (sous.state === SousChefState.WalkingToCollect) {
+      return Boolean(sous.targetStoveId && this.cooking.getStove(sous.targetStoveId)?.isReady);
+    }
+    if (sous.state === SousChefState.DeliveringBatchToCounter) {
+      return Boolean(sous.targetCounterId && sous.carryingBatch && this.gridMap.getFurnitureById(sous.targetCounterId));
+    }
+    return false;
+  }
+
+  private handleSousChefArrivedToCook(sous: SousChefEntity): void {
+    if (sous.targetStoveId && sous.targetRecipeId) {
+      this.cooking.startCooking(sous.targetStoveId, sous.targetRecipeId);
+    }
+    sous.resetToIdle();
+  }
+
+  private handleSousChefArrivedToCollect(sous: SousChefEntity): void {
+    if (!sous.targetStoveId) {
+      sous.resetToIdle();
+      return;
+    }
+    const batch = this.cooking.pickupReadyBatchFromStove(sous.targetStoveId);
+    if (!batch) {
+      sous.resetToIdle();
+      return;
+    }
+    const counterItem = this.gridMap.getFurnitureById(batch.targetCounterId);
+    const adjacent = counterItem ? this.gridMap.getAdjacentWalkableTile(counterItem.position) : undefined;
+    if (!adjacent || sous.mover.currentGridPoint.equals(adjacent)) {
+      this.cooking.depositBatchToCounter(batch.targetCounterId, batch.recipeId, batch.portions, batch.isFresh, sous.targetStoveId);
+      sous.resetToIdle();
+      return;
+    }
+
+    const path = this.pathfinder.findPath(sous.mover.currentGridPoint, adjacent);
+    if (path.length === 0) {
+      this.cooking.depositBatchToCounter(batch.targetCounterId, batch.recipeId, batch.portions, batch.isFresh, sous.targetStoveId);
+      sous.resetToIdle();
+      return;
+    }
+
+    sous.beginDeliverBatch(
+      { recipeId: batch.recipeId, portions: batch.portions, isFresh: batch.isFresh },
+      batch.targetCounterId,
+      path,
+    );
+  }
+
+  private handleSousChefArrivedAtCounter(sous: SousChefEntity): void {
+    if (sous.carryingBatch && sous.targetCounterId) {
+      this.cooking.depositBatchToCounter(
+        sous.targetCounterId,
+        sous.carryingBatch.recipeId,
+        sous.carryingBatch.portions,
+        sous.carryingBatch.isFresh,
+      );
+    }
+    sous.resetToIdle();
+  }
+
+  private abortSousChefTask(): void {
+    if (!this.sousChef) return;
+    if (this.sousChef.carryingBatch) {
+      const targetId = this.sousChef.targetCounterId ?? '';
+      this.cooking.depositBatchToCounter(
+        targetId,
+        this.sousChef.carryingBatch.recipeId,
+        this.sousChef.carryingBatch.portions,
+        this.sousChef.carryingBatch.isFresh,
+      );
+    }
+    this.sousChef.resetToIdle();
   }
 
   private updateWaiter(waiter: WaiterEntity, deltaSeconds: number, speed: number): void {

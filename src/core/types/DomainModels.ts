@@ -2,6 +2,7 @@ import { FacingDirection, FurnitureCategory, MissionMetric } from './GameEnums';
 import { GridPoint } from './GridPoint';
 
 export type CookingStationType = 'espresso_machine' | 'bakery_oven' | 'stove';
+export type BranchId = 'shop_bistro' | 'shop_trattoria' | 'shop_sakura';
 
 export type UnlockableFeatureId =
   | 'build'
@@ -16,6 +17,7 @@ export interface RecipeDefinition {
   readonly id: string;
   readonly nameKey: string;
   readonly station: CookingStationType;
+  readonly branchId: BranchId;
   readonly icon: string;
   readonly accentColor: string;
   readonly cookSeconds: number;
@@ -174,7 +176,11 @@ export interface GameEventMap {
   'chef:claimedTable': { tableId: string; seatIndex?: 0 | 1 };
   'staff:changed': void;
   'staff:hired': { count: number };
+  'staff:sousChefHired': { branchId: BranchId };
   'staff:upgraded': { level: number };
+  'branch:changed': { branchId: BranchId };
+  'branch:unlocked': { branchId: BranchId; unlockedCount: number };
+  'branch:passiveCollected': { amount: number };
   'chef:upgraded': void;
   'feature:unlocked': { feature: UnlockableFeatureId };
   'coach:changed': void;

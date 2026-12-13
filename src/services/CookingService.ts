@@ -4,7 +4,7 @@ import { IGridMap } from '../core/interfaces/IGridMap';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { BatchPickupResult, ICookingService } from '../core/interfaces/ISimulationServices';
-import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
+import { BranchId, CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
 import { CounterEntity } from '../entities/CounterEntity';
 import { StoveEntity } from '../entities/StoveEntity';
@@ -12,6 +12,7 @@ import { StoveEntity } from '../entities/StoveEntity';
 export class CookingService implements ICookingService {
   private readonly stoves = new Map<string, StoveEntity>();
   private readonly counters = new Map<string, CounterEntity>();
+  private _activeBranchId: BranchId = 'shop_bistro';
   private _lastCookedRecipeId = 'espresso';
   private steamEmitTimer = 0;
 
@@ -44,8 +45,25 @@ export class CookingService implements ICookingService {
     this.i18n = i18n;
   }
 
+  public get activeBranchId(): BranchId {
+    return this._activeBranchId;
+  }
+
   public get lastCookedRecipeId(): string {
     return this._lastCookedRecipeId;
+  }
+
+  public setActiveBranch(branchId: BranchId): void {
+    this._activeBranchId = branchId;
+    const first = this.recipeRepo.getByBranch(branchId)[0];
+    if (first) this._lastCookedRecipeId = first.id;
+  }
+
+  public resetForBranch(branchId: BranchId): void {
+    this.stoves.clear();
+    this.counters.clear();
+    this.steamEmitTimer = 0;
+    this.setActiveBranch(branchId);
   }
 
   public registerStove(furnitureId: string): void {
@@ -172,7 +190,9 @@ export class CookingService implements ICookingService {
         assigned.add(counter.assignedRecipeId);
       }
     }
-    return this.recipeRepo.getUnlocked(this.economy.level).filter((r) => !assigned.has(r.id));
+    return this.recipeRepo
+      .getUnlockedByBranch(this._activeBranchId, this.economy.level)
+      .filter((r) => !assigned.has(r.id));
   }
 
   public canAcceptRecipeOnCounters(recipeId: string): boolean {
@@ -191,8 +211,13 @@ export class CookingService implements ICookingService {
 
   public getUncookedUnlockedRecipesForStation(station: CookingStationType): readonly RecipeDefinition[] {
     return this.recipeRepo
-      .getByStation(station)
-      .filter((r) => r.unlockLevel <= this.economy.level && this.mastery.getCookCount(r.id) === 0);
+      .getByBranch(this._activeBranchId)
+      .filter(
+        (r) =>
+          r.station === station &&
+          r.unlockLevel <= this.economy.level &&
+          this.mastery.getCookCount(r.id) === 0,
+      );
   }
 
   public hasActiveCooking(): boolean {

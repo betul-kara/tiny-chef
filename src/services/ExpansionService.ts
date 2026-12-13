@@ -88,8 +88,7 @@ export class ExpansionService implements IExpansionService {
   public hydrate(tier: number): void {
     this._currentTier = Math.max(0, tier);
     const config = this.expansionRepo.getByTier(this._currentTier);
-    if (config && config.size > this.gridMap.cols) {
-      this.gridMap.expand(config.size, config.size);
-    }
+    const size = config?.size ?? 6;
+    this.gridMap.setDimensions(size, size);
   }
 }

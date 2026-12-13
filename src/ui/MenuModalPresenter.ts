@@ -1,3 +1,4 @@
+import { IBranchService } from '../core/interfaces/IBranchServices';
 import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRecipeMasteryService } from '../core/interfaces/IFeatureServices';
@@ -36,6 +37,7 @@ export class MenuModalPresenter {
   private readonly recipeRepo: IRecipeRepository;
   private readonly furnitureRepo: IFurnitureRepository;
   private readonly cooking: ICookingService;
+  private readonly branchService: IBranchService;
   private readonly mastery: IRecipeMasteryService;
   private readonly economy: IEconomyService;
   private readonly chefActor: IChefActorService;
@@ -47,6 +49,7 @@ export class MenuModalPresenter {
     recipeRepo: IRecipeRepository,
     furnitureRepo: IFurnitureRepository,
     cooking: ICookingService,
+    branchService: IBranchService,
     mastery: IRecipeMasteryService,
     economy: IEconomyService,
     chefActor: IChefActorService,
@@ -57,6 +60,7 @@ export class MenuModalPresenter {
     this.recipeRepo = recipeRepo;
     this.furnitureRepo = furnitureRepo;
     this.cooking = cooking;
+    this.branchService = branchService;
     this.mastery = mastery;
     this.economy = economy;
     this.chefActor = chefActor;
@@ -93,6 +97,7 @@ export class MenuModalPresenter {
     this.eventBus.on('customer:served', refresh);
     this.eventBus.on('build:itemPlaced', refresh);
     this.eventBus.on('mastery:upgraded', refresh);
+    this.eventBus.on('branch:changed', refresh);
     this.eventBus.on('locale:changed', refresh);
 
     this.renderButton();
@@ -100,7 +105,7 @@ export class MenuModalPresenter {
 
   private renderButton(): void {
     const ownedStations = this.cooking.getOwnedStationTypes();
-    const unlocked = this.recipeRepo.getUnlocked(this.economy.level);
+    const unlocked = this.recipeRepo.getUnlockedByBranch(this.branchService.activeBranchId, this.economy.level);
     const hasMissingStation = unlocked.some((r) => !ownedStations.has(r.station));
     const hasEmptyStock = unlocked.some(
       (r) => ownedStations.has(r.station) && this.cooking.getTotalStockForRecipe(r.id) === 0,
@@ -114,11 +119,12 @@ export class MenuModalPresenter {
   }
 
   private renderModal(): void {
-    this.titleEl.textContent = `📖 ${this.i18n.t('menu.modalTitle')}`;
+    const branch = this.branchService.getActiveBranch();
+    this.titleEl.textContent = `${branch.icon} ${this.i18n.t(branch.nameKey)} · ${this.i18n.t('menu.modalTitle')}`;
     this.closeBtn.textContent = this.i18n.t('recipe.close');
     this.gridEl.replaceChildren();
 
-    const all = this.recipeRepo.getAll();
+    const all = this.recipeRepo.getByBranch(this.branchService.activeBranchId);
     const unlocked = all.filter((r) => r.unlockLevel <= this.economy.level);
     const locked = all.filter((r) => r.unlockLevel > this.economy.level);
 

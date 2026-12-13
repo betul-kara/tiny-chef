@@ -42,6 +42,10 @@
           <span id="hud-pop-value">👍 50</span>
           <span id="hud-combo-badge" class="combo-badge" hidden>🔥 x2</span>
         </div>
+        <button id="btn-city-map" type="button" class="city-map-pill" aria-label="City Map">
+          🗺️ ☕ City Map
+          <span id="city-map-badge" class="city-map-badge" hidden>✨</span>
+        </button>
       </div>
 
       <div class="hud-utility-group">
@@ -353,6 +357,21 @@
         </form>
       </div>
       <div id="guide-list" class="guide-list"></div>
+    </dialog>
+
+    <!-- 3-Shop City Franchise Map Modal -->
+    <dialog id="city-map-dialog" class="game-dialog city-map-dialog" closedby="any" aria-labelledby="city-map-title">
+      <div class="dialog-header">
+        <div>
+          <h1 id="city-map-title">City Franchise Map</h1>
+          <p id="city-map-subtitle" class="city-map-subtitle"></p>
+        </div>
+        <form method="dialog">
+          <button id="city-map-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div id="city-collect-banner" class="city-collect-banner" hidden></div>
+      <div id="city-branch-list" class="city-branch-list"></div>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

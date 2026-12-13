@@ -1236,6 +1236,11 @@ dialog.game-dialog::backdrop {
   cursor: pointer;
 }
 
+.staff-hire-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .staff-upgrade-btn,
 .daily-claim-btn {
   width: 100%;
@@ -2012,4 +2017,224 @@ dialog.welcome-dialog {
   border: 2.5px solid #1e293b;
   box-shadow: 0 0 0 2px #f59e0b;
   transform: scale(1.1);
+}
+
+.city-map-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: linear-gradient(180deg, #e0f2fe, #bae6fd);
+  border: 2.5px solid #0284c7;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0c4a6e;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.1s ease;
+}
+
+.city-map-pill:hover {
+  transform: translateY(-1px);
+}
+
+.city-map-badge {
+  background: #f59e0b;
+  color: #451a03;
+  border: 1.5px solid #78350f;
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+
+.city-map-badge[hidden] {
+  display: none;
+}
+
+.city-map-dialog {
+  width: min(760px, 94vw);
+  max-height: 88vh;
+}
+
+.city-map-subtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #7c583a;
+}
+
+.city-collect-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(90deg, #dcfce7, #fef3c7);
+  border: 2px solid #16a34a;
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-weight: 800;
+  font-size: 13px;
+  color: #14532d;
+}
+
+.city-collect-banner[hidden] {
+  display: none;
+}
+
+.city-collect-btn,
+.city-action-btn {
+  border-radius: 10px;
+  border: 2px solid #78350f;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.city-collect-btn,
+.city-action-btn.is-collect {
+  background: linear-gradient(180deg, #4ade80, #16a34a);
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.city-action-btn.is-visit {
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.city-action-btn.is-unlock {
+  background: linear-gradient(180deg, #fbbf24, #f59e0b);
+  border-color: #b45309;
+  color: #451a03;
+}
+
+.city-action-btn:disabled {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.city-branch-list {
+  display: grid;
+  gap: 11px;
+}
+
+.city-branch-card {
+  background: #fffdf8;
+  border: 2.5px solid #dec7ab;
+  border-left: 7px solid var(--branch-accent, #d97706);
+  border-radius: 15px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.city-branch-card.is-active {
+  background: #fffbeb;
+  border-color: #d97706;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.16);
+}
+
+.city-branch-card.is-locked {
+  background: #f8fafc;
+  opacity: 0.92;
+}
+
+.city-branch-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.city-branch-icon {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.city-branch-titles {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.city-branch-titles strong {
+  font-size: 15px;
+  color: var(--wood-dark);
+}
+
+.city-branch-titles small {
+  font-size: 12px;
+  color: #7c583a;
+}
+
+.city-status-pill.is-active {
+  background: #dcfce7;
+  color: #166534;
+  border: 1.5px solid #16a34a;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.city-branch-dishes {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #5c3a21;
+  background: #fdf6ec;
+  border-radius: 9px;
+  padding: 6px 10px;
+}
+
+.city-branch-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.city-pending-chip {
+  background: #dcfce7;
+  color: #15803d;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-weight: 800;
+}
+
+.city-lock-progress {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.city-lock-track {
+  width: 100%;
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.city-lock-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.city-branch-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

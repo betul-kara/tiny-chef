@@ -98,7 +98,7 @@ export class EconomyService implements IEconomyService {
     while (this._xp >= this.xpForNextLevel) {
       this._xp -= this.xpForNextLevel;
       this._level += 1;
-      this._gems += 2;
+      this._gems += 1;
       this.eventBus.emit('economy:levelUp', { level: this._level });
     }
   }

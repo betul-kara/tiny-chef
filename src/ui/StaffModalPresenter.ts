@@ -98,6 +98,8 @@ export class StaffModalPresenter {
 
     const waiterSpdMax = this.staff.waiterLevel >= this.staff.maxWaiterLevel;
     const waiterSpdCost = this.staff.getUpgradeCost();
+    const sousChefHired = this.staff.hasSousChef;
+    const sousChefCost = this.staff.getSousChefCost();
 
     return [
       {
@@ -135,6 +137,16 @@ export class StaffModalPresenter {
             : this.i18n.t('staff.upgradeBtn', { cost: waiterSpdCost }),
         disabled: waiterSpdMax || waiterCount === 0 || !this.economy.canAfford(waiterSpdCost),
         onClick: () => this.staff.upgradeStaff(),
+      },
+      {
+        icon: '👨‍🍳',
+        title: `${this.i18n.t('staff.sousChefTitle')} (${sousChefHired ? '1/1' : '0/1'})`,
+        desc: this.i18n.t('staff.sousChefDesc'),
+        btnText: sousChefHired
+          ? `✅ ${this.i18n.t('staff.sousChefActive')}`
+          : this.i18n.t('staff.hire', { cost: sousChefCost }),
+        disabled: sousChefHired || !this.economy.canAfford(sousChefCost),
+        onClick: () => this.staff.hireSousChef(),
       },
     ];
   }

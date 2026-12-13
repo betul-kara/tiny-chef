@@ -129,6 +129,9 @@ export class ThemeService implements IThemeService {
     };
     this.unlocked.clear();
     for (const id of DEFAULT_UNLOCKED) this.unlocked.add(id);
+    this.unlocked.add(this.loadout.wallId);
+    this.unlocked.add(this.loadout.floorId);
+    if (this.loadout.doorId) this.unlocked.add(this.loadout.doorId);
     for (const id of data.unlockedIds) this.unlocked.add(id);
     this.eventBus.emit('theme:changed', undefined);
   }

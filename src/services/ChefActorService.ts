@@ -296,6 +296,16 @@ export class ChefActorService implements IChefActorService {
     }
   }
 
+  public resetForBranch(): void {
+    this.activeTask = null;
+    this.queue.length = 0;
+    this.carriedBatch = null;
+    this.carriedPlates.length = 0;
+    this.cleanElapsed = 0;
+    this._lastClickRipple = null;
+    this.mover.teleport(this.gridMap.entranceTile);
+  }
+
   public update(deltaSeconds: number): void {
     if (this._lastClickRipple) {
       this._lastClickRipple.age += deltaSeconds;

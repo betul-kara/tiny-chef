@@ -1,3 +1,4 @@
+import { IBranchService } from '../core/interfaces/IBranchServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService } from '../core/interfaces/IFeatureServices';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
@@ -26,6 +27,7 @@ export class CounterModalPresenter {
 
   private readonly recipeRepo: IRecipeRepository;
   private readonly cookingService: ICookingService;
+  private readonly branchService: IBranchService;
   private readonly economy: IEconomyService;
   private readonly platform: IPlatformService;
   private readonly i18n: ILocalizationService;
@@ -36,6 +38,7 @@ export class CounterModalPresenter {
   constructor(
     recipeRepo: IRecipeRepository,
     cookingService: ICookingService,
+    branchService: IBranchService,
     economy: IEconomyService,
     platform: IPlatformService,
     i18n: ILocalizationService,
@@ -43,6 +46,7 @@ export class CounterModalPresenter {
   ) {
     this.recipeRepo = recipeRepo;
     this.cookingService = cookingService;
+    this.branchService = branchService;
     this.economy = economy;
     this.platform = platform;
     this.i18n = i18n;
@@ -87,7 +91,7 @@ export class CounterModalPresenter {
         .map((c) => c.assignedRecipeId as string),
     );
 
-    for (const recipe of this.recipeRepo.getAll()) {
+    for (const recipe of this.recipeRepo.getByBranch(this.branchService.activeBranchId)) {
       this.listEl.appendChild(this.createCard(recipe, currentAssignedId, assignedElsewhere));
     }
   }

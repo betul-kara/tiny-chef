@@ -1,3 +1,4 @@
+import { IBranchService } from '../core/interfaces/IBranchServices';
 import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRecipeMasteryService } from '../core/interfaces/IFeatureServices';
@@ -25,6 +26,7 @@ export class RecipeModalPresenter {
 
   private readonly recipeRepo: IRecipeRepository;
   private readonly chefActor: IChefActorService;
+  private readonly branchService: IBranchService;
   private readonly mastery: IRecipeMasteryService;
   private readonly economy: IEconomyService;
   private readonly platform: IPlatformService;
@@ -37,6 +39,7 @@ export class RecipeModalPresenter {
   constructor(
     recipeRepo: IRecipeRepository,
     chefActor: IChefActorService,
+    branchService: IBranchService,
     mastery: IRecipeMasteryService,
     economy: IEconomyService,
     platform: IPlatformService,
@@ -45,6 +48,7 @@ export class RecipeModalPresenter {
   ) {
     this.recipeRepo = recipeRepo;
     this.chefActor = chefActor;
+    this.branchService = branchService;
     this.mastery = mastery;
     this.economy = economy;
     this.platform = platform;
@@ -84,7 +88,10 @@ export class RecipeModalPresenter {
     this.closeBtn.textContent = this.i18n.t('recipe.close');
     this.listEl.replaceChildren();
 
-    for (const recipe of this.recipeRepo.getByStation(this.activeStationType)) {
+    const branchRecipes = this.recipeRepo
+      .getByBranch(this.branchService.activeBranchId)
+      .filter((r) => r.station === this.activeStationType);
+    for (const recipe of branchRecipes) {
       this.listEl.appendChild(this.createRecipeCard(recipe));
     }
   }
