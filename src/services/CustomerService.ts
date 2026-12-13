@@ -92,7 +92,7 @@ export class CustomerService implements ICustomerService {
 
   public unregisterTable(furnitureId: string): boolean {
     const table = this.tables.get(furnitureId);
-    if (!table || table.occupantCustomerId !== null || table.isDirty) return false;
+    if (!table || table.hasAnyOccupant || table.isDirty) return false;
     this.tables.delete(furnitureId);
     return true;
   }
@@ -109,13 +109,24 @@ export class CustomerService implements ICustomerService {
     return Array.from(this.customers.values());
   }
 
-  public getWaitingCustomerAtTable(tableId: string): CustomerEntity | undefined {
+  public getWaitingCustomersAtTable(tableId: string): readonly CustomerEntity[] {
+    const list: CustomerEntity[] = [];
     for (const customer of this.customers.values()) {
       if (customer.tableId === tableId && customer.state === CustomerState.WaitingForFood) {
-        return customer;
+        list.push(customer);
       }
     }
-    return undefined;
+    return list.sort((a, b) => a.seatIndex - b.seatIndex);
+  }
+
+  public getWaitingCustomerAtTable(tableId: string, preferredRecipeId?: string): CustomerEntity | undefined {
+    const waiting = this.getWaitingCustomersAtTable(tableId);
+    if (waiting.length === 0) return undefined;
+    if (preferredRecipeId) {
+      const exact = waiting.find((c) => c.desiredRecipeId === preferredRecipeId);
+      if (exact) return exact;
+    }
+    return waiting[0];
   }
 
   public getWaitingCustomers(unclaimedOnly = false): readonly CustomerEntity[] {
@@ -123,7 +134,7 @@ export class CustomerService implements ICustomerService {
     for (const customer of this.customers.values()) {
       if (customer.state !== CustomerState.WaitingForFood) continue;
       const table = this.tables.get(customer.tableId);
-      if (unclaimedOnly && table?.claimedByWaiterId) continue;
+      if (unclaimedOnly && table?.getSeatClaim(customer.seatIndex)) continue;
       list.push(customer);
     }
     return list;
@@ -136,7 +147,7 @@ export class CustomerService implements ICustomerService {
   public findDirtyTable(unclaimedOnly = false): TableEntity | undefined {
     for (const table of this.tables.values()) {
       if (!table.isDirty) continue;
-      if (unclaimedOnly && table.claimedByWaiterId) continue;
+      if (unclaimedOnly && table.cleanClaimedByWaiterId) continue;
       return table;
     }
     return undefined;
@@ -150,32 +161,41 @@ export class CustomerService implements ICustomerService {
       return this.cleanTable(tableId);
     }
 
-    const waiting = this.getWaitingCustomerAtTable(tableId);
-    if (!waiting) return false;
+    const waitingList = this.getWaitingCustomersAtTable(tableId);
+    if (waitingList.length === 0) return false;
 
-    const counter = this.counterStorage.findCounterWithExactRecipe(waiting.desiredRecipeId);
-    if (!counter) {
-      this.audio.playError();
-      const wanted = this.recipeRepo.getById(waiting.desiredRecipeId);
-      const recipeName = wanted ? this.i18n.t(wanted.nameKey) : waiting.desiredRecipeId;
-      this.eventBus.emit('ui:toast', {
-        message: this.i18n.t('toast.wrongDishMissing', { recipe: recipeName }),
-        tone: 'warning',
-      });
-      return false;
+    for (const waiting of waitingList) {
+      const counter = this.counterStorage.findCounterWithExactRecipe(waiting.desiredRecipeId);
+      if (!counter) continue;
+      const portion = this.counterStorage.takePortionFromCounter(counter.furnitureId);
+      if (!portion) continue;
+      return this.deliverDishToTable(tableId, portion.recipeId, portion.isFresh, waiting.seatIndex);
     }
 
-    const portion = this.counterStorage.takePortionFromCounter(counter.furnitureId);
-    if (!portion) return false;
-
-    return this.deliverDishToTable(tableId, portion.recipeId, portion.isFresh);
+    const wanted = this.recipeRepo.getById(waitingList[0].desiredRecipeId);
+    const recipeName = wanted ? this.i18n.t(wanted.nameKey) : waitingList[0].desiredRecipeId;
+    this.audio.playError();
+    this.eventBus.emit('ui:toast', {
+      message: this.i18n.t('toast.wrongDishMissing', { recipe: recipeName }),
+      tone: 'warning',
+    });
+    return false;
   }
 
-  public deliverDishToTable(tableId: string, recipeId: string, isFresh: boolean): boolean {
+  public deliverDishToTable(
+    tableId: string,
+    recipeId: string,
+    isFresh: boolean,
+    targetSeatIndex?: 0 | 1,
+  ): boolean {
     const table = this.tables.get(tableId);
-    const customer = this.getWaitingCustomerAtTable(tableId);
+    const waiting = this.getWaitingCustomersAtTable(tableId);
+    const customer =
+      (targetSeatIndex !== undefined
+        ? waiting.find((c) => c.seatIndex === targetSeatIndex && c.desiredRecipeId === recipeId)
+        : undefined) ?? waiting.find((c) => c.desiredRecipeId === recipeId);
     const recipe = this.recipeRepo.getById(recipeId);
-    if (!table || !customer || !recipe || customer.desiredRecipeId !== recipe.id) return false;
+    if (!table || !customer || !recipe) return false;
 
     const masteryPrice = recipe.sellPrice * this.mastery.getSellPriceMultiplier(recipe.id);
     const patienceBonus = customer.patienceRatio > 0.55 ? 2 : 0;
@@ -185,7 +205,7 @@ export class CustomerService implements ICustomerService {
     const globalMultiplier = this.rushHour.getCashMultiplier() * this.boosters.getCashMultiplier();
     const revenue = Math.round((masteryPrice + patienceBonus) * freshFactor * vipFactor * tipFactor * globalMultiplier);
 
-    table.serveDish(recipe.id);
+    table.serveSeat(customer.seatIndex, recipe.id);
     customer.startEating();
 
     const wasFirstServe = this.cafeStatus.servedEverCount === 0;
@@ -205,6 +225,7 @@ export class CustomerService implements ICustomerService {
     this.emitServeFeedback(tableId, revenue, isFresh, customer.isVip, wasFirstServe || Math.random() < 0.35);
     this.eventBus.emit('customer:served', {
       tableId,
+      seatIndex: customer.seatIndex,
       recipeId: recipe.id,
       revenue,
       wasFresh: isFresh,
@@ -274,27 +295,41 @@ export class CustomerService implements ICustomerService {
       !hasVipSeated &&
       this.cafeStatus.servedEverCount >= 4 &&
       Math.random() < this.reputation.getVipChance();
-    const desiredRecipeId = this.pickDesiredRecipeId(isTutorialGuest, assignedRecipes);
-    const appearance = isVip
-      ? { skinColor: '#fbd8be', hairColor: '#4a2c1d', shirtColor: '#7e22ce' }
-      : APPEARANCES[this.customerSeq % APPEARANCES.length];
-    const guestName = isVip ? 'VIP Gourmet' : GUEST_NAMES[this.customerSeq % GUEST_NAMES.length];
-    const id = `guest_${this.customerSeq++}`;
-    const customer = new CustomerEntity(
-      id,
-      guestName,
-      this.gridMap.entranceTile,
-      openTable.furnitureId,
-      desiredRecipeId,
-      appearance,
-      isTutorialGuest,
-      isVip,
-      this.reputation.getCustomerPatienceSeconds(),
-    );
-    customer.mover.setPath(path);
 
-    openTable.reserve(id);
-    this.customers.set(id, customer);
+    const partySize = isTutorialGuest || isVip ? 1 : Math.random() < 0.45 ? 2 : 1;
+    const seatsToFill: readonly (0 | 1)[] = partySize === 2 ? [0, 1] : [isTutorialGuest ? 0 : Math.random() < 0.5 ? 0 : 1];
+    const usedWalkTiles = new Set<string>();
+
+    for (let idx = 0; idx < seatsToFill.length; idx += 1) {
+      const seatIndex = seatsToFill[idx];
+      const walkTarget = this.findAvailableSeatTile(tableItem.position, usedWalkTiles) ?? seatTile;
+      usedWalkTiles.add(walkTarget.toKey());
+      const memberPath = this.pathfinder.findPath(this.gridMap.entranceTile, walkTarget);
+      if (memberPath.length === 0) continue;
+
+      const desiredRecipeId = this.pickDesiredRecipeId(isTutorialGuest && idx === 0, assignedRecipes);
+      const appearance =
+        isVip && idx === 0
+          ? { skinColor: '#fbd8be', hairColor: '#4a2c1d', shirtColor: '#7e22ce' }
+          : APPEARANCES[(this.customerSeq + idx) % APPEARANCES.length];
+      const guestName = isVip && idx === 0 ? 'VIP Gourmet' : GUEST_NAMES[(this.customerSeq + idx) % GUEST_NAMES.length];
+      const id = `guest_${this.customerSeq++}`;
+      const customer = new CustomerEntity(
+        id,
+        guestName,
+        this.gridMap.entranceTile,
+        openTable.furnitureId,
+        desiredRecipeId,
+        appearance,
+        isTutorialGuest,
+        isVip && idx === 0,
+        this.reputation.getCustomerPatienceSeconds(),
+        seatIndex,
+      );
+      customer.mover.setPath(memberPath);
+      openTable.reserveSeat(seatIndex, id);
+      this.customers.set(id, customer);
+    }
   }
 
   private updateCustomer(customer: CustomerEntity, deltaSeconds: number): void {
@@ -322,6 +357,7 @@ export class CustomerService implements ICustomerService {
         }
         this.eventBus.emit('customer:walkedOut', {
           tableId: customer.tableId,
+          seatIndex: customer.seatIndex,
           recipeId: customer.desiredRecipeId,
         });
         this.dismissCustomer(customer, false);
@@ -346,13 +382,7 @@ export class CustomerService implements ICustomerService {
 
   private dismissCustomer(customer: CustomerEntity, leftDirtyPlate: boolean): void {
     const table = this.tables.get(customer.tableId);
-    if (table) {
-      if (leftDirtyPlate) {
-        table.finishMealAndDirty();
-      } else {
-        table.vacateClean();
-      }
-    }
+    table?.finishSeatMeal(customer.seatIndex, leftDirtyPlate);
     const exitPath = this.pathfinder.findPath(customer.mover.currentGridPoint, this.gridMap.entranceTile);
     if (exitPath.length === 0) {
       this.customers.delete(customer.id);
@@ -410,7 +440,7 @@ export class CustomerService implements ICustomerService {
         const tableItem = this.gridMap.getFurnitureById(customer.tableId);
         const seatTile = tableItem ? this.findAvailableSeatTile(tableItem.position, usedSeatKeys) : undefined;
         if (!seatTile) {
-          this.tables.get(customer.tableId)?.vacateClean();
+          this.tables.get(customer.tableId)?.vacateSeatClean(customer.seatIndex);
           this.customers.delete(customer.id);
           continue;
         }
@@ -426,7 +456,7 @@ export class CustomerService implements ICustomerService {
         const tableItem = this.gridMap.getFurnitureById(customer.tableId);
         const seatTile = tableItem ? this.findAvailableSeatTile(tableItem.position, usedSeatKeys) : undefined;
         if (!seatTile) {
-          this.tables.get(customer.tableId)?.vacateClean();
+          this.tables.get(customer.tableId)?.vacateSeatClean(customer.seatIndex);
           this.customers.delete(customer.id);
           continue;
         }

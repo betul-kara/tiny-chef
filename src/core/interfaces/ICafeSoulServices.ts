@@ -71,7 +71,7 @@ export interface IChefActorService extends IUpdatable {
   enqueueCook(stoveId: string, recipeId: string): boolean;
   enqueueCollectStove(stoveId: string): void;
   enqueuePickupFromCounter(counterId: string): void;
-  enqueueServeOrCleanTable(tableId: string): void;
+  enqueueServeOrCleanTable(tableId: string, preferredSeatIndex?: 0 | 1): void;
   cancelTasksForFurniture(furnitureId: string): void;
 }
 

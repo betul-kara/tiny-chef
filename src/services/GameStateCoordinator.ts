@@ -21,6 +21,7 @@ import {
   IStaffService,
 } from '../core/interfaces/ISimulationServices';
 import { IThemeService } from '../core/interfaces/IThemeAndMusic';
+import { IWallDecorService } from '../core/interfaces/IWallDecor';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
@@ -39,6 +40,7 @@ export class GameStateCoordinator {
   private readonly expansion: IExpansionService;
   private readonly avatar: IAvatarService;
   private readonly theme: IThemeService;
+  private readonly wallDecor: IWallDecorService;
   private readonly cafeStatus: ICafeStatusService;
   private readonly reputation: ICafeReputationService;
   private readonly featureUnlocks: IFeatureUnlockService;
@@ -61,6 +63,7 @@ export class GameStateCoordinator {
     expansion: IExpansionService,
     avatar: IAvatarService,
     theme: IThemeService,
+    wallDecor: IWallDecorService,
     cafeStatus: ICafeStatusService,
     reputation: ICafeReputationService,
     featureUnlocks: IFeatureUnlockService,
@@ -81,6 +84,7 @@ export class GameStateCoordinator {
     this.expansion = expansion;
     this.avatar = avatar;
     this.theme = theme;
+    this.wallDecor = wallDecor;
     this.cafeStatus = cafeStatus;
     this.reputation = reputation;
     this.featureUnlocks = featureUnlocks;
@@ -119,6 +123,7 @@ export class GameStateCoordinator {
       expansionTier: this.expansion.serialize(),
       avatar: this.avatar.serialize(),
       theme: this.theme.serialize(),
+      wallDecor: this.wallDecor.serialize(),
       cafeStatus: this.cafeStatus.serialize(),
       reputation: this.reputation.serialize(),
       counterAssignments: this.cooking.serializeCounters(),
@@ -170,6 +175,7 @@ export class GameStateCoordinator {
     if (saved.mastery) this.mastery.hydrate(saved.mastery);
     if (saved.avatar) this.avatar.hydrate(saved.avatar);
     if (saved.theme) this.theme.hydrate(saved.theme);
+    this.wallDecor.hydrate(saved.wallDecor);
     if (saved.cafeStatus) this.cafeStatus.hydrate(saved.cafeStatus);
     if (saved.economy.level > 1 || (saved.cafeStatus?.servedEverCount ?? 0) > 0) {
       this.avatar.completeSetup();
@@ -257,6 +263,7 @@ export class GameStateCoordinator {
     this.eventBus.on('room:expanded', () => this.saveNow());
     this.eventBus.on('avatar:changed', () => this.saveNow());
     this.eventBus.on('theme:changed', () => this.saveNow());
+    this.eventBus.on('wallDecor:changed', () => this.saveNow());
     this.eventBus.on('cafe:statusChanged', () => this.saveNow());
     this.eventBus.on('cafe:nameChanged', () => this.saveNow());
     this.eventBus.on('feature:unlocked', () => this.saveNow());

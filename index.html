@@ -141,8 +141,10 @@
           <div class="build-tabs">
             <button id="tab-build-kitchen" type="button" class="mini-btn tab-btn is-active">🍳 Kitchen & Service</button>
             <button id="tab-build-decor" type="button" class="mini-btn tab-btn">🪴 Decor</button>
+            <button id="tab-build-wall-decor" type="button" class="mini-btn tab-btn">🖼️ Wall Decor</button>
             <button id="tab-build-wall" type="button" class="mini-btn tab-btn">🎨 Walls</button>
             <button id="tab-build-floor" type="button" class="mini-btn tab-btn">🟫 Floors</button>
+            <button id="tab-build-door" type="button" class="mini-btn tab-btn">🚪 Doors</button>
           </div>
           <div class="build-toolbar-right">
             <span id="build-ambiance-pill" class="build-ambiance-pill"></span>
@@ -158,6 +160,10 @@
       </div>
 
       <div class="dock-actions">
+        <button id="btn-menu-open" type="button" class="dock-btn menu-btn">
+          📖 Menu
+          <span id="menu-alert-badge" class="dock-pill-badge is-gold" hidden>!</span>
+        </button>
         <button id="btn-staff-open" type="button" class="dock-btn waiter-btn">👥 Staff Team (0)</button>
         <button id="btn-build-toggle" type="button" class="dock-btn build-btn">🛠️ Decorate & Build</button>
       </div>
@@ -172,6 +178,17 @@
         </form>
       </div>
       <div id="recipe-list" class="recipe-grid"></div>
+    </dialog>
+
+    <!-- Visual Cafe Menu & Missing Machine Status Modal -->
+    <dialog id="menu-dialog" class="game-dialog menu-dialog" closedby="any" aria-labelledby="menu-dialog-title">
+      <div class="dialog-header">
+        <h1 id="menu-dialog-title">Cafe Menu & Kitchen Status</h1>
+        <form method="dialog">
+          <button id="menu-close-btn" type="submit" class="dialog-close-btn">Close</button>
+        </form>
+      </div>
+      <div id="menu-grid" class="menu-board-grid"></div>
     </dialog>
 
     <!-- Staff Team Modal (Waiter, Sous-Chef, Busboy) -->

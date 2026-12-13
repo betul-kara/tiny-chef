@@ -11,6 +11,7 @@ import { GridPoint } from '../core/types/GridPoint';
 export class BuildService implements IBuildService {
   private _isBuildMode = false;
   private _selectedCatalogId: string | null = null;
+  private readonly colorVariantByDef = new Map<string, string>();
   private _movingInstanceId: string | null = null;
   private _previewFacing: FacingDirection = FacingDirection.West;
   private manualRotationLocked = false;
@@ -57,6 +58,13 @@ export class BuildService implements IBuildService {
     return this._selectedCatalogId;
   }
 
+  public get selectedColorVariant(): string | null {
+    if (!this._selectedCatalogId) return null;
+    const def = this.furnitureRepo.getById(this._selectedCatalogId);
+    if (!def?.colorVariants?.length) return null;
+    return this.colorVariantByDef.get(this._selectedCatalogId) ?? def.colorVariants[0].id;
+  }
+
   public get movingInstanceId(): string | null {
     return this._movingInstanceId;
   }
@@ -100,6 +108,23 @@ export class BuildService implements IBuildService {
     this._movingInstanceId = null;
     this._previewFacing = FacingDirection.West;
     this.manualRotationLocked = false;
+    this.audio.playClick();
+    this.eventBus.emit('build:inventoryChanged', undefined);
+  }
+
+  public selectColorVariant(definitionId: string, variantId: string): void {
+    const def = this.furnitureRepo.getById(definitionId);
+    if (!def?.colorVariants?.some((v) => v.id === variantId)) return;
+
+    this.colorVariantByDef.set(definitionId, variantId);
+    if (this._movingInstanceId) {
+      const moving = this.gridMap.getFurnitureById(this._movingInstanceId);
+      if (moving && moving.definitionId === definitionId) {
+        moving.colorVariant = variantId;
+      }
+    }
+    this._selectedCatalogId = definitionId;
+    this._movingInstanceId = null;
     this.audio.playClick();
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
@@ -151,7 +176,7 @@ export class BuildService implements IBuildService {
         return { allowed: false, reasonKey: 'toast.keepOneStation' };
       }
       const table = this.customerService.getTable(item.instanceId);
-      if (table && (table.occupantCustomerId !== null || table.isDirty)) {
+      if (table && (table.hasAnyOccupant || table.isDirty)) {
         return { allowed: false, reasonKey: 'toast.stationBusy' };
       }
     }
@@ -331,11 +356,14 @@ export class BuildService implements IBuildService {
     }
 
     const newItem: PlacedFurniture = {
-      instanceId: `${def.id}_${this.instanceSeq++}`,
+      instanceId: this.nextUniqueInstanceId(def.id),
       definitionId: def.id,
       category: def.category,
       position: tile,
       facing: this._previewFacing,
+      colorVariant: def.colorVariants?.length
+        ? (this.colorVariantByDef.get(def.id) ?? def.colorVariants[0].id)
+        : undefined,
     };
 
     this.gridMap.placeFurniture(newItem);
@@ -347,11 +375,19 @@ export class BuildService implements IBuildService {
     return true;
   }
 
+  private nextUniqueInstanceId(definitionId: string): string {
+    while (this.gridMap.getFurnitureById(`${definitionId}_${this.instanceSeq}`)) {
+      this.instanceSeq += 1;
+    }
+    return `${definitionId}_${this.instanceSeq++}`;
+  }
+
   private registerFunctionalEntity(item: PlacedFurniture): void {
     if (item.category === FurnitureCategory.Stove) {
       this.cookingService.registerStove(item.instanceId);
     } else if (item.category === FurnitureCategory.Counter) {
       this.cookingService.registerCounter(item.instanceId);
+      this.cookingService.autoAssignNewCounter(item.instanceId);
     } else if (item.category === FurnitureCategory.Table) {
       this.customerService.registerTable(item.instanceId);
     }

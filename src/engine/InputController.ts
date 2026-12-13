@@ -1,10 +1,12 @@
 import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
+import { IWallDecorService } from '../core/interfaces/IWallDecor';
 import { IBuildService, ICameraController, IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { CafeSceneRenderer } from '../rendering/CafeSceneRenderer';
 import { IsometricHitTester } from '../rendering/IsometricHitTester';
+import { IsoTileRenderer } from '../rendering/IsoTileRenderer';
 
 /**
  * Single-responsibility input adapter mapping pointer, wheel, drag-pan & keyboard events
@@ -17,7 +19,9 @@ export class InputController {
   private readonly buildService: IBuildService;
   private readonly cookingService: ICookingService;
   private readonly chefActor: IChefActorService;
+  private readonly wallDecor: IWallDecorService;
   private readonly renderer: CafeSceneRenderer;
+  private readonly tileRenderer: IsoTileRenderer;
   private readonly camera: ICameraController;
   private readonly hitTester: IsometricHitTester;
 
@@ -33,7 +37,9 @@ export class InputController {
     buildService: IBuildService,
     cookingService: ICookingService,
     chefActor: IChefActorService,
+    wallDecor: IWallDecorService,
     renderer: CafeSceneRenderer,
+    tileRenderer: IsoTileRenderer,
     camera: ICameraController,
     hitTester: IsometricHitTester,
   ) {
@@ -43,7 +49,9 @@ export class InputController {
     this.buildService = buildService;
     this.cookingService = cookingService;
     this.chefActor = chefActor;
+    this.wallDecor = wallDecor;
     this.renderer = renderer;
+    this.tileRenderer = tileRenderer;
     this.camera = camera;
     this.hitTester = hitTester;
   }
@@ -111,8 +119,8 @@ export class InputController {
 
     if (!this.buildService.isBuildMode) {
       const hitStation = this.hitTester.pickFurnitureAtScreen(x, y, false);
-      const hitCustomerTable = this.hitTester.pickWaitingOrSeatedCustomerTable(x, y);
-      const targetId = hitStation?.instanceId ?? hitCustomerTable ?? null;
+      const hitCustomer = this.hitTester.pickWaitingOrSeatedCustomerTable(x, y);
+      const targetId = hitStation?.instanceId ?? hitCustomer?.tableId ?? null;
       this.renderer.setHoveredFurnitureId(targetId);
       this.canvas.style.cursor = targetId ? 'pointer' : 'default';
     } else {
@@ -192,6 +200,12 @@ export class InputController {
   };
 
   private handleBuildModeClick(screenX: number, screenY: number): void {
+    const wallSlot = this.tileRenderer.pickWallSlotAtScreen(screenX, screenY);
+    if (wallSlot && (this.wallDecor.selectedWallDecorId || this.wallDecor.getPlacedAtSlot(wallSlot))) {
+      this.wallDecor.placeOrRemoveAtSlot(wallSlot);
+      return;
+    }
+
     const tile = this.projector.screenToGrid(screenX, screenY);
     if (this.buildService.selectedCatalogId || this.buildService.movingInstanceId) {
       if (this.gridMap.isInsideBounds(tile)) {
@@ -208,10 +222,10 @@ export class InputController {
 
   private handleGameplayClick(screenX: number, screenY: number): void {
     const hitStation = this.hitTester.pickFurnitureAtScreen(screenX, screenY, false);
-    const hitCustomerTableId = this.hitTester.pickWaitingOrSeatedCustomerTable(screenX, screenY);
+    const hitCustomer = this.hitTester.pickWaitingOrSeatedCustomerTable(screenX, screenY);
 
-    if (hitCustomerTableId && (!hitStation || hitStation.category === FurnitureCategory.Table)) {
-      this.chefActor.enqueueServeOrCleanTable(hitCustomerTableId);
+    if (hitCustomer && (!hitStation || hitStation.category === FurnitureCategory.Table)) {
+      this.chefActor.enqueueServeOrCleanTable(hitCustomer.tableId, hitCustomer.seatIndex);
       return;
     }
 

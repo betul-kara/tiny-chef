@@ -6,6 +6,7 @@ import { FurnitureRepository } from '../data/FurnitureRepository';
 import { MissionRepository } from '../data/MissionRepository';
 import { RecipeRepository } from '../data/RecipeRepository';
 import { ThemeRepository } from '../data/ThemeRepository';
+import { WallDecorRepository } from '../data/WallDecorRepository';
 import { AStarPathfinder } from '../engine/AStarPathfinder';
 import { EventBus } from '../engine/EventBus';
 import { GameLoop } from '../engine/GameLoop';
@@ -46,6 +47,7 @@ import { RushHourService } from '../services/RushHourService';
 import { StaffService } from '../services/StaffService';
 import { ThemeService } from '../services/ThemeService';
 import { TipCoachService } from '../services/TipCoachService';
+import { WallDecorService } from '../services/WallDecorService';
 import { WebAudioService } from '../services/WebAudioService';
 import { AchievementsModalPresenter } from '../ui/AchievementsModalPresenter';
 import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
@@ -54,6 +56,7 @@ import { CafeNameModalPresenter } from '../ui/CafeNameModalPresenter';
 import { CounterModalPresenter } from '../ui/CounterModalPresenter';
 import { GuideModalPresenter } from '../ui/GuideModalPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
+import { MenuModalPresenter } from '../ui/MenuModalPresenter';
 import { RecipeModalPresenter } from '../ui/RecipeModalPresenter';
 import { RetentionModalPresenter } from '../ui/RetentionModalPresenter';
 import { SettingsModalPresenter } from '../ui/SettingsModalPresenter';
@@ -89,6 +92,7 @@ export class GameBootstrap {
     const avatarRepo = new AvatarRepository();
     const expansionRepo = new ExpansionRepository();
     const themeRepo = new ThemeRepository();
+    const wallDecorRepo = new WallDecorRepository();
 
     // 3. Spatial grid & pathfinding
     const gridMap = new GridMap(INITIAL_GRID_SIZE, INITIAL_GRID_SIZE, ENTRANCE_TILE, furnitureRepo);
@@ -104,6 +108,7 @@ export class GameBootstrap {
     const boosters = new BoosterService(platform, eventBus, audio, i18n);
     const avatar = new AvatarService(avatarRepo, economy, eventBus, audio, i18n);
     const theme = new ThemeService(themeRepo, economy, eventBus, audio, i18n);
+    const wallDecor = new WallDecorService(wallDecorRepo, economy, eventBus, audio, i18n);
     const expansion = new ExpansionService(
       gridMap,
       expansionRepo,
@@ -124,7 +129,7 @@ export class GameBootstrap {
       audio,
       i18n,
     );
-    const reputation = new CafeReputationService(gridMap, furnitureRepo, cooking, eventBus);
+    const reputation = new CafeReputationService(gridMap, furnitureRepo, cooking, wallDecor, eventBus);
     const missions = new MissionService(missionRepo, economy, cooking, eventBus, audio, i18n);
     const customers = new CustomerService(
       gridMap,
@@ -199,6 +204,7 @@ export class GameBootstrap {
       expansion,
       avatar,
       theme,
+      wallDecor,
       cafeStatus,
       reputation,
       featureUnlocks,
@@ -222,10 +228,11 @@ export class GameBootstrap {
       buildService,
       rushHour,
       theme,
+      wallDecor,
       cafeStatus,
       i18n,
     );
-    const furnitureRenderer = new FurnitureRenderer(projector, cooking, customers, i18n, eventBus);
+    const furnitureRenderer = new FurnitureRenderer(projector, furnitureRepo, cooking, customers, i18n, eventBus);
     const characterRenderer = new CharacterRenderer(projector, avatar, avatarRepo, cooking, rushHour, chefActor);
     const sceneRenderer = new CafeSceneRenderer(
       canvas,
@@ -255,7 +262,9 @@ export class GameBootstrap {
       buildService,
       cooking,
       chefActor,
+      wallDecor,
       sceneRenderer,
+      tileRenderer,
       camera,
       hitTester,
     );
@@ -301,8 +310,21 @@ export class GameBootstrap {
       furnitureRenderer,
       themeRepo,
       theme,
+      wallDecorRepo,
+      wallDecor,
       reputation,
       economy,
+      i18n,
+      eventBus,
+    ).init();
+    new MenuModalPresenter(
+      recipeRepo,
+      furnitureRepo,
+      cooking,
+      mastery,
+      economy,
+      chefActor,
+      platform,
       i18n,
       eventBus,
     ).init();

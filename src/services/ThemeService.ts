@@ -8,12 +8,13 @@ import {
 } from '../core/interfaces/IThemeAndMusic';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 
-const DEFAULT_UNLOCKED = ['wall_bistro_blue', 'floor_honey_wood'];
+const DEFAULT_UNLOCKED = ['wall_bistro_blue', 'floor_honey_wood', 'door_classic_walnut'];
 
 export class ThemeService implements IThemeService {
   private loadout: RoomThemeLoadout = {
     wallId: 'wall_bistro_blue',
     floorId: 'floor_honey_wood',
+    doorId: 'door_classic_walnut',
   };
   private readonly unlocked = new Set<string>(DEFAULT_UNLOCKED);
   private _previewThemeId: string | null = null;
@@ -58,6 +59,13 @@ export class ThemeService implements IThemeService {
     return this.themeRepo.getById(this.loadout.floorId) ?? this.themeRepo.getBySlot('floor')[0];
   }
 
+  public getActiveDoor(): RoomThemeDefinition {
+    const preview = this._previewThemeId ? this.themeRepo.getById(this._previewThemeId) : undefined;
+    if (preview && preview.slot === 'door') return preview;
+    const doorId = this.loadout.doorId ?? 'door_classic_walnut';
+    return this.themeRepo.getById(doorId) ?? this.themeRepo.getBySlot('door')[0];
+  }
+
   public isUnlocked(id: string): boolean {
     return this.unlocked.has(id);
   }
@@ -99,7 +107,8 @@ export class ThemeService implements IThemeService {
 
     this._previewThemeId = null;
     if (theme.slot === 'wall') this.loadout.wallId = theme.id;
-    else this.loadout.floorId = theme.id;
+    else if (theme.slot === 'floor') this.loadout.floorId = theme.id;
+    else this.loadout.doorId = theme.id;
 
     this.eventBus.emit('theme:changed', undefined);
     return true;
@@ -113,7 +122,11 @@ export class ThemeService implements IThemeService {
   }
 
   public hydrate(data: RoomThemeSaveData): void {
-    this.loadout = { ...data.loadout };
+    this.loadout = {
+      wallId: data.loadout.wallId,
+      floorId: data.loadout.floorId,
+      doorId: data.loadout.doorId ?? 'door_classic_walnut',
+    };
     this.unlocked.clear();
     for (const id of DEFAULT_UNLOCKED) this.unlocked.add(id);
     for (const id of data.unlockedIds) this.unlocked.add(id);

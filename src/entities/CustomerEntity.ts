@@ -20,6 +20,7 @@ export class CustomerEntity {
   public readonly appearance: CharacterAppearance;
   public readonly mover: PathFollower;
   public readonly tableId: string;
+  public readonly seatIndex: 0 | 1;
   public readonly desiredRecipeId: string;
 
   public state: CustomerState = CustomerState.WalkingToTable;
@@ -38,17 +39,23 @@ export class CustomerEntity {
     isTutorialGuest = false,
     isVip = false,
     patienceSeconds = DEFAULT_PATIENCE_SECONDS,
+    seatIndex: 0 | 1 = 0,
   ) {
     this.id = id;
     this.name = name;
     this.isTutorialGuest = isTutorialGuest;
     this.isVip = isVip;
     this.tableId = tableId;
+    this.seatIndex = seatIndex;
     this.desiredRecipeId = desiredRecipeId;
     this.appearance = appearance;
     this.patienceSeconds = patienceSeconds;
     this.maxPatienceSeconds = patienceSeconds;
     this.mover = new PathFollower(spawnTile);
+  }
+
+  public get isSeated(): boolean {
+    return this.state === CustomerState.WaitingForFood || this.state === CustomerState.Eating;
   }
 
   public get patienceRatio(): number {

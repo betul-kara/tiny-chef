@@ -67,6 +67,23 @@ export class CookingService implements ICookingService {
     }
   }
 
+  public autoAssignNewCounter(furnitureId: string): void {
+    const counter = this.counters.get(furnitureId);
+    if (!counter || counter.assignedRecipeId !== null) return;
+
+    const unassigned = this.getUnassignedUnlockedRecipes();
+    if (unassigned.length === 0) return;
+
+    const ownedStations = this.getOwnedStationTypes();
+    const target = unassigned.find((r) => ownedStations.has(r.station)) ?? unassigned[0];
+    counter.assignRecipe(target.id);
+    this.eventBus.emit('counter:assigned', { counterId: furnitureId, recipeId: target.id });
+    this.eventBus.emit('ui:toast', {
+      message: this.i18n.t('toast.counterAutoAssigned', { recipe: this.i18n.t(target.nameKey) }),
+      tone: 'info',
+    });
+  }
+
   public unregisterCounter(furnitureId: string): boolean {
     const counter = this.counters.get(furnitureId);
     if (!counter || !counter.isEmpty) return false;

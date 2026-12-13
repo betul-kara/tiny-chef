@@ -4,6 +4,7 @@ import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { FurnitureCategory } from '../core/types/GameEnums';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
+import { IWallDecorService } from '../core/interfaces/IWallDecor';
 
 const MIN_POPULARITY = 15;
 const MAX_POPULARITY = 100;
@@ -24,17 +25,20 @@ export class CafeReputationService implements ICafeReputationService {
   private readonly gridMap: IGridMap;
   private readonly furnitureRepo: IFurnitureRepository;
   private readonly cooking: ICookingService;
+  private readonly wallDecor: IWallDecorService;
   private readonly eventBus: IEventBus;
 
   constructor(
     gridMap: IGridMap,
     furnitureRepo: IFurnitureRepository,
     cooking: ICookingService,
+    wallDecor: IWallDecorService,
     eventBus: IEventBus,
   ) {
     this.gridMap = gridMap;
     this.furnitureRepo = furnitureRepo;
     this.cooking = cooking;
+    this.wallDecor = wallDecor;
     this.eventBus = eventBus;
     this.subscribeEvents();
   }
@@ -48,11 +52,11 @@ export class CafeReputationService implements ICafeReputationService {
   }
 
   public get distinctDecorCount(): number {
-    return this.getDistinctDecorDefinitionIds().size;
+    return this.getDistinctDecorDefinitionIds().size + this.wallDecor.getDistinctPlacedIds().size;
   }
 
   public getPatienceBonusSeconds(): number {
-    let total = 0;
+    let total = this.wallDecor.getAmbianceTotals().patienceBonusSec;
     for (const defId of this.getDistinctDecorDefinitionIds()) {
       total += this.furnitureRepo.getById(defId)?.patienceBonusSec ?? 0;
     }
@@ -60,7 +64,7 @@ export class CafeReputationService implements ICafeReputationService {
   }
 
   public getAmbianceTipBonusPct(): number {
-    let total = 0;
+    let total = this.wallDecor.getAmbianceTotals().tipBonusPct;
     for (const defId of this.getDistinctDecorDefinitionIds()) {
       total += this.furnitureRepo.getById(defId)?.tipBonusPct ?? 0;
     }
@@ -138,6 +142,7 @@ export class CafeReputationService implements ICafeReputationService {
     this.eventBus.on('build:itemPlaced', () => this.eventBus.emit('reputation:changed', undefined));
     this.eventBus.on('build:inventoryChanged', () => this.eventBus.emit('reputation:changed', undefined));
     this.eventBus.on('counter:assigned', () => this.eventBus.emit('reputation:changed', undefined));
+    this.eventBus.on('wallDecor:changed', () => this.eventBus.emit('reputation:changed', undefined));
   }
 
   private getDistinctDecorDefinitionIds(): Set<string> {

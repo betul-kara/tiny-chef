@@ -1,4 +1,4 @@
-import { IThemeRepository, RoomThemeDefinition } from '../core/interfaces/IThemeAndMusic';
+import { IThemeRepository, RoomThemeDefinition, RoomThemeSlot } from '../core/interfaces/IThemeAndMusic';
 
 const ROOM_THEMES: readonly RoomThemeDefinition[] = [
   // Wall themes
@@ -104,6 +104,48 @@ const ROOM_THEMES: readonly RoomThemeDefinition[] = [
     cashCost: 0,
     gemCost: 5,
   },
+
+  // Door styles matched to wall/decor themes
+  {
+    id: 'door_classic_walnut',
+    slot: 'door',
+    nameKey: 'theme.doorWalnut',
+    primaryColor: '#9c5633',
+    secondaryColor: '#7c4223',
+    trimColor: '#5c2d0c',
+    cashCost: 0,
+    gemCost: 0,
+  },
+  {
+    id: 'door_arched_bistro',
+    slot: 'door',
+    nameKey: 'theme.doorBistro',
+    primaryColor: '#4a2e1b',
+    secondaryColor: '#29170c',
+    trimColor: '#f59e0b',
+    cashCost: 55,
+    gemCost: 0,
+  },
+  {
+    id: 'door_french_pastel',
+    slot: 'door',
+    nameKey: 'theme.doorFrench',
+    primaryColor: '#7eb38a',
+    secondaryColor: '#568863',
+    trimColor: '#fffbeb',
+    cashCost: 75,
+    gemCost: 0,
+  },
+  {
+    id: 'door_loft_steel',
+    slot: 'door',
+    nameKey: 'theme.doorLoft',
+    primaryColor: '#334155',
+    secondaryColor: '#1e293b',
+    trimColor: '#0f172a',
+    cashCost: 0,
+    gemCost: 4,
+  },
 ];
 
 export class ThemeRepository implements IThemeRepository {
@@ -111,7 +153,7 @@ export class ThemeRepository implements IThemeRepository {
     return ROOM_THEMES;
   }
 
-  public getBySlot(slot: 'wall' | 'floor'): readonly RoomThemeDefinition[] {
+  public getBySlot(slot: RoomThemeSlot): readonly RoomThemeDefinition[] {
     return ROOM_THEMES.filter((t) => t.slot === slot);
   }
 

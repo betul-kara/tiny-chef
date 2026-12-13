@@ -4,6 +4,7 @@ import { IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { CustomerState, FurnitureCategory } from '../core/types/GameEnums';
+import { TableSeatLayout } from './TableSeatLayout';
 
 const TALL_DECOR_IDS = new Set([
   'bookshelf',
@@ -76,25 +77,35 @@ export class IsometricHitTester {
     return undefined;
   }
 
-  public pickWaitingOrSeatedCustomerTable(screenX: number, screenY: number): string | undefined {
+  public pickWaitingOrSeatedCustomerTable(
+    screenX: number,
+    screenY: number,
+  ): { tableId: string; seatIndex: 0 | 1 } | undefined {
     const scale = this.projector.tileWidth / 96;
     const customers = [...this.customerService.getCustomers()].sort(
       (a, b) => b.mover.position.col + b.mover.position.row - (a.mover.position.col + a.mover.position.row),
     );
 
     for (const customer of customers) {
-      const pos = this.projector.gridToScreen(customer.mover.position.col + 0.5, customer.mover.position.row + 0.5);
+      const tableItem = customer.isSeated ? this.gridMap.getFurnitureById(customer.tableId) : undefined;
+      const pos =
+        tableItem && customer.isSeated
+          ? TableSeatLayout.getSeatedCharacterPos(this.projector, tableItem, customer.seatIndex)
+          : this.projector.gridToScreen(customer.mover.position.col + 0.5, customer.mover.position.row + 0.5);
+      const bubbleDx =
+        tableItem && customer.isSeated ? TableSeatLayout.getBubbleOffsetX(tableItem.facing, customer.seatIndex) * scale : 0;
+
       const dx = screenX - pos.x;
       const dy = screenY - pos.y;
       const hitsBody = Math.abs(dx) <= 16 * scale && dy >= -46 * scale && dy <= 6 * scale;
       const bubbleTop = (customer.isVip ? -94 : -86) * scale;
       const hitsBubble =
         customer.state === CustomerState.WaitingForFood &&
-        Math.abs(dx) <= 26 * scale &&
+        Math.abs(screenX - (pos.x + bubbleDx)) <= 26 * scale &&
         dy >= bubbleTop &&
         dy <= -42 * scale;
       if (hitsBody || hitsBubble) {
-        return customer.tableId;
+        return { tableId: customer.tableId, seatIndex: customer.seatIndex };
       }
     }
     return undefined;

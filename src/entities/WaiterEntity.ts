@@ -13,6 +13,7 @@ export class WaiterEntity {
   public state: WaiterState = WaiterState.Idle;
   public targetCounterId: string | null = null;
   public targetTableId: string | null = null;
+  public targetSeatIndex: 0 | 1 | null = null;
   public carrying: CarriedDish | null = null;
 
   constructor(id: string, spawnTile: GridPoint) {
@@ -20,10 +21,11 @@ export class WaiterEntity {
     this.mover = new PathFollower(spawnTile);
   }
 
-  public assignServeTask(counterId: string, tableId: string, pathToCounter: GridPoint[]): void {
+  public assignServeTask(counterId: string, tableId: string, seatIndex: 0 | 1, pathToCounter: GridPoint[]): void {
     this.state = WaiterState.WalkingToCounter;
     this.targetCounterId = counterId;
     this.targetTableId = tableId;
+    this.targetSeatIndex = seatIndex;
     this.carrying = null;
     this.mover.setPath(pathToCounter);
   }
@@ -32,6 +34,7 @@ export class WaiterEntity {
     this.state = WaiterState.WalkingToClean;
     this.targetCounterId = null;
     this.targetTableId = tableId;
+    this.targetSeatIndex = null;
     this.carrying = null;
     this.mover.setPath(pathToTable);
   }
@@ -46,6 +49,7 @@ export class WaiterEntity {
     this.state = WaiterState.Idle;
     this.targetCounterId = null;
     this.targetTableId = null;
+    this.targetSeatIndex = null;
     this.carrying = null;
     this.mover.clearPath();
   }

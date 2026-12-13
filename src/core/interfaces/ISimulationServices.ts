@@ -36,6 +36,7 @@ export interface ICookingService extends IUpdatable, ICounterStorage {
   registerStove(furnitureId: string): void;
   unregisterStove(furnitureId: string): boolean;
   registerCounter(furnitureId: string): void;
+  autoAssignNewCounter(furnitureId: string): void;
   unregisterCounter(furnitureId: string): boolean;
   getStoves(): readonly StoveEntity[];
   getStove(furnitureId: string): StoveEntity | undefined;
@@ -67,12 +68,13 @@ export interface ICustomerService extends IUpdatable {
   getTables(): readonly TableEntity[];
   getTable(furnitureId: string): TableEntity | undefined;
   getCustomers(): readonly CustomerEntity[];
-  getWaitingCustomerAtTable(tableId: string): CustomerEntity | undefined;
+  getWaitingCustomersAtTable(tableId: string): readonly CustomerEntity[];
+  getWaitingCustomerAtTable(tableId: string, preferredRecipeId?: string): CustomerEntity | undefined;
   getWaitingCustomers(unclaimedOnly?: boolean): readonly CustomerEntity[];
   findWaitingCustomer(unclaimedOnly?: boolean): CustomerEntity | undefined;
   findDirtyTable(unclaimedOnly?: boolean): TableEntity | undefined;
   handleTableClick(tableId: string): boolean;
-  deliverDishToTable(tableId: string, recipeId: string, isFresh: boolean): boolean;
+  deliverDishToTable(tableId: string, recipeId: string, isFresh: boolean, targetSeatIndex?: 0 | 1): boolean;
   cleanTable(tableId: string): boolean;
 }
 
@@ -137,6 +139,7 @@ export interface GameSaveSnapshot {
   achievements?: AchievementSaveData;
   unlockedFeatures?: UnlockableFeatureId[];
   seenTips?: string[];
+  wallDecor?: Record<string, string>;
 }
 
 export interface ISaveService {

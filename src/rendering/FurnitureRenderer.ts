@@ -1,7 +1,8 @@
 import { IEventBus } from '../core/interfaces/IEventBus';
+import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IFurniturePreviewRenderer, IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
-import { CookingStationType, PlacedFurniture } from '../core/types/DomainModels';
+import { CookingStationType, FurnitureColorVariant, PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint, ScreenPoint } from '../core/types/GridPoint';
 import { DishIconRenderer } from './DishIconRenderer';
@@ -17,6 +18,7 @@ const TALL_THUMB_IDS = new Set(['bookshelf', 'grandfather_clock', 'lamp', 'jukeb
  */
 export class FurnitureRenderer implements IFurniturePreviewRenderer {
   private readonly projector: IIsometricProjector;
+  private readonly furnitureRepo: IFurnitureRepository;
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
   private readonly i18n: ILocalizationService;
@@ -24,12 +26,14 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
 
   constructor(
     projector: IIsometricProjector,
+    furnitureRepo: IFurnitureRepository,
     cookingService: ICookingService,
     customerService: ICustomerService,
     i18n: ILocalizationService,
     eventBus: IEventBus,
   ) {
     this.projector = projector;
+    this.furnitureRepo = furnitureRepo;
     this.cookingService = cookingService;
     this.customerService = customerService;
     this.i18n = i18n;
@@ -45,7 +49,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     });
   }
 
-  public renderThumbnail(canvas: HTMLCanvasElement, definitionId: string): void {
+  public renderThumbnail(canvas: HTMLCanvasElement, definitionId: string, colorVariant?: string): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssW = 56;
     const cssH = 44;
@@ -68,12 +72,48 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       category: FurnitureCategory.Decor,
       position: new GridPoint(0, 0),
       facing: FacingDirection.South,
+      colorVariant,
     };
 
     ctx.save();
     ctx.translate(cssW * 0.5, originY);
     ctx.scale(scale, scale);
     this.drawFurnitureGeometry(ctx, { x: 0, y: 0 }, dummyItem, 0);
+    ctx.restore();
+  }
+
+  public renderTableBackChair(ctx: CanvasRenderingContext2D, item: PlacedFurniture): void {
+    const center = this.projector.gridToScreen(item.position.col + 0.5, item.position.row + 0.5);
+    const scale = this.projector.tileWidth / 96;
+    const bounce = this.computeBounceScale(item.instanceId);
+    const flipX = item.facing === FacingDirection.West || item.facing === FacingDirection.North ? -1 : 1;
+    const variant = this.resolveVariant(item.definitionId, item.colorVariant);
+
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.scale(scale * bounce.sx * flipX, scale * bounce.sy);
+    this.drawContactShadow(ctx, 29, 14, 5);
+    this.drawIsoChair(ctx, -20, -6, true, variant);
+    ctx.restore();
+  }
+
+  public renderTableMainAndFrontChair(ctx: CanvasRenderingContext2D, item: PlacedFurniture, timeSec: number): void {
+    const center = this.projector.gridToScreen(item.position.col + 0.5, item.position.row + 0.5);
+    const scale = this.projector.tileWidth / 96;
+    const bounce = this.computeBounceScale(item.instanceId);
+    const flipX = item.facing === FacingDirection.West || item.facing === FacingDirection.North ? -1 : 1;
+    const variant = this.resolveVariant(item.definitionId, item.colorVariant);
+
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.scale(scale * bounce.sx, scale * bounce.sy);
+
+    ctx.save();
+    ctx.scale(flipX, 1);
+    this.drawTableSurfaceAndFrontChair(ctx, { x: 0, y: 0 }, item.instanceId, variant);
+    ctx.restore();
+
+    this.drawTableOverlay(ctx, { x: 0, y: 0 }, item.instanceId, timeSec, flipX);
     ctx.restore();
   }
 
@@ -136,13 +176,13 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
         this.drawCounterBody(ctx, origin, item.instanceId);
         break;
       case 'table':
-        this.drawTableBody(ctx, origin, item.instanceId);
+        this.drawTableBody(ctx, origin, item);
         break;
       case 'coffee_cart':
         this.drawCoffeeCart(ctx, origin);
         break;
       case 'armchair':
-        this.drawArmchair(ctx, origin);
+        this.drawArmchair(ctx, origin, item.colorVariant);
         break;
       case 'hedge_divider':
         this.drawHedgeDivider(ctx, origin);
@@ -166,7 +206,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
         this.drawMenuEasel(ctx, origin);
         break;
       case 'cafe_sofa':
-        this.drawCafeSofa(ctx, origin);
+        this.drawCafeSofa(ctx, origin, item.colorVariant);
         break;
       case 'grandfather_clock':
         this.drawGrandfatherClock(ctx, origin, timeSec);
@@ -214,7 +254,8 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     } else if (item.definitionId === 'counter') {
       this.drawCounterOverlay(ctx, origin, item.instanceId, timeSec);
     } else if (item.definitionId === 'table') {
-      this.drawTableOverlay(ctx, origin, item.instanceId, timeSec);
+      const flipX = item.facing === FacingDirection.West || item.facing === FacingDirection.North ? -1 : 1;
+      this.drawTableOverlay(ctx, origin, item.instanceId, timeSec, flipX);
     } else if (item.definitionId === 'jukebox') {
       ctx.font = '14px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -588,20 +629,34 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     ctx.fillText('+ 🍽️', center.x, center.y - 52 + bob);
   }
 
-  private drawTableBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string): void {
+  private resolveVariant(definitionId: string, colorVariant?: string): FurnitureColorVariant | undefined {
+    const def = this.furnitureRepo.getById(definitionId);
+    if (!def?.colorVariants?.length) return undefined;
+    return (colorVariant ? def.colorVariants.find((v) => v.id === colorVariant) : undefined) ?? def.colorVariants[0];
+  }
+
+  private drawTableBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, item: PlacedFurniture): void {
+    const variant = this.resolveVariant(item.definitionId, item.colorVariant);
     this.drawContactShadow(ctx, 29, 14, 5);
+    this.drawIsoChair(ctx, center.x - 20, center.y - 6, true, variant);
+    this.drawTableSurfaceAndFrontChair(ctx, center, item.instanceId, variant);
+  }
 
-    // Back-left 3D isometric chair (drawn behind pedestal)
-    this.drawIsoChair(ctx, center.x - 20, center.y - 6, true);
-
-    // Pedestal base & central pillar
+  private drawTableSurfaceAndFrontChair(
+    ctx: CanvasRenderingContext2D,
+    center: ScreenPoint,
+    instanceId: string,
+    variant?: FurnitureColorVariant,
+  ): void {
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y + 4 }, 22, 11, 3, '#a47549', '#784829', '#5c341a');
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y + 1 }, 12, 6, 18, '#8d5524', '#6f411a', '#593312');
 
-    // Beveled tabletop + crimson bistro runner
+    const runnerFill = variant?.primaryHex ?? '#e11d48';
+    const runnerStroke = variant?.secondaryHex ?? '#be123c';
+    const runnerCenter = variant?.cushionHex ?? '#fff1f2';
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 17 }, 52, 26, 6, '#fff7ed', '#e7c6a5', '#d4a373');
-    IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 32, 14, '#e11d48', '#be123c', 1);
-    IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 20, 8, '#fff1f2');
+    IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 32, 14, runnerFill, runnerStroke, 1);
+    IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 20, 8, runnerCenter);
 
     const table = this.customerService.getTable(instanceId);
     if (table && !table.servedRecipeId && !table.isDirty) {
@@ -613,12 +668,18 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       ctx.fill();
     }
 
-    // Front-right 3D isometric chair
-    this.drawIsoChair(ctx, center.x + 20, center.y + 8, false);
+    this.drawIsoChair(ctx, center.x + 20, center.y + 8, false, variant);
   }
 
-  private drawIsoChair(ctx: CanvasRenderingContext2D, x: number, y: number, isBackChair: boolean): void {
-    IsoDrawHelpers.drawIsoPrism(ctx, x, y, 4.2, 4.2, 9, '#fef3c7', '#c89b6b', '#a47549');
+  private drawIsoChair(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    isBackChair: boolean,
+    variant?: FurnitureColorVariant,
+  ): void {
+    const cushionTop = variant?.cushionHex ?? '#fef3c7';
+    IsoDrawHelpers.drawIsoPrism(ctx, x, y, 4.2, 4.2, 9, cushionTop, '#c89b6b', '#a47549');
     if (isBackChair) {
       IsoDrawHelpers.drawIsoPrism(ctx, x - 3.6, y - 10.8, 1.4, 4.2, 10, '#e7c6a5', '#9c6644', '#7f4f24');
     } else {
@@ -626,12 +687,25 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     }
   }
 
-  private drawTableOverlay(ctx: CanvasRenderingContext2D, center: ScreenPoint, instanceId: string, timeSec: number): void {
+  private drawTableOverlay(
+    ctx: CanvasRenderingContext2D,
+    center: ScreenPoint,
+    instanceId: string,
+    timeSec: number,
+    flipX = 1,
+  ): void {
     const table = this.customerService.getTable(instanceId);
     if (!table) return;
 
-    if (table.servedRecipeId) {
-      DishIconRenderer.drawDish(ctx, table.servedRecipeId, center.x, center.y - 27, 0.9, true);
+    const dish0 = table.seats[0].servedRecipeId;
+    const dish1 = table.seats[1].servedRecipeId;
+    if (dish0 && dish1) {
+      DishIconRenderer.drawDish(ctx, dish0, center.x - 10 * flipX, center.y - 29, 0.78, true);
+      DishIconRenderer.drawDish(ctx, dish1, center.x + 10 * flipX, center.y - 23, 0.78, true);
+    } else if (dish0 || dish1) {
+      const onlyDish = (dish0 ?? dish1) as string;
+      const dx = dish0 ? -5 * flipX : 5 * flipX;
+      DishIconRenderer.drawDish(ctx, onlyDish, center.x + dx, center.y - 27, 0.9, true);
     } else if (table.isDirty) {
       const bob = Math.sin(timeSec * 5) * 2.5;
       IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 44 + bob, 36, 24, 12, '#fef2f2', '#ef4444');
@@ -760,10 +834,14 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     ctx.fillRect(center.x + 9, center.y - 31, 4.5, 9);
   }
 
-  private drawArmchair(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
+  private drawArmchair(ctx: CanvasRenderingContext2D, center: ScreenPoint, colorVariant?: string): void {
+    const v = this.resolveVariant('armchair', colorVariant);
+    const main = v?.primaryHex ?? '#f472b6';
+    const dark = v?.secondaryHex ?? '#be185d';
+    const light = v?.cushionHex ?? '#fbcfe8';
+
     this.drawContactShadow(ctx, 24, 12, 4);
 
-    // Tapered walnut feet
     for (const [fx, fy] of [
       [-18, -1],
       [18, 0],
@@ -773,47 +851,12 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       IsoDrawHelpers.drawIsoPrism(ctx, center.x + fx, center.y + fy, 1.5, 1.5, 3.5, '#78350f', '#5c2d0c', '#451a03');
     }
 
-    // Back-right armrest (furthest back, drawn before seat)
-    IsoDrawHelpers.drawIsoPrism(
-      ctx,
-      center.x + 15.6,
-      center.y - 10.8,
-      8.5,
-      2.2,
-      14,
-      '#f9a8d4',
-      '#db2777',
-      '#9d174d',
-    );
-    // Tall quilted velvet backrest along back-left face
-    IsoDrawHelpers.drawIsoPrism(
-      ctx,
-      center.x - 12.2,
-      center.y - 9.2,
-      2.4,
-      10,
-      23,
-      '#fbcfe8',
-      '#be185d',
-      '#db2777',
-    );
-    // Velvet seat base + cushion
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x, center.y - 3, 8.5, 10, 8.5, '#f472b6', '#db2777', '#be185d');
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 2, center.y - 11.5, 6, 7.2, 3.5, '#fbcfe8', '#f472b6', '#db2777');
-    // Cozy cream-gold throw pillow
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 15.6, center.y - 10.8, 8.5, 2.2, 14, light, main, dark);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 12.2, center.y - 9.2, 2.4, 10, 23, light, dark, main);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x, center.y - 3, 8.5, 10, 8.5, main, dark, main);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 2, center.y - 11.5, 6, 7.2, 3.5, light, main, dark);
     IsoDrawHelpers.drawIsoPrism(ctx, center.x - 5, center.y - 14.5, 2.2, 4.2, 7.5, '#fef3c7', '#fde68a', '#f59e0b');
-    // Front-left armrest (drawn last for clean 3D occlusion)
-    IsoDrawHelpers.drawIsoPrism(
-      ctx,
-      center.x - 15.6,
-      center.y + 4.8,
-      8.5,
-      2.2,
-      14,
-      '#f9a8d4',
-      '#ec4899',
-      '#be185d',
-    );
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 15.6, center.y + 4.8, 8.5, 2.2, 14, light, main, dark);
   }
 
   private drawHedgeDivider(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
@@ -885,20 +928,20 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     ctx.stroke();
   }
 
-  private drawCafeSofa(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
+  private drawCafeSofa(ctx: CanvasRenderingContext2D, center: ScreenPoint, colorVariant?: string): void {
+    const v = this.resolveVariant('cafe_sofa', colorVariant);
+    const main = v?.primaryHex ?? '#2dd4bf';
+    const dark = v?.secondaryHex ?? '#0f766e';
+    const light = v?.cushionHex ?? '#ccfbf1';
+
     this.drawContactShadow(ctx, 32, 15, 4);
-    // Back-right armrest
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 20, center.y - 11, 8, 2.2, 13, '#5eead4', '#0d9488', '#115e59');
-    // Wide tufted teal backrest
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 11, center.y - 8, 2.5, 14, 22, '#99f6e4', '#0f766e', '#0d9488');
-    // Sofa base & dual cushions
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x, center.y - 2, 8, 14, 8, '#2dd4bf', '#0d9488', '#0f766e');
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 10, center.y - 13, 5.5, 6.2, 3.2, '#ccfbf1', '#5eead4', '#14b8a6');
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 10, center.y - 3, 5.5, 6.2, 3.2, '#ccfbf1', '#5eead4', '#14b8a6');
-    // Accent mustard pillow
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 20, center.y - 11, 8, 2.2, 13, light, main, dark);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 11, center.y - 8, 2.5, 14, 22, light, dark, main);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x, center.y - 2, 8, 14, 8, main, dark, main);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 10, center.y - 13, 5.5, 6.2, 3.2, light, main, dark);
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 10, center.y - 3, 5.5, 6.2, 3.2, light, main, dark);
     IsoDrawHelpers.drawIsoPrism(ctx, center.x + 8, center.y - 16, 2, 3.5, 6.5, '#fef08a', '#facc15', '#eab308');
-    // Front-left armrest
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 20, center.y + 9, 8, 2.2, 13, '#5eead4', '#14b8a6', '#0f766e');
+    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 20, center.y + 9, 8, 2.2, 13, light, main, dark);
   }
 
   private drawGrandfatherClock(ctx: CanvasRenderingContext2D, center: ScreenPoint, timeSec: number): void {

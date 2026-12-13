@@ -52,6 +52,13 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🪑',
     accentColor: '#bc6c25',
+    colorVariants: [
+      { id: 'classic_crimson', labelKey: 'color.crimson', primaryHex: '#e11d48', secondaryHex: '#be123c', cushionHex: '#fef3c7' },
+      { id: 'mint_cream', labelKey: 'color.mint', primaryHex: '#10b981', secondaryHex: '#047857', cushionHex: '#ecfdf5' },
+      { id: 'royal_navy', labelKey: 'color.navy', primaryHex: '#2563eb', secondaryHex: '#1d4ed8', cushionHex: '#eff6ff' },
+      { id: 'butter_cream', labelKey: 'color.butter', primaryHex: '#f59e0b', secondaryHex: '#b45309', cushionHex: '#fffbeb' },
+      { id: 'rose_blush', labelKey: 'color.blush', primaryHex: '#ec4899', secondaryHex: '#9d174d', cushionHex: '#fdf2f8' },
+    ],
   },
   {
     id: 'coffee_cart',
@@ -74,6 +81,12 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     accentColor: '#be185d',
     patienceBonusSec: 2,
     tipBonusPct: 3,
+    colorVariants: [
+      { id: 'rose_blush', labelKey: 'color.blush', primaryHex: '#f472b6', secondaryHex: '#be185d', cushionHex: '#fbcfe8' },
+      { id: 'emerald_velvet', labelKey: 'color.mint', primaryHex: '#34d399', secondaryHex: '#047857', cushionHex: '#a7f3d0' },
+      { id: 'sapphire_blue', labelKey: 'color.navy', primaryHex: '#60a5fa', secondaryHex: '#1d4ed8', cushionHex: '#bfdbfe' },
+      { id: 'amber_ochre', labelKey: 'color.butter', primaryHex: '#fbbf24', secondaryHex: '#b45309', cushionHex: '#fef3c7' },
+    ],
   },
   {
     id: 'hedge_divider',
@@ -162,6 +175,12 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     accentColor: '#0d9488',
     patienceBonusSec: 2.5,
     tipBonusPct: 4,
+    colorVariants: [
+      { id: 'teal_breeze', labelKey: 'color.mint', primaryHex: '#2dd4bf', secondaryHex: '#0f766e', cushionHex: '#ccfbf1' },
+      { id: 'velvet_plum', labelKey: 'color.blush', primaryHex: '#e879f9', secondaryHex: '#86198f', cushionHex: '#fae8ff' },
+      { id: 'espresso_tan', labelKey: 'color.butter', primaryHex: '#f59e0b', secondaryHex: '#92400e', cushionHex: '#fef3c7' },
+      { id: 'slate_denim', labelKey: 'color.navy', primaryHex: '#60a5fa', secondaryHex: '#1e40af', cushionHex: '#dbeafe' },
+    ],
   },
   {
     id: 'grandfather_clock',

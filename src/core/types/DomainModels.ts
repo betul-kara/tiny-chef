@@ -26,6 +26,14 @@ export interface RecipeDefinition {
   readonly unlockLevel: number;
 }
 
+export interface FurnitureColorVariant {
+  readonly id: string;
+  readonly labelKey: string;
+  readonly primaryHex: string;
+  readonly secondaryHex: string;
+  readonly cushionHex: string;
+}
+
 export interface FurnitureDefinition {
   readonly id: string;
   readonly nameKey: string;
@@ -38,6 +46,7 @@ export interface FurnitureDefinition {
   readonly roleKey?: string;
   readonly patienceBonusSec?: number;
   readonly tipBonusPct?: number;
+  readonly colorVariants?: readonly FurnitureColorVariant[];
 }
 
 export interface MissionDefinition {
@@ -102,6 +111,7 @@ export interface PlacedFurniture {
   readonly category: FurnitureCategory;
   position: GridPoint;
   facing: FacingDirection;
+  colorVariant?: string;
 }
 
 export interface CounterStock {
@@ -148,10 +158,17 @@ export interface GameEventMap {
   'cooking:collected': { stoveId: string; counterId: string; recipeId: string; isFresh: boolean };
   'counter:assigned': { counterId: string; recipeId: string | null };
   'mastery:upgraded': { recipeId: string; stars: number };
-  'customer:served': { tableId: string; recipeId: string; revenue: number; wasFresh: boolean; wasVip: boolean };
-  'customer:walkedOut': { tableId: string; recipeId: string };
+  'customer:served': {
+    tableId: string;
+    seatIndex?: 0 | 1;
+    recipeId: string;
+    revenue: number;
+    wasFresh: boolean;
+    wasVip: boolean;
+  };
+  'customer:walkedOut': { tableId: string; seatIndex?: 0 | 1; recipeId: string };
   'table:cleaned': { tableId: string };
-  'chef:claimedTable': { tableId: string };
+  'chef:claimedTable': { tableId: string; seatIndex?: 0 | 1 };
   'staff:changed': void;
   'staff:hired': { count: number };
   'staff:upgraded': { level: number };
@@ -165,6 +182,7 @@ export interface GameEventMap {
   'room:expanded': { size: number; tier: number };
   'avatar:changed': void;
   'theme:changed': void;
+  'wallDecor:changed': void;
   'cafe:statusChanged': { isOpen: boolean };
   'cafe:nameChanged': { cafeName: string };
   'rushHour:changed': { active: boolean; remainingSec: number; chargeRatio: number };
@@ -176,7 +194,7 @@ export interface GameEventMap {
   'retention:dailyUpdated': void;
   'ui:openRecipeModal': { stoveId: string; stationType: CookingStationType };
   'ui:openCounterModal': { counterId: string };
-  'ui:openBuildCategory': { tab: 'kitchen' | 'decor' | 'wall' | 'floor'; preselectId?: string };
+  'ui:openBuildCategory': { tab: 'kitchen' | 'decor' | 'wallDecor' | 'wall' | 'floor' | 'door'; preselectId?: string };
   'ui:toast': ToastPayload;
   'vfx:floatingText': FloatingTextPayload;
   'vfx:burst': BurstEffectPayload;

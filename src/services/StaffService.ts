@@ -65,7 +65,7 @@ export class StaffService implements IStaffService {
     this.audio = audio;
     this.i18n = i18n;
 
-    this.eventBus.on('chef:claimedTable', ({ tableId }) => this.yieldTableToChef(tableId));
+    this.eventBus.on('chef:claimedTable', ({ tableId, seatIndex }) => this.yieldTableToChef(tableId, seatIndex));
     this.eventBus.on('build:modeChanged', ({ active }) => {
       if (active) {
         for (const waiter of this.waiters) {
@@ -294,25 +294,30 @@ export class StaffService implements IStaffService {
     }
   }
 
-  private yieldTableToChef(tableId: string): void {
+  private yieldTableToChef(tableId: string, seatIndex?: 0 | 1): void {
     for (const waiter of this.waiters) {
-      if (waiter.state !== WaiterState.Idle && waiter.targetTableId === tableId) {
-        if (waiter.carrying) {
-          this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
-        }
-        waiter.resetToIdle();
+      if (waiter.state === WaiterState.Idle || waiter.targetTableId !== tableId) continue;
+      if (seatIndex !== undefined && waiter.targetSeatIndex !== seatIndex) continue;
+      if (waiter.carrying) {
+        this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
       }
+      waiter.resetToIdle();
     }
   }
 
   private isWaiterTaskValid(waiter: WaiterEntity): boolean {
     const table = waiter.targetTableId ? this.customerService.getTable(waiter.targetTableId) : undefined;
-    if (!table || table.claimedByWaiterId !== waiter.id) return false;
+    if (!table) return false;
 
     if (waiter.state === WaiterState.WalkingToClean) {
-      return table.isDirty;
+      return table.cleanClaimedByWaiterId === waiter.id && table.isDirty;
     }
-    return Boolean(this.customerService.getWaitingCustomerAtTable(table.furnitureId));
+    if (waiter.targetSeatIndex === null || table.getSeatClaim(waiter.targetSeatIndex) !== waiter.id) {
+      return false;
+    }
+    return this.customerService
+      .getWaitingCustomersAtTable(table.furnitureId)
+      .some((c) => c.seatIndex === waiter.targetSeatIndex);
   }
 
   private abortWaiterTask(waiter: WaiterEntity): void {
@@ -320,10 +325,7 @@ export class StaffService implements IStaffService {
       this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
     }
     if (waiter.targetTableId) {
-      const table = this.customerService.getTable(waiter.targetTableId);
-      if (table && table.claimedByWaiterId === waiter.id) {
-        table.claimedByWaiterId = null;
-      }
+      this.releaseWaiterClaim(waiter.targetTableId, waiter.targetSeatIndex, waiter.id);
     }
     waiter.resetToIdle();
   }
@@ -348,8 +350,8 @@ export class StaffService implements IStaffService {
       const path = this.pathfinder.findPath(waiter.mover.currentGridPoint, adjacent);
       if (path.length === 0) continue;
 
-      table.claimedByWaiterId = waiter.id;
-      waiter.assignServeTask(counter.furnitureId, table.furnitureId, path);
+      table.claimSeat(customer.seatIndex, waiter.id);
+      waiter.assignServeTask(counter.furnitureId, table.furnitureId, customer.seatIndex, path);
       return true;
     }
     return false;
@@ -368,7 +370,7 @@ export class StaffService implements IStaffService {
     const path = this.pathfinder.findPath(waiter.mover.currentGridPoint, adjacent);
     if (path.length === 0) return false;
 
-    dirtyTable.claimedByWaiterId = waiter.id;
+    dirtyTable.cleanClaimedByWaiterId = waiter.id;
     waiter.assignCleanTask(dirtyTable.furnitureId, path);
     return true;
   }
@@ -382,7 +384,7 @@ export class StaffService implements IStaffService {
     const dish = this.cooking.takePortionFromCounter(waiter.targetCounterId);
     const tableItem = this.gridMap.getFurnitureById(waiter.targetTableId);
     if (!dish || !tableItem) {
-      this.releaseTableClaim(waiter.targetTableId);
+      this.releaseWaiterClaim(waiter.targetTableId, waiter.targetSeatIndex, waiter.id);
       waiter.resetToIdle();
       return;
     }
@@ -391,7 +393,7 @@ export class StaffService implements IStaffService {
     const path = adjacent ? this.pathfinder.findPath(waiter.mover.currentGridPoint, adjacent) : [];
     if (path.length === 0) {
       this.cooking.returnPortionToCounter(dish.recipeId, dish.isFresh);
-      this.releaseTableClaim(waiter.targetTableId);
+      this.releaseWaiterClaim(waiter.targetTableId, waiter.targetSeatIndex, waiter.id);
       waiter.resetToIdle();
       return;
     }
@@ -405,11 +407,12 @@ export class StaffService implements IStaffService {
         waiter.targetTableId,
         waiter.carrying.recipeId,
         waiter.carrying.isFresh,
+        waiter.targetSeatIndex ?? undefined,
       );
       if (!delivered) {
         this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
       }
-      this.releaseTableClaim(waiter.targetTableId);
+      this.releaseWaiterClaim(waiter.targetTableId, waiter.targetSeatIndex, waiter.id);
     }
     waiter.resetToIdle();
   }
@@ -417,13 +420,18 @@ export class StaffService implements IStaffService {
   private handleArrivedAtDirtyTable(waiter: WaiterEntity): void {
     if (waiter.targetTableId) {
       this.customerService.cleanTable(waiter.targetTableId);
-      this.releaseTableClaim(waiter.targetTableId);
+      this.releaseWaiterClaim(waiter.targetTableId, null, waiter.id);
     }
     waiter.resetToIdle();
   }
 
-  private releaseTableClaim(tableId: string): void {
+  private releaseWaiterClaim(tableId: string, seatIndex: 0 | 1 | null, waiterId: string): void {
     const table = this.customerService.getTable(tableId);
-    if (table) table.claimedByWaiterId = null;
+    if (!table) return;
+    if (seatIndex === null) {
+      if (table.cleanClaimedByWaiterId === waiterId) table.cleanClaimedByWaiterId = null;
+    } else if (table.getSeatClaim(seatIndex) === waiterId) {
+      table.claimSeat(seatIndex, null);
+    }
   }
 }

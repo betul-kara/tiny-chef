@@ -4,10 +4,12 @@ import { IExpansionService } from '../core/interfaces/IFeatureServices';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IBuildService, IEconomyService, IFurniturePreviewRenderer, ILocalizationService } from '../core/interfaces/IServices';
 import { IThemeRepository, IThemeService, RoomThemeDefinition } from '../core/interfaces/IThemeAndMusic';
+import { IWallDecorRepository, IWallDecorService, WallDecorDefinition } from '../core/interfaces/IWallDecor';
 import { FurnitureDefinition } from '../core/types/DomainModels';
 import { FurnitureCategory } from '../core/types/GameEnums';
+import { IsoTileRenderer } from '../rendering/IsoTileRenderer';
 
-type BuildTab = 'kitchen' | 'decor' | 'wall' | 'floor';
+type BuildTab = 'kitchen' | 'decor' | 'wallDecor' | 'wall' | 'floor' | 'door';
 
 /**
  * Presents the bottom Build & Decorate dock with explicitly separated
@@ -25,8 +27,10 @@ export class BuildBarPresenter {
   private readonly cancelBtn: HTMLButtonElement;
   private readonly tabKitchenBtn: HTMLButtonElement;
   private readonly tabDecorBtn: HTMLButtonElement;
+  private readonly tabWallDecorBtn: HTMLButtonElement;
   private readonly tabWallBtn: HTMLButtonElement;
   private readonly tabFloorBtn: HTMLButtonElement;
+  private readonly tabDoorBtn: HTMLButtonElement;
   private readonly pauseBannerEl: HTMLElement;
   private readonly ambiancePillEl: HTMLElement;
 
@@ -38,6 +42,8 @@ export class BuildBarPresenter {
   private readonly previewRenderer: IFurniturePreviewRenderer;
   private readonly themeRepo: IThemeRepository;
   private readonly themeService: IThemeService;
+  private readonly wallDecorRepo: IWallDecorRepository;
+  private readonly wallDecorService: IWallDecorService;
   private readonly reputation: ICafeReputationService;
   private readonly economy: IEconomyService;
   private readonly i18n: ILocalizationService;
@@ -50,6 +56,8 @@ export class BuildBarPresenter {
     previewRenderer: IFurniturePreviewRenderer,
     themeRepo: IThemeRepository,
     themeService: IThemeService,
+    wallDecorRepo: IWallDecorRepository,
+    wallDecorService: IWallDecorService,
     reputation: ICafeReputationService,
     economy: IEconomyService,
     i18n: ILocalizationService,
@@ -61,6 +69,8 @@ export class BuildBarPresenter {
     this.previewRenderer = previewRenderer;
     this.themeRepo = themeRepo;
     this.themeService = themeService;
+    this.wallDecorRepo = wallDecorRepo;
+    this.wallDecorService = wallDecorService;
     this.reputation = reputation;
     this.economy = economy;
     this.i18n = i18n;
@@ -77,8 +87,10 @@ export class BuildBarPresenter {
     this.cancelBtn = document.getElementById('btn-build-cancel') as HTMLButtonElement;
     this.tabKitchenBtn = document.getElementById('tab-build-kitchen') as HTMLButtonElement;
     this.tabDecorBtn = document.getElementById('tab-build-decor') as HTMLButtonElement;
+    this.tabWallDecorBtn = document.getElementById('tab-build-wall-decor') as HTMLButtonElement;
     this.tabWallBtn = document.getElementById('tab-build-wall') as HTMLButtonElement;
     this.tabFloorBtn = document.getElementById('tab-build-floor') as HTMLButtonElement;
+    this.tabDoorBtn = document.getElementById('tab-build-door') as HTMLButtonElement;
     this.pauseBannerEl = document.getElementById('build-pause-banner') as HTMLElement;
     this.ambiancePillEl = document.getElementById('build-ambiance-pill') as HTMLElement;
   }
@@ -100,14 +112,17 @@ export class BuildBarPresenter {
     });
     this.cancelBtn.addEventListener('click', () => {
       this.themeService.setPreviewTheme(null);
+      this.wallDecorService.selectWallDecor(null);
       this.buildService.cancelSelection();
       this.render();
     });
 
     this.tabKitchenBtn.addEventListener('click', () => this.switchTab('kitchen'));
     this.tabDecorBtn.addEventListener('click', () => this.switchTab('decor'));
+    this.tabWallDecorBtn.addEventListener('click', () => this.switchTab('wallDecor'));
     this.tabWallBtn.addEventListener('click', () => this.switchTab('wall'));
     this.tabFloorBtn.addEventListener('click', () => this.switchTab('floor'));
+    this.tabDoorBtn.addEventListener('click', () => this.switchTab('door'));
 
     this.eventBus.on('ui:openBuildCategory', ({ tab, preselectId }) => {
       if (!this.buildService.isBuildMode) {
@@ -123,12 +138,14 @@ export class BuildBarPresenter {
     this.eventBus.on('build:modeChanged', ({ active }) => {
       if (!active) {
         this.themeService.setPreviewTheme(null);
+        this.wallDecorService.selectWallDecor(null);
       }
       this.render();
     });
     this.eventBus.on('build:itemPlaced', () => this.render());
     this.eventBus.on('build:inventoryChanged', () => this.render());
     this.eventBus.on('theme:changed', () => this.render());
+    this.eventBus.on('wallDecor:changed', () => this.render());
     this.eventBus.on('room:expanded', () => this.render());
     this.eventBus.on('economy:changed', () => this.render());
     this.eventBus.on('locale:changed', () => this.render());
@@ -139,6 +156,9 @@ export class BuildBarPresenter {
   private switchTab(tab: BuildTab): void {
     this.activeTab = tab;
     this.themeService.setPreviewTheme(null);
+    if (tab !== 'wallDecor') {
+      this.wallDecorService.selectWallDecor(null);
+    }
     if (tab !== 'kitchen' && tab !== 'decor') {
       this.buildService.cancelSelection();
     }
@@ -179,12 +199,16 @@ export class BuildBarPresenter {
 
     this.tabKitchenBtn.textContent = `🍳 ${this.i18n.t('build.tabKitchen')}`;
     this.tabDecorBtn.textContent = `🪴 ${this.i18n.t('build.tabDecor')}`;
+    this.tabWallDecorBtn.textContent = `🖼️ ${this.i18n.t('build.tabWallDecor')}`;
     this.tabWallBtn.textContent = `🎨 ${this.i18n.t('build.tabWalls')}`;
     this.tabFloorBtn.textContent = `🟫 ${this.i18n.t('build.tabFloors')}`;
+    this.tabDoorBtn.textContent = `🚪 ${this.i18n.t('build.tabDoors')}`;
     this.tabKitchenBtn.classList.toggle('is-active', this.activeTab === 'kitchen');
     this.tabDecorBtn.classList.toggle('is-active', this.activeTab === 'decor');
+    this.tabWallDecorBtn.classList.toggle('is-active', this.activeTab === 'wallDecor');
     this.tabWallBtn.classList.toggle('is-active', this.activeTab === 'wall');
     this.tabFloorBtn.classList.toggle('is-active', this.activeTab === 'floor');
+    this.tabDoorBtn.classList.toggle('is-active', this.activeTab === 'door');
 
     this.renderExpandButton();
 
@@ -218,7 +242,7 @@ export class BuildBarPresenter {
       this.confirmBtn.disabled = !this.economy.canAfford(previewTheme.cashCost, previewTheme.gemCost);
     }
 
-    this.cancelBtn.hidden = !this.isFurnitureTab() && !previewTheme;
+    this.cancelBtn.hidden = !this.isFurnitureTab() && !previewTheme && !this.wallDecorService.selectedWallDecorId;
   }
 
   private renderExpandButton(): void {
@@ -267,9 +291,19 @@ export class BuildBarPresenter {
       return;
     }
 
+    if (this.activeTab === 'wallDecor') {
+      for (const decor of this.wallDecorRepo.getAll()) {
+        this.catalogEl.appendChild(this.createWallDecorButton(decor));
+      }
+      return;
+    }
+
     const loadout = this.themeService.getLoadout();
     for (const theme of this.themeRepo.getBySlot(this.activeTab)) {
-      const isActive = loadout.wallId === theme.id || loadout.floorId === theme.id;
+      const isActive =
+        loadout.wallId === theme.id ||
+        loadout.floorId === theme.id ||
+        (loadout.doorId ?? 'door_classic_walnut') === theme.id;
       this.catalogEl.appendChild(this.createThemeButton(theme, isActive));
     }
   }
@@ -302,9 +336,14 @@ export class BuildBarPresenter {
 
     const subtitleHtml = this.buildSubtitleHtml(def);
 
+    const activeVariant =
+      def.colorVariants?.length && this.buildService.selectedCatalogId === def.id
+        ? (this.buildService.selectedColorVariant ?? def.colorVariants[0].id)
+        : def.colorVariants?.[0]?.id;
+
     const thumbCanvas = document.createElement('canvas');
     thumbCanvas.className = 'catalog-thumb';
-    this.previewRenderer.renderThumbnail(thumbCanvas, def.id);
+    this.previewRenderer.renderThumbnail(thumbCanvas, def.id, activeVariant);
 
     btn.innerHTML = `
       <span class="catalog-name">${this.i18n.t(def.nameKey)}</span>
@@ -313,10 +352,67 @@ export class BuildBarPresenter {
     `;
     btn.prepend(thumbCanvas);
 
+    if (def.colorVariants?.length) {
+      const swatches = document.createElement('div');
+      swatches.className = 'catalog-swatches';
+      for (const variant of def.colorVariants) {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `swatch-dot${activeVariant === variant.id ? ' is-active' : ''}`;
+        dot.style.background = variant.primaryHex;
+        dot.title = this.i18n.t(variant.labelKey);
+        dot.setAttribute('aria-label', this.i18n.t(variant.labelKey));
+        dot.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.themeService.setPreviewTheme(null);
+          this.buildService.selectColorVariant(def.id, variant.id);
+          this.render();
+        });
+        swatches.appendChild(dot);
+      }
+      const priceEl = btn.querySelector('.catalog-price');
+      btn.insertBefore(swatches, priceEl);
+    }
+
     btn.addEventListener('click', () => {
       this.themeService.setPreviewTheme(null);
       this.buildService.selectCatalogItem(def.id);
       this.render();
+    });
+    return btn;
+  }
+
+  private createWallDecorButton(def: WallDecorDefinition): HTMLButtonElement {
+    const isSelected = this.wallDecorService.selectedWallDecorId === def.id;
+    const isOwned = this.wallDecorService.isDecorBonusActive(def.id);
+    const canAfford = this.economy.canAfford(def.cashCost, def.gemCost);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `catalog-item${isSelected ? ' is-selected' : ''}`;
+    btn.disabled = !canAfford && !isSelected;
+
+    const thumb = document.createElement('canvas');
+    thumb.className = 'catalog-thumb';
+    IsoTileRenderer.renderWallDecorThumbnail(thumb, def.id);
+
+    const bonusLabel = isOwned
+      ? `✅ +${def.patienceBonusSec}s · +${def.tipBonusPct}%`
+      : `+${def.patienceBonusSec}s ⏳ · +${def.tipBonusPct}% 💰`;
+    const priceText = def.gemCost > 0 ? `💎 ${def.gemCost}` : `$${def.cashCost}`;
+    const priceClass = def.gemCost > 0 ? 'catalog-price is-gem' : 'catalog-price';
+
+    btn.innerHTML = `
+      <span class="catalog-name">${this.i18n.t(def.nameKey)}</span>
+      <span class="catalog-bonus${isOwned ? ' is-owned' : ''}">${bonusLabel}</span>
+      <span class="${priceClass}">${priceText}</span>
+    `;
+    btn.prepend(thumb);
+
+    btn.addEventListener('click', () => {
+      this.themeService.setPreviewTheme(null);
+      this.buildService.cancelSelection();
+      this.wallDecorService.selectWallDecor(isSelected ? null : def.id);
     });
     return btn;
   }

@@ -1,6 +1,8 @@
+export type RoomThemeSlot = 'wall' | 'floor' | 'door';
+
 export interface RoomThemeDefinition {
   readonly id: string;
-  readonly slot: 'wall' | 'floor';
+  readonly slot: RoomThemeSlot;
   readonly nameKey: string;
   readonly primaryColor: string;
   readonly secondaryColor: string;
@@ -12,6 +14,7 @@ export interface RoomThemeDefinition {
 export interface RoomThemeLoadout {
   wallId: string;
   floorId: string;
+  doorId?: string;
 }
 
 export interface RoomThemeSaveData {
@@ -21,7 +24,7 @@ export interface RoomThemeSaveData {
 
 export interface IThemeRepository {
   getAll(): readonly RoomThemeDefinition[];
-  getBySlot(slot: 'wall' | 'floor'): readonly RoomThemeDefinition[];
+  getBySlot(slot: RoomThemeSlot): readonly RoomThemeDefinition[];
   getById(id: string): RoomThemeDefinition | undefined;
 }
 
@@ -30,6 +33,7 @@ export interface IThemeService {
   getLoadout(): RoomThemeLoadout;
   getActiveWall(): RoomThemeDefinition;
   getActiveFloor(): RoomThemeDefinition;
+  getActiveDoor(): RoomThemeDefinition;
   isUnlocked(id: string): boolean;
   setPreviewTheme(id: string | null): void;
   confirmPreviewTheme(): boolean;

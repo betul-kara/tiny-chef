@@ -803,7 +803,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: min(760px, calc(100vw - 168px));
+  min-width: min(640px, calc(100vw - 140px));
+  max-width: min(880px, calc(100vw - 140px));
 }
 
 .build-panel[hidden] {
@@ -863,6 +864,12 @@ body {
   width: 56px;
   height: 44px;
   display: block;
+}
+
+.tab-btn {
+  padding: 4px 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .tab-btn.is-active {
@@ -1793,4 +1800,155 @@ dialog.welcome-dialog {
     width: 60px;
     padding: 6px 4px;
   }
+}
+
+/* Faz 10: Menu Button, Swatch Dots & Visual Cafe Menu Board */
+.menu-btn {
+  background: linear-gradient(180deg, #fffbeb, #fde68a);
+  border-color: #d97706;
+  color: #78350f;
+}
+
+.catalog-swatches {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  margin: 2px 0;
+}
+
+.swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(58, 42, 34, 0.55);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.swatch-dot:hover {
+  transform: scale(1.18);
+}
+
+.swatch-dot.is-active {
+  border: 2px solid #1e293b;
+  box-shadow: 0 0 0 2px #f59e0b;
+  transform: scale(1.12);
+}
+
+.menu-dialog {
+  width: min(700px, calc(100vw - 24px));
+}
+
+.menu-board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.menu-board-card {
+  background: #ffffff;
+  border: 2px solid #e0cbb3;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-board-card.is-missing-station {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.menu-board-card.is-out-of-stock {
+  border-color: #fb923c;
+  background: #fff7ed;
+}
+
+.menu-board-card.is-locked {
+  opacity: 0.62;
+  background: #f8fafc;
+}
+
+.menu-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.menu-card-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menu-locked-icon {
+  font-size: 28px;
+  width: 48px;
+  text-align: center;
+}
+
+.menu-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.menu-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.menu-pill.is-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.menu-pill.is-warn {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.menu-pill.is-muted {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.menu-cta-btn {
+  margin-top: auto;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.menu-cta-btn.is-cook {
+  background: linear-gradient(180deg, #4ade80, #16a34a);
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.menu-cta-btn.is-buy {
+  background: linear-gradient(180deg, #fbbf24, #f59e0b);
+  border-color: #b45309;
+  color: #451a03;
+}
+
+.menu-cta-btn.is-ready {
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+.menu-cta-btn:disabled {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #64748b;
+  cursor: not-allowed;
 }

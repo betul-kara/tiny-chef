@@ -72,12 +72,14 @@ export interface MissionSaveData {
 export interface IBuildService {
   readonly isBuildMode: boolean;
   readonly selectedCatalogId: string | null;
+  readonly selectedColorVariant: string | null;
   readonly movingInstanceId: string | null;
   readonly previewFacing: FacingDirection;
 
   toggleBuildMode(): void;
   exitBuildMode(): void;
   selectCatalogItem(definitionId: string): void;
+  selectColorVariant(definitionId: string, variantId: string): void;
   startMovingItem(instanceId: string): void;
   rotatePreview(): void;
   updateHoverTile(tile: GridPoint | null): void;
@@ -110,5 +112,5 @@ export interface ICameraController {
 }
 
 export interface IFurniturePreviewRenderer {
-  renderThumbnail(canvas: HTMLCanvasElement, definitionId: string): void;
+  renderThumbnail(canvas: HTMLCanvasElement, definitionId: string, colorVariant?: string): void;
 }

@@ -17,6 +17,7 @@ import { FurnitureRenderer } from './FurnitureRenderer';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 import { IsoTileRenderer } from './IsoTileRenderer';
 import { ParticleSystem } from './ParticleSystem';
+import { TableSeatLayout } from './TableSeatLayout';
 
 interface DepthRenderable {
   readonly depth: number;
@@ -318,24 +319,47 @@ export class CafeSceneRenderer {
       if (def?.walkable) continue;
       if (item.instanceId === this.buildService.movingInstanceId) continue;
 
-      queue.push({
-        depth: item.position.col + item.position.row,
-        draw: (c) => this.furnitureRenderer.renderFurniture(c, item, this.elapsedSec),
-      });
+      const baseDepth = item.position.col + item.position.row;
+      if (item.definitionId === 'table') {
+        queue.push({
+          depth: baseDepth - 0.06,
+          draw: (c) => this.furnitureRenderer.renderTableBackChair(c, item),
+        });
+        queue.push({
+          depth: baseDepth,
+          draw: (c) => this.furnitureRenderer.renderTableMainAndFrontChair(c, item, this.elapsedSec),
+        });
+      } else {
+        queue.push({
+          depth: baseDepth,
+          draw: (c) => this.furnitureRenderer.renderFurniture(c, item, this.elapsedSec),
+        });
+      }
     }
 
     if (!this.buildService.isBuildMode) {
-      // Live moving Tiny Chef avatar, guests, and staff are hidden cleanly while decorating
+      // Live moving Tiny Chef avatar, seated & walking guests, and staff are hidden cleanly while decorating
       queue.push({
         depth: this.chefActor.position.col + this.chefActor.position.row + 0.12,
         draw: (c) => this.characterRenderer.renderChef(c, this.elapsedSec),
       });
 
       for (const customer of this.customerService.getCustomers()) {
-        queue.push({
-          depth: customer.mover.position.col + customer.mover.position.row + 0.1,
-          draw: (c) => this.characterRenderer.renderCustomer(c, customer, this.elapsedSec),
-        });
+        const tableItem = customer.isSeated ? this.gridMap.getFurnitureById(customer.tableId) : undefined;
+        if (tableItem && customer.isSeated) {
+          const tableDepth = tableItem.position.col + tableItem.position.row;
+          const seatPos = TableSeatLayout.getSeatedCharacterPos(this.projector, tableItem, customer.seatIndex);
+          const bubbleDx = TableSeatLayout.getBubbleOffsetX(tableItem.facing, customer.seatIndex);
+          queue.push({
+            depth: customer.seatIndex === 0 ? tableDepth - 0.03 : tableDepth + 0.04,
+            draw: (c) => this.characterRenderer.renderCustomer(c, customer, this.elapsedSec, seatPos, bubbleDx),
+          });
+        } else {
+          queue.push({
+            depth: customer.mover.position.col + customer.mover.position.row + 0.1,
+            draw: (c) => this.characterRenderer.renderCustomer(c, customer, this.elapsedSec),
+          });
+        }
       }
 
       for (const waiter of this.staffService.getWaiters()) {
@@ -356,11 +380,10 @@ export class CafeSceneRenderer {
     if (!this.buildService.isBuildMode || !this.hoveredTile) return;
     if (!this.gridMap.isInsideBounds(this.hoveredTile)) return;
 
-    const defId =
-      this.buildService.selectedCatalogId ??
-      (this.buildService.movingInstanceId
-        ? this.gridMap.getFurnitureById(this.buildService.movingInstanceId)?.definitionId
-        : undefined);
+    const movingItem = this.buildService.movingInstanceId
+      ? this.gridMap.getFurnitureById(this.buildService.movingInstanceId)
+      : undefined;
+    const defId = this.buildService.selectedCatalogId ?? movingItem?.definitionId;
     if (!defId) return;
 
     const def = this.furnitureRepo.getById(defId);
@@ -372,6 +395,7 @@ export class CafeSceneRenderer {
       category: def.category,
       position: this.hoveredTile,
       facing: this.buildService.previewFacing,
+      colorVariant: this.buildService.selectedColorVariant ?? movingItem?.colorVariant,
     };
     this.furnitureRenderer.renderFurniture(this.ctx, ghostItem, this.elapsedSec, true);
   }

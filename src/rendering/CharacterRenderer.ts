@@ -71,9 +71,18 @@ export class CharacterRenderer {
     ctx.restore();
   }
 
-  public renderCustomer(ctx: CanvasRenderingContext2D, customer: CustomerEntity, timeSec: number): void {
-    const pos = this.projector.gridToScreen(customer.mover.position.col + 0.5, customer.mover.position.row + 0.5);
+  public renderCustomer(
+    ctx: CanvasRenderingContext2D,
+    customer: CustomerEntity,
+    timeSec: number,
+    overrideScreenPos?: ScreenPoint,
+    bubbleOffsetX = 0,
+  ): void {
+    const pos =
+      overrideScreenPos ??
+      this.projector.gridToScreen(customer.mover.position.col + 0.5, customer.mover.position.row + 0.5);
     const scale = this.projector.tileWidth / 96;
+    const isSeated = Boolean(overrideScreenPos && customer.isSeated);
     const bob = customer.mover.isMoving ? Math.abs(Math.sin(timeSec * 12)) * -4 : 0;
     const isEating = customer.state === CustomerState.Eating;
 
@@ -81,7 +90,7 @@ export class CharacterRenderer {
     ctx.translate(pos.x, pos.y + bob);
     ctx.scale(scale, scale);
 
-    if (customer.isVip) {
+    if (customer.isVip && !isSeated) {
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.8)';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
@@ -89,19 +98,19 @@ export class CharacterRenderer {
       ctx.stroke();
     }
 
-    this.drawCartoonBody(ctx, { x: 0, y: 0 }, customer.appearance, isEating);
+    this.drawCartoonBody(ctx, { x: 0, y: 0 }, customer.appearance, isEating, !isSeated);
 
     if (customer.isVip) {
       ChefAvatarRenderer.drawHat(ctx, 'crown', '#fbbf24');
     }
 
     if (customer.state === CustomerState.WaitingForFood) {
-      this.drawOrderBubble(ctx, 0, customer.isVip ? -72 : -64, customer);
+      this.drawOrderBubble(ctx, bubbleOffsetX, customer.isVip ? -72 : -64, customer);
     } else if (isEating) {
       const heartBob = Math.sin(timeSec * 6) * 3;
       ctx.font = '14px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(customer.isVip ? '👑' : '💛', 0, -56 + heartBob);
+      ctx.fillText(customer.isVip ? '👑' : '💛', bubbleOffsetX * 0.5, -56 + heartBob);
     } else if (customer.state === CustomerState.Leaving && customer.leftAngry) {
       ctx.font = '15px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -197,17 +206,22 @@ export class CharacterRenderer {
     base: ScreenPoint,
     look: CharacterAppearance,
     isHappyClosedEyes: boolean,
+    drawShadow = true,
   ): void {
-    ctx.fillStyle = 'rgba(0,0,0,0.20)';
-    ctx.beginPath();
-    ctx.ellipse(base.x, base.y + 2, 13, 6.5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (drawShadow) {
+      ctx.fillStyle = 'rgba(0,0,0,0.20)';
+      ctx.beginPath();
+      ctx.ellipse(base.x, base.y + 2, 13, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
+    const torsoHeight = drawShadow ? 22 : 17;
+    const torsoTop = drawShadow ? base.y - 24 : base.y - 22;
     ctx.fillStyle = look.shirtColor;
     ctx.strokeStyle = '#3a2a22';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.roundRect(base.x - 10, base.y - 24, 20, 22, 8);
+    ctx.roundRect(base.x - 10, torsoTop, 20, torsoHeight, 8);
     ctx.fill();
     ctx.stroke();
 
