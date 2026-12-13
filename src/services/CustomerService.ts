@@ -325,6 +325,7 @@ export class CustomerService implements ICustomerService {
         isVip && idx === 0,
         this.reputation.getCustomerPatienceSeconds(),
         seatIndex,
+        idx * 0.55,
       );
       customer.mover.setPath(memberPath);
       openTable.reserveSeat(seatIndex, id);
@@ -333,6 +334,11 @@ export class CustomerService implements ICustomerService {
   }
 
   private updateCustomer(customer: CustomerEntity, deltaSeconds: number): void {
+    if (customer.startDelayRemaining > 0) {
+      customer.startDelayRemaining = Math.max(0, customer.startDelayRemaining - deltaSeconds);
+      return;
+    }
+
     if (customer.state === CustomerState.WalkingToTable) {
       if (customer.advanceWalk(deltaSeconds)) {
         customer.startWaiting();

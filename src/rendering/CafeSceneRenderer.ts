@@ -345,6 +345,7 @@ export class CafeSceneRenderer {
       });
 
       for (const customer of this.customerService.getCustomers()) {
+        if (customer.startDelayRemaining > 0) continue;
         const tableItem = customer.isSeated ? this.gridMap.getFurnitureById(customer.tableId) : undefined;
         if (tableItem && customer.isSeated) {
           const tableDepth = tableItem.position.col + tableItem.position.row;

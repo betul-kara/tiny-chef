@@ -27,6 +27,7 @@ export class CustomerEntity {
   public patienceSeconds: number;
   public readonly maxPatienceSeconds: number;
   public eatRemainingSeconds = EAT_DURATION_SECONDS;
+  public startDelayRemaining: number;
   public leftAngry = false;
 
   constructor(
@@ -40,6 +41,7 @@ export class CustomerEntity {
     isVip = false,
     patienceSeconds = DEFAULT_PATIENCE_SECONDS,
     seatIndex: 0 | 1 = 0,
+    startDelaySeconds = 0,
   ) {
     this.id = id;
     this.name = name;
@@ -47,6 +49,7 @@ export class CustomerEntity {
     this.isVip = isVip;
     this.tableId = tableId;
     this.seatIndex = seatIndex;
+    this.startDelayRemaining = startDelaySeconds;
     this.desiredRecipeId = desiredRecipeId;
     this.appearance = appearance;
     this.patienceSeconds = patienceSeconds;

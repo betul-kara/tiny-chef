@@ -547,50 +547,116 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     item: PlacedFurniture,
     skipNeighborMerge = false,
   ): void {
-    this.drawContactShadow(ctx, 36, 18, 5);
+    const canMerge = !skipNeighborMerge && item.instanceId !== '__thumb__';
+    const hasPrevCol = canMerge && this.hasCounterAt(item.position.col - 1, item.position.row);
+    const hasNextCol = canMerge && this.hasCounterAt(item.position.col + 1, item.position.row);
+    const hasPrevRow = canMerge && this.hasCounterAt(item.position.col, item.position.row - 1);
+    const hasNextRow = canMerge && this.hasCounterAt(item.position.col, item.position.row + 1);
 
-    const mergePrevCol =
-      !skipNeighborMerge && item.instanceId !== '__thumb__' && this.hasCounterAt(item.position.col - 1, item.position.row);
-    const mergePrevRow =
-      !skipNeighborMerge && item.instanceId !== '__thumb__' && this.hasCounterAt(item.position.col, item.position.row - 1);
+    const pt = (uCol: number, uRow: number, z: number): ScreenPoint => ({
+      x: center.x + (uCol - uRow) * 48,
+      y: center.y + (uCol + uRow) * 24 - z,
+    });
 
-    // Seamless cafe-bar bridge connecting side-by-side counters along +col or +row
-    if (mergePrevCol) {
-      this.drawCounterBridgeCol(ctx, center);
+    const c0 = hasPrevCol ? -0.505 : -0.345;
+    const c1 = hasNextCol ? 0.505 : 0.345;
+    const r0 = hasPrevRow ? -0.505 : -0.345;
+    const r1 = hasNextRow ? 0.505 : 0.345;
+
+    const tc0 = hasPrevCol ? -0.505 : -0.36;
+    const tc1 = hasNextCol ? 0.505 : 0.36;
+    const tr0 = hasPrevRow ? -0.505 : -0.36;
+    const tr1 = hasNextRow ? 0.505 : 0.36;
+
+    // Contact shadow along dining floor
+    ctx.save();
+    ctx.fillStyle = 'rgba(42, 26, 14, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(pt(c0, r0, -4).x, pt(c0, r0, -4).y);
+    ctx.lineTo(pt(c1, r0, -4).x, pt(c1, r0, -4).y);
+    ctx.lineTo(pt(c1, r1, -4).x, pt(c1, r1, -4).y);
+    ctx.lineTo(pt(c0, r1, -4).x, pt(c0, r1, -4).y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    const fillPoly = (pts: readonly ScreenPoint[], fill: string): void => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+
+    const drawSeg = (a: ScreenPoint, b: ScreenPoint, color = '#3a2a22', width = 1.4): void => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    };
+
+    // Cabinet base faces (exposed sides only; interior seams stay seamless)
+    if (!hasNextRow) {
+      fillPoly([pt(c0, r1, 0), pt(c1, r1, 0), pt(c1, r1, 27), pt(c0, r1, 27)], '#6ea8cf');
     }
-    if (mergePrevRow) {
-      this.drawCounterBridgeRow(ctx, center);
+    if (!hasNextCol) {
+      fillPoly([pt(c1, r0, 0), pt(c1, r1, 0), pt(c1, r1, 27), pt(c1, r0, 27)], '#4f8db8');
     }
 
-    // Clean pastel bistro display counter with oak top & flush glass cabinet door
-    IsoDrawHelpers.drawIsoBox(ctx, center, 66, 33, 27, '#fff7ed', '#6ea8cf', '#4f8db8');
-    IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 27 }, 68, 34, 4, '#fffaf5', '#d4a373', '#b07d4f');
-
-    // Overpaint smooth seam top along counter surface so joined oak tops flow cleanly without a divider line
-    if (mergePrevCol) {
-      IsoDrawHelpers.drawIsoPrism(ctx, center.x - 24, center.y - 43, 12, 16, 0.2, '#fffaf5', '#fffaf5', '#fffaf5', '#fffaf5', 0);
+    // Continuous oak countertop top & rims
+    fillPoly([pt(tc0, tr0, 31), pt(tc1, tr0, 31), pt(tc1, tr1, 31), pt(tc0, tr1, 31)], '#fffaf5');
+    if (!hasNextRow) {
+      fillPoly([pt(tc0, tr1, 27), pt(tc1, tr1, 27), pt(tc1, tr1, 31), pt(tc0, tr1, 31)], '#d4a373');
     }
-    if (mergePrevRow) {
-      IsoDrawHelpers.drawIsoPrism(ctx, center.x + 24, center.y - 43, 16, 12, 0.2, '#fffaf5', '#fffaf5', '#fffaf5', '#fffaf5', 0);
+    if (!hasNextCol) {
+      fillPoly([pt(tc1, tr0, 27), pt(tc1, tr1, 27), pt(tc1, tr1, 31), pt(tc1, tr0, 31)], '#b07d4f');
     }
 
-    IsoDrawHelpers.drawRightFaceQuad(
-      ctx,
-      center,
-      66,
-      33,
-      0.12,
-      0.88,
-      6,
-      23,
-      'rgba(224, 242, 254, 0.45)',
-      '#bae6fd',
-      1.3,
-    );
+    // Outer perimeter outlines strictly on non-joined edges
+    if (!hasPrevCol) drawSeg(pt(tc0, tr0, 31), pt(tc0, tr1, 31));
+    if (!hasPrevRow) drawSeg(pt(tc0, tr0, 31), pt(tc1, tr0, 31));
+    if (!hasNextRow) {
+      drawSeg(pt(c0, r1, 0), pt(c1, r1, 0));
+      drawSeg(pt(tc0, tr1, 27), pt(tc1, tr1, 27));
+      drawSeg(pt(tc0, tr1, 31), pt(tc1, tr1, 31));
+    }
+    if (!hasNextCol) {
+      drawSeg(pt(c1, r0, 0), pt(c1, r1, 0));
+      drawSeg(pt(tc1, tr0, 27), pt(tc1, tr1, 27));
+      drawSeg(pt(tc1, tr0, 31), pt(tc1, tr1, 31));
+    }
+    if (!hasPrevCol && !hasNextRow) {
+      drawSeg(pt(c0, r1, 0), pt(c0, r1, 27));
+      drawSeg(pt(tc0, tr1, 27), pt(tc0, tr1, 31));
+    }
+    if (!hasNextCol && !hasNextRow) {
+      drawSeg(pt(c1, r1, 0), pt(c1, r1, 27));
+      drawSeg(pt(tc1, tr1, 27), pt(tc1, tr1, 31));
+    }
+    if (!hasNextCol && !hasPrevRow) {
+      drawSeg(pt(c1, r0, 0), pt(c1, r0, 27));
+      drawSeg(pt(tc1, tr0, 27), pt(tc1, tr0, 31));
+    }
+
+    // Glass cabinet window facing the dining room (West/North -> Front-Left face; South/East -> Front-Right face)
+    const facesFrontLeft = item.facing === FacingDirection.West || item.facing === FacingDirection.North;
+    if (facesFrontLeft && !hasNextRow) {
+      fillPoly([pt(-0.24, r1, 6), pt(0.24, r1, 6), pt(0.24, r1, 23), pt(-0.24, r1, 23)], 'rgba(224, 242, 254, 0.48)');
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    } else if (!facesFrontLeft && !hasNextCol) {
+      fillPoly([pt(c1, -0.24, 6), pt(c1, 0.24, 6), pt(c1, 0.24, 23), pt(c1, -0.24, 23)], 'rgba(224, 242, 254, 0.48)');
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
 
     const counter = this.cookingService.getCounter(item.instanceId);
     if (counter && counter.isEmpty && !counter.assignedRecipeId) {
-      // Subtle translucent glass vitrine dome on unassigned counters
       IsoDrawHelpers.drawIsoBox(
         ctx,
         { x: center.x, y: center.y - 31 },
@@ -603,39 +669,6 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
         '#7dd3fc',
       );
     }
-  }
-
-  private drawCounterBridgeCol(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 24, center.y - 12, 11, 16.5, 27, '#fff7ed', '#6ea8cf', '#4f8db8', '#6ea8cf', 0);
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x - 24, center.y - 39, 11, 17, 4, '#fffaf5', '#d4a373', '#b07d4f', '#d4a373', 0);
-    // Continuous front-left & back-right outer outline strokes over the bridge gap
-    ctx.strokeStyle = '#3a2a22';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(center.x - 51, center.y - 25);
-    ctx.lineTo(center.x - 31, center.y - 15);
-    ctx.moveTo(center.x - 51, center.y - 52);
-    ctx.lineTo(center.x - 31, center.y - 42);
-    ctx.moveTo(center.x - 51, center.y - 56);
-    ctx.lineTo(center.x - 31, center.y - 46);
-    ctx.moveTo(center.x - 16, center.y - 42);
-    ctx.lineTo(center.x + 2, center.y - 33);
-    ctx.stroke();
-  }
-
-  private drawCounterBridgeRow(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 24, center.y - 12, 16.5, 11, 27, '#fff7ed', '#6ea8cf', '#4f8db8', '#4f8db8', 0);
-    IsoDrawHelpers.drawIsoPrism(ctx, center.x + 24, center.y - 39, 17, 11, 4, '#fffaf5', '#d4a373', '#b07d4f', '#b07d4f', 0);
-    ctx.strokeStyle = '#3a2a22';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(center.x + 51, center.y - 25);
-    ctx.lineTo(center.x + 31, center.y - 15);
-    ctx.moveTo(center.x + 51, center.y - 52);
-    ctx.lineTo(center.x + 31, center.y - 42);
-    ctx.moveTo(center.x + 51, center.y - 56);
-    ctx.lineTo(center.x + 31, center.y - 46);
-    ctx.stroke();
   }
 
   private drawCounterOverlay(
