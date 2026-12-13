@@ -23,13 +23,6 @@ interface DepthRenderable {
   readonly draw: (ctx: CanvasRenderingContext2D) => void;
 }
 
-interface HitBox {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-}
-
 /**
  * Coordinates full-frame isometric scene rendering with responsive scaling for room expansions.
  */
@@ -55,7 +48,6 @@ export class CafeSceneRenderer {
 
   private hoveredTile: GridPoint | null = null;
   private hoveredFurnitureId: string | null = null;
-  private pendingActionBoxes: { confirm: HitBox; cancel: HitBox } | null = null;
   private elapsedSec = 0;
 
   constructor(
@@ -110,18 +102,6 @@ export class CafeSceneRenderer {
     this.hoveredFurnitureId = id;
   }
 
-  public pickPendingConfirmAction(screenX: number, screenY: number): 'confirm' | 'cancel' | null {
-    if (!this.pendingActionBoxes) return null;
-    const { confirm, cancel } = this.pendingActionBoxes;
-    if (screenX >= confirm.x && screenX <= confirm.x + confirm.w && screenY >= confirm.y && screenY <= confirm.y + confirm.h) {
-      return 'confirm';
-    }
-    if (screenX >= cancel.x && screenX <= cancel.x + cancel.w && screenY >= cancel.y && screenY <= cancel.y + cancel.h) {
-      return 'cancel';
-    }
-    return null;
-  }
-
   public resize(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = window.innerWidth;
@@ -136,7 +116,6 @@ export class CafeSceneRenderer {
 
   public render(): void {
     this.elapsedSec = performance.now() / 1000;
-    this.pendingActionBoxes = null;
     const width = window.innerWidth;
     const height = window.innerHeight;
     this.updateCameraScaleAndOrigin(width, height);
@@ -374,9 +353,8 @@ export class CafeSceneRenderer {
   }
 
   private renderBuildGhost(): void {
-    if (!this.buildService.isBuildMode) return;
-    const targetTile = this.buildService.pendingPlacementTile ?? this.hoveredTile;
-    if (!targetTile || !this.gridMap.isInsideBounds(targetTile)) return;
+    if (!this.buildService.isBuildMode || !this.hoveredTile) return;
+    if (!this.gridMap.isInsideBounds(this.hoveredTile)) return;
 
     const defId =
       this.buildService.selectedCatalogId ??
@@ -388,79 +366,13 @@ export class CafeSceneRenderer {
     const def = this.furnitureRepo.getById(defId);
     if (!def) return;
 
-    const isPending = this.buildService.hasPendingPurchase;
-    if (isPending) {
-      const tileCenter = this.projector.gridToScreen(targetTile.col + 0.5, targetTile.row + 0.5);
-      IsoDrawHelpers.drawDiamond(
-        this.ctx,
-        tileCenter,
-        this.projector.tileWidth * 0.96,
-        this.projector.tileHeight * 0.96,
-        'rgba(34, 197, 94, 0.2)',
-        '#16a34a',
-        2.5,
-      );
-    }
-
     const ghostItem: PlacedFurniture = {
       instanceId: '__ghost__',
       definitionId: def.id,
       category: def.category,
-      position: targetTile,
+      position: this.hoveredTile,
       facing: this.buildService.previewFacing,
     };
-    this.furnitureRenderer.renderFurniture(this.ctx, ghostItem, this.elapsedSec, !isPending);
-
-    if (isPending) {
-      this.renderPendingConfirmOverlay(targetTile);
-    }
-  }
-
-  private renderPendingConfirmOverlay(tile: GridPoint): void {
-    const cost = this.buildService.getPendingPurchaseCost();
-    if (!cost) return;
-
-    const p = this.projector.gridToScreen(tile.col + 0.5, tile.row + 0.5);
-    const scale = Math.max(0.85, this.projector.tileWidth / 96);
-    const label = cost.fromStorage ? '✓ 📦' : cost.gems > 0 ? `✓ 💎${cost.gems}` : `✓ $${cost.cash}`;
-
-    this.ctx.save();
-    this.ctx.font = '800 12px system-ui, sans-serif';
-    const confirmW = Math.max(66, this.ctx.measureText(label).width + 20);
-    const cancelW = 30;
-    const h = 28;
-    const gap = 6;
-    const totalW = confirmW + gap + cancelW;
-    const startX = p.x - totalW * 0.5;
-    const topY = p.y - 78 * scale;
-
-    this.ctx.fillStyle = '#16a34a';
-    this.ctx.strokeStyle = '#ffffff';
-    this.ctx.lineWidth = 2;
-    this.ctx.beginPath();
-    this.ctx.roundRect(startX, topY, confirmW, h, 14);
-    this.ctx.fill();
-    this.ctx.stroke();
-
-    this.ctx.fillStyle = '#ffffff';
-    this.ctx.textAlign = 'center';
-    this.ctx.textBaseline = 'middle';
-    this.ctx.fillText(label, startX + confirmW * 0.5, topY + h * 0.5 + 0.5);
-
-    const cancelX = startX + confirmW + gap;
-    this.ctx.fillStyle = '#ef4444';
-    this.ctx.beginPath();
-    this.ctx.roundRect(cancelX, topY, cancelW, h, 14);
-    this.ctx.fill();
-    this.ctx.stroke();
-
-    this.ctx.fillStyle = '#ffffff';
-    this.ctx.fillText('✕', cancelX + cancelW * 0.5, topY + h * 0.5 + 0.5);
-    this.ctx.restore();
-
-    this.pendingActionBoxes = {
-      confirm: { x: startX, y: topY, w: confirmW, h },
-      cancel: { x: cancelX, y: topY, w: cancelW, h },
-    };
+    this.furnitureRenderer.renderFurniture(this.ctx, ghostItem, this.elapsedSec, true);
   }
 }

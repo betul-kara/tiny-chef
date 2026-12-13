@@ -1,7 +1,7 @@
 import { ICameraController } from '../core/interfaces/IServices';
 
-const MIN_ZOOM = 0.72;
-const MAX_ZOOM = 1.85;
+const MIN_ZOOM = 0.85;
+const MAX_ZOOM = 1.5;
 
 /**
  * Single-responsibility camera controller managing smooth zoom and panning bounds
@@ -52,9 +52,9 @@ export class CameraController implements ICameraController {
     roomPixelH: number,
     isBuildMode: boolean,
   ): void {
-    const maxX = Math.max(160, roomPixelW * 0.55);
-    const maxYTop = Math.max(140, roomPixelH * 0.5 + (isBuildMode ? 190 : 60));
-    const maxYBottom = Math.max(120, roomPixelH * 0.45);
+    const maxX = Math.max(90, roomPixelW * 0.34);
+    const maxYTop = Math.max(85, roomPixelH * 0.32 + (isBuildMode ? 145 : 35));
+    const maxYBottom = Math.max(70, roomPixelH * 0.28);
 
     this._panX = Math.max(-maxX, Math.min(maxX, this._panX));
     this._panY = Math.max(-maxYTop, Math.min(maxYBottom, this._panY));

@@ -209,6 +209,13 @@ export class ChefActorService implements IChefActorService {
       return;
     }
 
+    const stockedId = counter.stock?.recipeId;
+    if (stockedId && this.hasCarriedRecipe(stockedId)) {
+      if (queuedForCounter >= 1) return;
+      this.pushTask({ kind: 'pickup_counter', counterId });
+      return;
+    }
+
     if (counter.stock && queuedForCounter >= counter.stock.portions) return;
     this.pushTask({ kind: 'pickup_counter', counterId });
   }
@@ -506,6 +513,35 @@ export class ChefActorService implements IChefActorService {
     }
   }
 
+  private countWaitingDemandFor(recipeId: string): number {
+    let count = 0;
+    for (const c of this.customers.getWaitingCustomers()) {
+      if (c.desiredRecipeId === recipeId) count += 1;
+    }
+    return count;
+  }
+
+  private returnAllMatchingToCounter(
+    counter: NonNullable<ReturnType<ICookingService['getCounter']>>,
+    recipeId: string,
+  ): number {
+    let returnedCount = 0;
+    for (let i = this.carriedPlates.length - 1; i >= 0; i -= 1) {
+      if (this.carriedPlates[i].recipeId !== recipeId) continue;
+      const [plate] = this.carriedPlates.splice(i, 1);
+      if (counter.addStock(plate.recipeId, 1, plate.isFresh)) {
+        returnedCount += 1;
+      } else {
+        this.carriedPlates.splice(i, 0, plate);
+        break;
+      }
+    }
+    if (returnedCount > 0) {
+      this.emitCounterReturnFeedback(counter.furnitureId);
+    }
+    return returnedCount;
+  }
+
   private handleArrivedAtCounter(counterId: string): void {
     const counter = this.cooking.getCounter(counterId);
     if (!counter) return;
@@ -513,32 +549,21 @@ export class ChefActorService implements IChefActorService {
     const trayCap = this.upgrades.getChefTrayCapacity();
     if (counter.isEmpty) {
       if (counter.assignedRecipeId) {
-        const idx = this.carriedPlates.findIndex((p) => p.recipeId === counter.assignedRecipeId);
-        if (idx !== -1) {
-          const [returned] = this.carriedPlates.splice(idx, 1);
-          if (counter.addStock(returned.recipeId, 1, returned.isFresh)) {
-            this.emitCounterReturnFeedback(counterId);
-          } else {
-            this.carriedPlates.splice(idx, 0, returned);
-          }
-        }
+        this.returnAllMatchingToCounter(counter, counter.assignedRecipeId);
       }
       return;
     }
 
-    if (this.carriedPlates.length >= trayCap) {
-      const stockedId = counter.stock?.recipeId;
-      const sameIdx = stockedId ? this.carriedPlates.findIndex((p) => p.recipeId === stockedId) : -1;
-      if (sameIdx !== -1) {
-        const [returned] = this.carriedPlates.splice(sameIdx, 1);
-        if (counter.addStock(returned.recipeId, 1, returned.isFresh)) {
-          this.emitCounterReturnFeedback(counterId);
-        } else {
-          this.carriedPlates.splice(sameIdx, 0, returned);
-        }
-        return;
-      }
+    const stockedId = counter.stock?.recipeId;
+    const carriedSame = stockedId ? this.carriedPlates.filter((p) => p.recipeId === stockedId).length : 0;
+    const demand = stockedId ? this.countWaitingDemandFor(stockedId) : 0;
 
+    if (stockedId && carriedSame > 0 && (this.carriedPlates.length >= trayCap || carriedSame >= demand)) {
+      this.returnAllMatchingToCounter(counter, stockedId);
+      return;
+    }
+
+    while (this.carriedPlates.length >= trayCap) {
       const oldest = this.carriedPlates.shift();
       if (oldest) {
         this.cooking.returnPortionToCounter(oldest.recipeId, oldest.isFresh);

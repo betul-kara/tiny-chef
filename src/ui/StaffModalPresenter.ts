@@ -5,11 +5,9 @@ import { IStaffService } from '../core/interfaces/ISimulationServices';
 import { DialogHelpers } from './DialogHelpers';
 
 interface UpgradeRowSpec {
-  readonly key: string;
   readonly icon: string;
   readonly title: string;
   readonly desc: string;
-  readonly cost: number;
   readonly btnText: string;
   readonly disabled: boolean;
   readonly onClick: () => void;
@@ -27,8 +25,6 @@ export class StaffModalPresenter {
   private readonly listEl: HTMLElement;
   private readonly upgradeBtn: HTMLButtonElement;
   private readonly openBtn: HTMLButtonElement;
-
-  private pendingRowKey: string | null = null;
 
   private readonly staff: IStaffService;
   private readonly economy: IEconomyService;
@@ -60,12 +56,8 @@ export class StaffModalPresenter {
   public init(): void {
     DialogHelpers.enhanceModal(this.dialog, this.platform);
     this.openBtn.addEventListener('click', () => {
-      this.pendingRowKey = null;
       this.render();
       DialogHelpers.openModal(this.dialog, this.platform);
-    });
-    this.dialog.addEventListener('close', () => {
-      this.pendingRowKey = null;
     });
 
     this.eventBus.on('economy:changed', () => {
@@ -109,41 +101,33 @@ export class StaffModalPresenter {
 
     return [
       {
-        key: 'chefSpeed',
         icon: '👟',
         title: `${this.i18n.t('staff.chefSpeedTitle')} (Lv.${this.staff.chefSpeedLevel}/${this.staff.maxChefSpeedLevel})`,
         desc: this.i18n.t('staff.chefSpeedDesc'),
-        cost: speedCost,
         btnText: speedMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.upgradeBtn', { cost: speedCost }),
         disabled: speedMax || !this.economy.canAfford(speedCost),
         onClick: () => this.staff.upgradeChefSpeed(),
       },
       {
-        key: 'chefTray',
         icon: '🍽️',
         title: `${this.i18n.t('staff.chefTrayTitle')} (${this.staff.chefTrayLevel}/${this.staff.maxChefTrayLevel})`,
         desc: this.i18n.t('staff.chefTrayDesc'),
-        cost: trayCost,
         btnText: trayMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.upgradeBtn', { cost: trayCost }),
         disabled: trayMax || !this.economy.canAfford(trayCost),
         onClick: () => this.staff.upgradeChefTray(),
       },
       {
-        key: 'hireWaiter',
         icon: '🤵',
         title: `${this.i18n.t('staff.waiterTitle')} (${waiterCount}/3)`,
         desc: this.i18n.t('staff.waiterDesc'),
-        cost: hireCost,
         btnText: waiterMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.hire', { cost: hireCost }),
         disabled: waiterMax || !this.economy.canAfford(hireCost),
         onClick: () => this.staff.hireStaff('waiter'),
       },
       {
-        key: 'waiterSpeed',
         icon: '⚡',
         title: `${this.i18n.t('staff.waiterSpeedTitle')} (Lv.${this.staff.waiterLevel}/${this.staff.maxWaiterLevel})`,
         desc: this.i18n.t('staff.waiterSpeedDesc'),
-        cost: waiterSpdCost,
         btnText: waiterSpdMax
           ? this.i18n.t('staff.maxed')
           : waiterCount === 0
@@ -168,42 +152,13 @@ export class StaffModalPresenter {
       </div>
     `;
 
-    if (this.pendingRowKey === spec.key) {
-      const actions = document.createElement('div');
-      actions.className = 'staff-confirm-actions';
-
-      const confirmBtn = document.createElement('button');
-      confirmBtn.type = 'button';
-      confirmBtn.className = 'staff-hire-btn is-confirm';
-      confirmBtn.textContent = `✅ ${this.i18n.t('build.confirmBuy', { price: `$${spec.cost}` })}`;
-      confirmBtn.disabled = spec.disabled;
-      confirmBtn.addEventListener('click', () => {
-        this.pendingRowKey = null;
-        spec.onClick();
-        this.render();
-      });
-
-      const cancelBtn = document.createElement('button');
-      cancelBtn.type = 'button';
-      cancelBtn.className = 'mini-btn';
-      cancelBtn.textContent = '✖';
-      cancelBtn.addEventListener('click', () => {
-        this.pendingRowKey = null;
-        this.render();
-      });
-
-      actions.append(confirmBtn, cancelBtn);
-      row.appendChild(actions);
-      return row;
-    }
-
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'staff-hire-btn';
     btn.textContent = spec.btnText;
     btn.disabled = spec.disabled;
     btn.addEventListener('click', () => {
-      this.pendingRowKey = spec.key;
+      spec.onClick();
       this.render();
     });
 

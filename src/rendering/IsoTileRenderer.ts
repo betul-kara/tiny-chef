@@ -234,34 +234,97 @@ export class IsoTileRenderer {
 
   private drawLeftWallEntranceDoor(ctx: CanvasRenderingContext2D, scale: number): void {
     const doorRow = this.gridMap.entranceTile.row;
+    const isOpen = this.cafeStatus.isOpen;
     const leftEdge = this.projector.gridToScreen(0, doorRow + 1.02);
     const rightEdge = this.projector.gridToScreen(0, doorRow - 0.02);
-    const doorH = 66 * scale;
+    const doorH = 64 * scale;
 
-    // Bright outdoor threshold gradient inside doorway opening
-    const grad = ctx.createLinearGradient(leftEdge.x, leftEdge.y - doorH, rightEdge.x, rightEdge.y);
-    grad.addColorStop(0, '#fef3c7');
-    grad.addColorStop(1, '#bae6fd');
-    ctx.beginPath();
-    ctx.moveTo(leftEdge.x, leftEdge.y);
-    ctx.lineTo(rightEdge.x, rightEdge.y);
-    ctx.lineTo(rightEdge.x, rightEdge.y - doorH);
-    ctx.lineTo(leftEdge.x, leftEdge.y - doorH);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
+    if (isOpen) {
+      // Bright sunlit threshold + warm floor light spill + inward-swung 3D open door leaf
+      const grad = ctx.createLinearGradient(leftEdge.x, leftEdge.y - doorH, rightEdge.x, rightEdge.y);
+      grad.addColorStop(0, '#fef3c7');
+      grad.addColorStop(1, '#bae6fd');
+      this.fillWallPolygon(ctx, leftEdge, rightEdge, 0, doorH, grad);
 
-    // Open cafe door leaf tucked on left jamb
-    const leafW = 0.28;
-    const leafInner = this.projector.gridToScreen(0, doorRow + 1.02 - leafW);
-    ctx.beginPath();
-    ctx.moveTo(leftEdge.x, leftEdge.y);
-    ctx.lineTo(leafInner.x, leafInner.y);
-    ctx.lineTo(leafInner.x, leafInner.y - doorH);
-    ctx.lineTo(leftEdge.x, leftEdge.y - doorH);
-    ctx.closePath();
-    ctx.fillStyle = '#c87d55';
-    ctx.fill();
+      const s1 = this.projector.gridToScreen(0, doorRow + 0.06);
+      const s2 = this.projector.gridToScreen(0, doorRow + 0.94);
+      const s3 = this.projector.gridToScreen(0.95, doorRow + 1.05);
+      const s4 = this.projector.gridToScreen(0.95, doorRow + 0.18);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 244, 196, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(s1.x, s1.y);
+      ctx.lineTo(s2.x, s2.y);
+      ctx.lineTo(s3.x, s3.y);
+      ctx.lineTo(s4.x, s4.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Inward-swung door leaf hinged at right jamb
+      const hinge = this.projector.gridToScreen(0, doorRow + 0.02);
+      const openTip = this.projector.gridToScreen(0.54, doorRow + 0.14);
+      ctx.beginPath();
+      ctx.moveTo(hinge.x, hinge.y);
+      ctx.lineTo(openTip.x, openTip.y);
+      ctx.lineTo(openTip.x, openTip.y - doorH);
+      ctx.lineTo(hinge.x, hinge.y - doorH);
+      ctx.closePath();
+      ctx.fillStyle = '#b86b43';
+      ctx.fill();
+      ctx.strokeStyle = '#6e3c20';
+      ctx.lineWidth = Math.max(1.5, 2.4 * scale);
+      ctx.stroke();
+
+      // Small glass window & brass knob inside swung leaf
+      const gA = { x: hinge.x + (openTip.x - hinge.x) * 0.2, y: hinge.y + (openTip.y - hinge.y) * 0.2 };
+      const gB = { x: hinge.x + (openTip.x - hinge.x) * 0.8, y: hinge.y + (openTip.y - hinge.y) * 0.8 };
+      this.fillWallPolygon(ctx, gA, gB, 34 * scale, 54 * scale, '#e0f2fe', '#7c4d2b', Math.max(1, 1.5 * scale));
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc((gA.x + gB.x) * 0.5 + 3 * scale, (gA.y + gB.y) * 0.5 - 27 * scale, 2.3 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Closed rich walnut entrance door with recessed panel, frosted window, and hanging CLOSED sign
+      this.fillWallPolygon(ctx, leftEdge, rightEdge, 0, doorH, '#9c5633', '#5c2d0c', Math.max(1.5, 2 * scale));
+      const pA = this.projector.gridToScreen(0, doorRow + 0.86);
+      const pB = this.projector.gridToScreen(0, doorRow + 0.14);
+      this.fillWallPolygon(ctx, pA, pB, 6 * scale, 24 * scale, '#7c4223', '#5c2d0c', Math.max(1, 1.4 * scale));
+
+      const wA = this.projector.gridToScreen(0, doorRow + 0.82);
+      const wB = this.projector.gridToScreen(0, doorRow + 0.18);
+      this.fillWallPolygon(ctx, wA, wB, 31 * scale, 55 * scale, '#cbd5e1', '#5c2d0c', Math.max(1.2, 1.6 * scale));
+
+      // Brass doorknob
+      const knobPt = this.projector.gridToScreen(0, doorRow + 0.24);
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(knobPt.x, knobPt.y - 27 * scale, 2.8 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hanging crimson CLOSED plaque inside door glass
+      const cA = this.projector.gridToScreen(0, doorRow + 0.8);
+      const cB = this.projector.gridToScreen(0, doorRow + 0.2);
+      const midX = (cA.x + cB.x) * 0.5;
+      const midY = (cA.y + cB.y) * 0.5;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = Math.max(1, 1.3 * scale);
+      ctx.beginPath();
+      ctx.moveTo(midX, midY - 52 * scale);
+      ctx.lineTo(midX, midY - 46 * scale);
+      ctx.stroke();
+
+      this.fillWallPolygon(ctx, cA, cB, 35 * scale, 47 * scale, '#b91c1c', '#fef3c7', Math.max(1, 1.4 * scale));
+      this.drawShearedWallText(
+        ctx,
+        cA,
+        cB,
+        midY - 41 * scale,
+        this.i18n.t('world.closedMat'),
+        '#ffffff',
+        `800 ${Math.max(5.5, Math.round(6.6 * scale))}px system-ui, sans-serif`,
+      );
+    }
 
     // Crisp timber doorframe
     ctx.strokeStyle = '#7c4d2b';
@@ -273,36 +336,105 @@ export class IsoTileRenderer {
     ctx.lineTo(rightEdge.x, rightEdge.y);
     ctx.stroke();
 
-    // Overhead angled wooden cafe signboard matching the reference photo
-    const signA = this.projector.gridToScreen(0, doorRow + 1.32);
-    const signB = this.projector.gridToScreen(0, doorRow - 0.32);
-    const signBottom = 70 * scale;
+    // Cute striped mini bistro awning above door frame
+    const awnStripes = 6;
+    for (let i = 0; i < awnStripes; i += 1) {
+      const r0 = doorRow + 1.08 - (i / awnStripes) * 1.16;
+      const r1 = doorRow + 1.08 - ((i + 1) / awnStripes) * 1.16;
+      const a0 = this.projector.gridToScreen(0, r0);
+      const a1 = this.projector.gridToScreen(0, r1);
+      const f0 = this.projector.gridToScreen(0.18, r0);
+      const f1 = this.projector.gridToScreen(0.18, r1);
+      const fill = i % 2 === 0 ? '#dc2626' : '#fffbeb';
+      ctx.beginPath();
+      ctx.moveTo(a0.x, a0.y - 72 * scale);
+      ctx.lineTo(a1.x, a1.y - 72 * scale);
+      ctx.lineTo(f1.x, f1.y - 64 * scale);
+      ctx.lineTo(f0.x, f0.y - 64 * scale);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = Math.max(0.8, 1.1 * scale);
+      ctx.stroke();
+    }
+
+    // Sleek framed espresso & gold signboard centered above awning with true upright isometric shear
+    const signA = this.projector.gridToScreen(0, doorRow + 1.2);
+    const signB = this.projector.gridToScreen(0, doorRow - 0.2);
+    const signBot = 74 * scale;
     const signTop = 88 * scale;
+    this.fillWallPolygon(ctx, signA, signB, signBot, signTop, '#3b2316', '#f5ebe0', Math.max(1.2, 2 * scale));
+    this.fillWallPolygon(
+      ctx,
+      this.projector.gridToScreen(0, doorRow + 1.13),
+      this.projector.gridToScreen(0, doorRow - 0.13),
+      signBot + 2.2 * scale,
+      signTop - 2.2 * scale,
+      '#4a2e1b',
+      '#f59e0b',
+      Math.max(0.8, 1.1 * scale),
+    );
 
+    const signMidY = (signA.y + signB.y) * 0.5 - (signBot + signTop) * 0.5;
+    this.drawShearedWallText(
+      ctx,
+      signA,
+      signB,
+      signMidY,
+      this.cafeStatus.cafeName,
+      '#fffbeb',
+      `800 ${Math.max(8, Math.round(9.8 * scale))}px system-ui, sans-serif`,
+    );
+  }
+
+  private fillWallPolygon(
+    ctx: CanvasRenderingContext2D,
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+    yBottom: number,
+    yTop: number,
+    fill: string | CanvasGradient,
+    stroke?: string,
+    lineWidth = 1.5,
+  ): void {
     ctx.beginPath();
-    ctx.moveTo(signA.x, signA.y - signBottom);
-    ctx.lineTo(signB.x, signB.y - signBottom);
-    ctx.lineTo(signB.x, signB.y - signTop);
-    ctx.lineTo(signA.x, signA.y - signTop);
+    ctx.moveTo(a.x, a.y - yBottom);
+    ctx.lineTo(b.x, b.y - yBottom);
+    ctx.lineTo(b.x, b.y - yTop);
+    ctx.lineTo(a.x, a.y - yTop);
     ctx.closePath();
-    ctx.fillStyle = '#8b3a2b';
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.strokeStyle = '#f5ebe0';
-    ctx.lineWidth = Math.max(1.2, 2 * scale);
-    ctx.stroke();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+    }
+  }
 
-    const cx = (signA.x + signB.x) * 0.5;
-    const cy = (signA.y + signB.y) * 0.5 - (signBottom + signTop) * 0.5;
-    const angle = Math.atan2(signB.y - signA.y, signB.x - signA.x);
+  private drawShearedWallText(
+    ctx: CanvasRenderingContext2D,
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+    centerY: number,
+    text: string,
+    color: string,
+    font: string,
+  ): void {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const cx = (a.x + b.x) * 0.5;
+    if (Math.abs(dx) < 1) return;
 
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(angle);
-    ctx.fillStyle = '#fffbeb';
-    ctx.font = `800 ${Math.max(8, Math.round(10.5 * scale))}px system-ui, sans-serif`;
+    ctx.translate(cx, centerY);
+    ctx.transform(1, dy / dx, 0, 1, 0, 0);
+    ctx.fillStyle = color;
+    ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(this.cafeStatus.cafeName, 0, 0);
+    ctx.fillText(text, 0, 0);
     ctx.restore();
   }
 
@@ -444,7 +576,8 @@ export class IsoTileRenderer {
 
   private drawWindowSunbeams(ctx: CanvasRenderingContext2D): void {
     const beamCols = [1.05, 2.85];
-    const alpha = this.rushHour.isActive ? 0.18 : 0.11;
+    const baseAlpha = this.rushHour.isActive ? 0.18 : 0.11;
+    const alpha = this.cafeStatus.isOpen ? baseAlpha : baseAlpha * 0.55;
     const beamColor = `rgba(255, 244, 196, ${alpha.toFixed(3)})`;
 
     ctx.save();

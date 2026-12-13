@@ -73,8 +73,6 @@ export interface IBuildService {
   readonly isBuildMode: boolean;
   readonly selectedCatalogId: string | null;
   readonly movingInstanceId: string | null;
-  readonly pendingPlacementTile: GridPoint | null;
-  readonly hasPendingPurchase: boolean;
   readonly previewFacing: FacingDirection;
 
   toggleBuildMode(): void;
@@ -86,8 +84,6 @@ export interface IBuildService {
   cancelSelection(): void;
   canPlaceAt(tile: GridPoint): { valid: boolean; reasonKey?: string };
   tryPlaceAt(tile: GridPoint): boolean;
-  getPendingPurchaseCost(): { cash: number; gems: number; fromStorage: boolean } | null;
-  confirmPendingPurchase(): boolean;
   getInventoryCount(definitionId: string): number;
   getSellRefund(instanceId: string): { cash: number; gems: number };
   canRemoveMovingItem(): { allowed: boolean; reasonKey?: string };

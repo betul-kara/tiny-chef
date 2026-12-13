@@ -117,8 +117,7 @@ export class InputController {
       this.canvas.style.cursor = targetId ? 'pointer' : 'default';
     } else {
       this.renderer.setHoveredFurnitureId(null);
-      const hitAction = this.renderer.pickPendingConfirmAction(x, y);
-      this.canvas.style.cursor = hitAction ? 'pointer' : hovered ? 'pointer' : 'default';
+      this.canvas.style.cursor = hovered ? 'pointer' : 'default';
     }
   };
 
@@ -187,24 +186,12 @@ export class InputController {
     if (!this.buildService.isBuildMode) return;
     if (event.key === 'r' || event.key === 'R') {
       this.buildService.rotatePreview();
-    } else if (event.key === 'Enter' && this.buildService.hasPendingPurchase) {
-      this.buildService.confirmPendingPurchase();
     } else if (event.key === 'Escape') {
       this.buildService.cancelSelection();
     }
   };
 
   private handleBuildModeClick(screenX: number, screenY: number): void {
-    const action = this.renderer.pickPendingConfirmAction(screenX, screenY);
-    if (action === 'confirm') {
-      this.buildService.confirmPendingPurchase();
-      return;
-    }
-    if (action === 'cancel') {
-      this.buildService.cancelSelection();
-      return;
-    }
-
     const tile = this.projector.screenToGrid(screenX, screenY);
     if (this.buildService.selectedCatalogId || this.buildService.movingInstanceId) {
       if (this.gridMap.isInsideBounds(tile)) {

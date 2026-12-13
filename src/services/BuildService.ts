@@ -12,7 +12,6 @@ export class BuildService implements IBuildService {
   private _isBuildMode = false;
   private _selectedCatalogId: string | null = null;
   private _movingInstanceId: string | null = null;
-  private _pendingPlacementTile: GridPoint | null = null;
   private _previewFacing: FacingDirection = FacingDirection.West;
   private manualRotationLocked = false;
   private instanceSeq = 100;
@@ -62,14 +61,6 @@ export class BuildService implements IBuildService {
     return this._movingInstanceId;
   }
 
-  public get pendingPlacementTile(): GridPoint | null {
-    return this._pendingPlacementTile;
-  }
-
-  public get hasPendingPurchase(): boolean {
-    return this._selectedCatalogId !== null && this._pendingPlacementTile !== null;
-  }
-
   public get previewFacing(): FacingDirection {
     return this._previewFacing;
   }
@@ -107,7 +98,6 @@ export class BuildService implements IBuildService {
   public selectCatalogItem(definitionId: string): void {
     this._selectedCatalogId = definitionId;
     this._movingInstanceId = null;
-    this._pendingPlacementTile = null;
     this._previewFacing = FacingDirection.West;
     this.manualRotationLocked = false;
     this.audio.playClick();
@@ -119,7 +109,6 @@ export class BuildService implements IBuildService {
     if (!existing) return;
     this._movingInstanceId = instanceId;
     this._selectedCatalogId = null;
-    this._pendingPlacementTile = null;
     this._previewFacing = existing.facing;
     this.manualRotationLocked = true;
     this.audio.playClick();
@@ -133,13 +122,7 @@ export class BuildService implements IBuildService {
   }
 
   public updateHoverTile(tile: GridPoint | null): void {
-    if (
-      !this._isBuildMode ||
-      this.manualRotationLocked ||
-      !this._selectedCatalogId ||
-      this._pendingPlacementTile ||
-      !tile
-    ) {
+    if (!this._isBuildMode || this.manualRotationLocked || !this._selectedCatalogId || !tile) {
       return;
     }
     if (tile.row === 0 && tile.col > 0) {
@@ -154,7 +137,6 @@ export class BuildService implements IBuildService {
   public cancelSelection(): void {
     this._selectedCatalogId = null;
     this._movingInstanceId = null;
-    this._pendingPlacementTile = null;
     this.manualRotationLocked = false;
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
@@ -283,47 +265,10 @@ export class BuildService implements IBuildService {
     }
 
     if (this._selectedCatalogId) {
-      this._pendingPlacementTile = tile;
-      this.audio.playClick();
-      this.eventBus.emit('build:inventoryChanged', undefined);
-      return true;
+      return this.completePurchase(this._selectedCatalogId, tile);
     }
 
     return false;
-  }
-
-  public getPendingPurchaseCost(): { cash: number; gems: number; fromStorage: boolean } | null {
-    if (!this._selectedCatalogId || !this._pendingPlacementTile) return null;
-    const def = this.furnitureRepo.getById(this._selectedCatalogId);
-    if (!def) return null;
-    const fromStorage = this.getInventoryCount(def.id) > 0;
-    return {
-      cash: fromStorage ? 0 : def.cost,
-      gems: fromStorage ? 0 : def.gemCost ?? 0,
-      fromStorage,
-    };
-  }
-
-  public confirmPendingPurchase(): boolean {
-    if (!this._selectedCatalogId || !this._pendingPlacementTile) return false;
-    const tile = this._pendingPlacementTile;
-    const check = this.canPlaceAt(tile);
-    if (!check.valid) {
-      if (check.reasonKey) {
-        this.audio.playError();
-        this.eventBus.emit('ui:toast', { message: this.i18n.t(check.reasonKey), tone: 'warning' });
-      }
-      return false;
-    }
-
-    const ok = this.completePurchase(this._selectedCatalogId, tile);
-    if (ok) {
-      this._pendingPlacementTile = null;
-      this._selectedCatalogId = null;
-      this.manualRotationLocked = false;
-      this.eventBus.emit('build:inventoryChanged', undefined);
-    }
-    return ok;
   }
 
   public serializeInventory(): Record<string, number> {

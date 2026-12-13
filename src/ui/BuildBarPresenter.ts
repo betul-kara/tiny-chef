@@ -31,7 +31,6 @@ export class BuildBarPresenter {
   private readonly ambiancePillEl: HTMLElement;
 
   private activeTab: BuildTab = 'kitchen';
-  private confirmingExpand = false;
 
   private readonly buildService: IBuildService;
   private readonly expansionService: IExpansionService;
@@ -87,12 +86,6 @@ export class BuildBarPresenter {
   public init(): void {
     this.toggleBtn.addEventListener('click', () => this.buildService.toggleBuildMode());
     this.expandBtn.addEventListener('click', () => {
-      if (!this.confirmingExpand) {
-        this.confirmingExpand = true;
-        this.render();
-        return;
-      }
-      this.confirmingExpand = false;
       this.expansionService.tryExpand();
       this.render();
     });
@@ -100,15 +93,12 @@ export class BuildBarPresenter {
     this.sellBtn.addEventListener('click', () => this.buildService.sellMovingItem());
     this.rotateBtn.addEventListener('click', () => this.buildService.rotatePreview());
     this.confirmBtn.addEventListener('click', () => {
-      if (this.buildService.hasPendingPurchase) {
-        this.buildService.confirmPendingPurchase();
-      } else if (this.themeService.previewThemeId) {
+      if (this.themeService.previewThemeId) {
         this.themeService.confirmPreviewTheme();
       }
       this.render();
     });
     this.cancelBtn.addEventListener('click', () => {
-      this.confirmingExpand = false;
       this.themeService.setPreviewTheme(null);
       this.buildService.cancelSelection();
       this.render();
@@ -132,7 +122,6 @@ export class BuildBarPresenter {
 
     this.eventBus.on('build:modeChanged', ({ active }) => {
       if (!active) {
-        this.confirmingExpand = false;
         this.themeService.setPreviewTheme(null);
       }
       this.render();
@@ -149,7 +138,6 @@ export class BuildBarPresenter {
 
   private switchTab(tab: BuildTab): void {
     this.activeTab = tab;
-    this.confirmingExpand = false;
     this.themeService.setPreviewTheme(null);
     if (tab !== 'kitchen' && tab !== 'decor') {
       this.buildService.cancelSelection();
@@ -219,31 +207,18 @@ export class BuildBarPresenter {
   }
 
   private renderConfirmAndCancel(): void {
-    const hasPendingBuild = this.buildService.hasPendingPurchase;
     const previewTheme = this.themeService.previewThemeId
       ? this.themeRepo.getById(this.themeService.previewThemeId)
       : undefined;
 
-    this.confirmBtn.hidden = !hasPendingBuild && !previewTheme;
-    if (hasPendingBuild) {
-      const cost = this.buildService.getPendingPurchaseCost();
-      if (cost) {
-        const label = cost.fromStorage
-          ? this.i18n.t('build.confirmFree')
-          : cost.gems > 0
-            ? this.i18n.t('build.confirmBuy', { price: `💎 ${cost.gems}` })
-            : this.i18n.t('build.confirmBuy', { price: `$${cost.cash}` });
-        this.confirmBtn.textContent = `✅ ${label}`;
-        this.confirmBtn.disabled = !cost.fromStorage && !this.economy.canAfford(cost.cash, cost.gems);
-      }
-    } else if (previewTheme) {
+    this.confirmBtn.hidden = !previewTheme;
+    if (previewTheme) {
       const priceStr = previewTheme.gemCost > 0 ? `💎 ${previewTheme.gemCost}` : `$${previewTheme.cashCost}`;
       this.confirmBtn.textContent = `✅ ${this.i18n.t('build.confirmBuy', { price: priceStr })}`;
       this.confirmBtn.disabled = !this.economy.canAfford(previewTheme.cashCost, previewTheme.gemCost);
     }
 
-    this.cancelBtn.hidden =
-      !this.isFurnitureTab() && !previewTheme && !this.confirmingExpand;
+    this.cancelBtn.hidden = !this.isFurnitureTab() && !previewTheme;
   }
 
   private renderExpandButton(): void {
@@ -251,37 +226,26 @@ export class BuildBarPresenter {
     if (!next) {
       this.expandBtn.textContent = `🏠 ${this.i18n.t('hud.expandMax')}`;
       this.expandBtn.disabled = true;
-      this.expandBtn.classList.remove('is-ready-cta', 'is-confirming');
+      this.expandBtn.classList.remove('is-ready-cta');
       return;
     }
 
     const sizeLabel = `${next.size}x${next.size}`;
     if (this.economy.level < next.requiredLevel) {
-      this.confirmingExpand = false;
       this.expandBtn.textContent = `🔒 ${this.i18n.t('hud.expandLocked', {
         size: sizeLabel,
         level: next.requiredLevel,
       })}`;
       this.expandBtn.disabled = true;
-      this.expandBtn.classList.remove('is-ready-cta', 'is-confirming');
+      this.expandBtn.classList.remove('is-ready-cta');
     } else {
       const canExpand = this.economy.canAfford(next.cashCost);
       this.expandBtn.disabled = !canExpand;
-      if (this.confirmingExpand && canExpand) {
-        this.expandBtn.textContent = `✅ ${this.i18n.t('build.confirmExpand', {
-          size: sizeLabel,
-          cost: next.cashCost,
-        })}`;
-        this.expandBtn.classList.remove('is-ready-cta');
-        this.expandBtn.classList.add('is-confirming');
-      } else {
-        this.expandBtn.textContent = `📐 ${this.i18n.t('hud.expandBtn', {
-          size: sizeLabel,
-          cost: next.cashCost,
-        })}`;
-        this.expandBtn.classList.remove('is-confirming');
-        this.expandBtn.classList.toggle('is-ready-cta', canExpand);
-      }
+      this.expandBtn.textContent = `📐 ${this.i18n.t('hud.expandBtn', {
+        size: sizeLabel,
+        cost: next.cashCost,
+      })}`;
+      this.expandBtn.classList.toggle('is-ready-cta', canExpand);
     }
   }
 
@@ -321,7 +285,7 @@ export class BuildBarPresenter {
     const storedCount = this.buildService.getInventoryCount(def.id);
     const gemCost = def.gemCost ?? 0;
     const canAfford = storedCount > 0 || this.economy.canAfford(def.cost, gemCost);
-    btn.classList.toggle('is-unaffordable', !canAfford);
+    btn.disabled = !canAfford;
 
     const priceText =
       storedCount > 0
@@ -350,7 +314,6 @@ export class BuildBarPresenter {
     btn.prepend(thumbCanvas);
 
     btn.addEventListener('click', () => {
-      this.confirmingExpand = false;
       this.themeService.setPreviewTheme(null);
       this.buildService.selectCatalogItem(def.id);
       this.render();
@@ -397,7 +360,6 @@ export class BuildBarPresenter {
     `;
 
     btn.addEventListener('click', () => {
-      this.confirmingExpand = false;
       if (unlocked) {
         this.themeService.setPreviewTheme(null);
         this.themeService.buyOrApply(theme.id);
