@@ -3,6 +3,7 @@ import { IEventBus } from '../core/interfaces/IEventBus';
 import { IExpansionService } from '../core/interfaces/IFeatureServices';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IBuildService, IEconomyService, IFurniturePreviewRenderer, ILocalizationService } from '../core/interfaces/IServices';
+import { ISpriteLoader } from '../core/interfaces/ISpriteLoader';
 import { IThemeRepository, IThemeService, RoomThemeDefinition } from '../core/interfaces/IThemeAndMusic';
 import { IWallDecorRepository, IWallDecorService, WallDecorDefinition } from '../core/interfaces/IWallDecor';
 import { FurnitureDefinition } from '../core/types/DomainModels';
@@ -44,6 +45,7 @@ export class BuildBarPresenter {
   private readonly themeService: IThemeService;
   private readonly wallDecorRepo: IWallDecorRepository;
   private readonly wallDecorService: IWallDecorService;
+  private readonly spriteLoader: ISpriteLoader;
   private readonly reputation: ICafeReputationService;
   private readonly economy: IEconomyService;
   private readonly i18n: ILocalizationService;
@@ -58,6 +60,7 @@ export class BuildBarPresenter {
     themeService: IThemeService,
     wallDecorRepo: IWallDecorRepository,
     wallDecorService: IWallDecorService,
+    spriteLoader: ISpriteLoader,
     reputation: ICafeReputationService,
     economy: IEconomyService,
     i18n: ILocalizationService,
@@ -71,6 +74,7 @@ export class BuildBarPresenter {
     this.themeService = themeService;
     this.wallDecorRepo = wallDecorRepo;
     this.wallDecorService = wallDecorService;
+    this.spriteLoader = spriteLoader;
     this.reputation = reputation;
     this.economy = economy;
     this.i18n = i18n;
@@ -148,6 +152,9 @@ export class BuildBarPresenter {
     this.eventBus.on('wallDecor:changed', () => this.render());
     this.eventBus.on('room:expanded', () => this.render());
     this.eventBus.on('economy:changed', () => this.render());
+    this.eventBus.on('assets:loaded', () => {
+      if (this.buildService.isBuildMode) this.render();
+    });
     this.eventBus.on('locale:changed', () => this.render());
 
     this.render();
@@ -394,7 +401,7 @@ export class BuildBarPresenter {
 
     const thumb = document.createElement('canvas');
     thumb.className = 'catalog-thumb';
-    IsoTileRenderer.renderWallDecorThumbnail(thumb, def.id);
+    IsoTileRenderer.renderWallDecorThumbnail(thumb, def.id, this.spriteLoader.getWallDecorSprite(def.id));
 
     const bonusLabel = isOwned
       ? `✅ +${def.patienceBonusSec}s · +${def.tipBonusPct}%`

@@ -208,5 +208,6 @@ export interface GameEventMap {
   'vfx:floatingText': FloatingTextPayload;
   'vfx:burst': BurstEffectPayload;
   'vfx:bounce': { instanceId: string };
+  'assets:loaded': void;
   'locale:changed': { locale: string };
 }

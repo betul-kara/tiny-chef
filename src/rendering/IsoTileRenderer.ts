@@ -4,6 +4,7 @@ import { IGridMap } from '../core/interfaces/IGridMap';
 import { IThemeService } from '../core/interfaces/IThemeAndMusic';
 import { IWallDecorService, WallSlotId } from '../core/interfaces/IWallDecor';
 import { IBuildService, IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
+import { ISpriteLoader, SpriteAsset } from '../core/interfaces/ISpriteLoader';
 import { GridPoint, ScreenPoint } from '../core/types/GridPoint';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 
@@ -28,6 +29,7 @@ export class IsoTileRenderer {
   private readonly themeService: IThemeService;
   private readonly wallDecor: IWallDecorService;
   private readonly cafeStatus: ICafeStatusService;
+  private readonly spriteLoader: ISpriteLoader;
   private readonly i18n: ILocalizationService;
 
   constructor(
@@ -38,6 +40,7 @@ export class IsoTileRenderer {
     themeService: IThemeService,
     wallDecor: IWallDecorService,
     cafeStatus: ICafeStatusService,
+    spriteLoader: ISpriteLoader,
     i18n: ILocalizationService,
   ) {
     this.gridMap = gridMap;
@@ -47,6 +50,7 @@ export class IsoTileRenderer {
     this.themeService = themeService;
     this.wallDecor = wallDecor;
     this.cafeStatus = cafeStatus;
+    this.spriteLoader = spriteLoader;
     this.i18n = i18n;
   }
 
@@ -66,7 +70,11 @@ export class IsoTileRenderer {
     return undefined;
   }
 
-  public static renderWallDecorThumbnail(canvas: HTMLCanvasElement, decorId: string): void {
+  public static renderWallDecorThumbnail(
+    canvas: HTMLCanvasElement,
+    decorId: string,
+    sprite?: SpriteAsset | null,
+  ): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssW = 52;
     const cssH = 42;
@@ -76,7 +84,16 @@ export class IsoTileRenderer {
     if (!ctx) return;
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, cssW, cssH);
-    IsoTileRenderer.drawWallDecorOnQuad(ctx, { x: 8, y: cssH - 4 }, { x: cssW - 8, y: cssH - 4 }, 4, cssH - 6, decorId, 0.95);
+    IsoTileRenderer.drawWallDecorOnQuad(
+      ctx,
+      { x: 6, y: cssH - 3 },
+      { x: cssW - 6, y: cssH - 3 },
+      3,
+      cssH - 5,
+      decorId,
+      0.95,
+      sprite,
+    );
   }
 
   public renderRoomShell(ctx: CanvasRenderingContext2D, hoveredTile: GridPoint | null): void {
@@ -475,7 +492,16 @@ export class IsoTileRenderer {
       }
 
       if (placed) {
-        IsoTileRenderer.drawWallDecorOnQuad(ctx, slot.a, slot.b, slot.yBot, slot.yTop, placed.id, scale);
+        IsoTileRenderer.drawWallDecorOnQuad(
+          ctx,
+          slot.a,
+          slot.b,
+          slot.yBot,
+          slot.yTop,
+          placed.id,
+          scale,
+          this.spriteLoader.getWallDecorSprite(placed.id),
+        );
       }
     }
   }
@@ -488,14 +514,35 @@ export class IsoTileRenderer {
     yTop: number,
     decorId: string,
     scale: number,
+    sprite?: SpriteAsset | null,
   ): void {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const cx = (a.x + b.x) * 0.5;
     const cy = (a.y + b.y) * 0.5 - (yBot + yTop) * 0.5;
-    const w = Math.max(14, Math.hypot(dx, dy) * 0.86);
-    const h = Math.max(14, (yTop - yBot) * 0.82);
+    const w = Math.max(14, Math.hypot(dx, dy) * 0.92);
+    const h = Math.max(14, (yTop - yBot) * 0.88);
     const shearY = Math.abs(dx) < 1 ? 0 : dy / dx;
+
+    if (sprite) {
+      const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+      const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+      if (sw > 0 && sh > 0) {
+        const fit = Math.min(w / sw, h / sh) * 1.06;
+        const dw = sw * fit;
+        const dh = sh * fit;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.transform(1, shearY, 0, 1, 0, 0);
+        ctx.shadowColor = 'rgba(42, 26, 14, 0.34)';
+        ctx.shadowBlur = 5 * scale;
+        ctx.shadowOffsetX = 2.5 * scale;
+        ctx.shadowOffsetY = 3.5 * scale;
+        ctx.drawImage(sprite, -dw * 0.5, -dh * 0.5, dw, dh);
+        ctx.restore();
+        return;
+      }
+    }
 
     ctx.save();
     ctx.translate(cx, cy);

@@ -3,19 +3,52 @@ import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IFurniturePreviewRenderer, IIsometricProjector, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
+import { ISpriteLoader } from '../core/interfaces/ISpriteLoader';
 import { CookingStationType, FurnitureColorVariant, PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint, ScreenPoint } from '../core/types/GridPoint';
 import { DishIconRenderer } from './DishIconRenderer';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 
+interface SpriteLayoutConfig {
+  readonly width: number;
+  readonly bottomY: number;
+  readonly shadowRx: number;
+  readonly shadowRy: number;
+}
+
+const SPRITE_LAYOUTS: Readonly<Record<string, SpriteLayoutConfig>> = {
+  espresso_machine: { width: 68, bottomY: 17, shadowRx: 32, shadowRy: 15 },
+  bakery_oven: { width: 76, bottomY: 18, shadowRx: 35, shadowRy: 17 },
+  stove: { width: 68, bottomY: 17, shadowRx: 33, shadowRy: 15 },
+  pastry_display: { width: 72, bottomY: 18, shadowRx: 34, shadowRy: 16 },
+  coffee_cart: { width: 70, bottomY: 16, shadowRx: 30, shadowRy: 14 },
+  armchair: { width: 56, bottomY: 16, shadowRx: 26, shadowRy: 12 },
+  cafe_sofa: { width: 86, bottomY: 18, shadowRx: 38, shadowRy: 17 },
+  menu_easel: { width: 48, bottomY: 14, shadowRx: 22, shadowRy: 10 },
+  bookshelf: { width: 58, bottomY: 16, shadowRx: 28, shadowRy: 13 },
+  grandfather_clock: { width: 46, bottomY: 16, shadowRx: 24, shadowRy: 11 },
+  plant: { width: 58, bottomY: 15, shadowRx: 24, shadowRy: 11 },
+  flowerpot: { width: 56, bottomY: 15, shadowRx: 24, shadowRy: 11 },
+  hedge_divider: { width: 70, bottomY: 16, shadowRx: 32, shadowRy: 14 },
+  lamp: { width: 42, bottomY: 15, shadowRx: 18, shadowRy: 9 },
+  aquarium: { width: 64, bottomY: 17, shadowRx: 30, shadowRy: 14 },
+  cat_tree: { width: 64, bottomY: 16, shadowRx: 28, shadowRy: 13 },
+  jukebox: { width: 58, bottomY: 16, shadowRx: 26, shadowRy: 12 },
+  vintage_piano: { width: 72, bottomY: 17, shadowRx: 34, shadowRy: 15 },
+  fountain: { width: 68, bottomY: 16, shadowRx: 32, shadowRy: 15 },
+  gold_statue: { width: 44, bottomY: 15, shadowRx: 21, shadowRy: 10 },
+  rug: { width: 82, bottomY: 22, shadowRx: 0, shadowRy: 0 },
+  teal_rug: { width: 82, bottomY: 22, shadowRx: 0, shadowRy: 0 },
+};
+
 const BOUNCE_DURATION_MS = 240;
 const FLAT_THUMB_IDS = new Set(['rug', 'teal_rug', 'checkered_rug']);
 const TALL_THUMB_IDS = new Set(['bookshelf', 'grandfather_clock', 'lamp', 'jukebox', 'vintage_piano', 'cat_tree']);
 
 /**
- * Draws detailed 3D isometric cartoon furniture with perspective-aligned faces,
- * true 3D chairs & bookshelves, click squash-and-stretch bounce feedback, catalog thumbnails, and station overlays.
+ * Draws detailed 3D isometric cartoon furniture with hybrid PNG sprite support
+ * (falling back cleanly to procedural Canvas geometry when no external sprite is registered).
  */
 export class FurnitureRenderer implements IFurniturePreviewRenderer {
   private readonly projector: IIsometricProjector;
@@ -23,6 +56,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
   private readonly furnitureRepo: IFurnitureRepository;
   private readonly cookingService: ICookingService;
   private readonly customerService: ICustomerService;
+  private readonly spriteLoader: ISpriteLoader;
   private readonly i18n: ILocalizationService;
   private readonly bounceStartMs = new Map<string, number>();
 
@@ -32,6 +66,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     furnitureRepo: IFurnitureRepository,
     cookingService: ICookingService,
     customerService: ICustomerService,
+    spriteLoader: ISpriteLoader,
     i18n: ILocalizationService,
     eventBus: IEventBus,
   ) {
@@ -40,6 +75,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     this.furnitureRepo = furnitureRepo;
     this.cookingService = cookingService;
     this.customerService = customerService;
+    this.spriteLoader = spriteLoader;
     this.i18n = i18n;
 
     eventBus.on('vfx:bounce', ({ instanceId }) => {
@@ -97,7 +133,9 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     ctx.translate(center.x, center.y);
     ctx.scale(scale * bounce.sx * flipX, scale * bounce.sy);
     this.drawContactShadow(ctx, 29, 14, 5);
-    this.drawIsoChair(ctx, -20, -6, true, variant);
+    if (!this.drawTableChairSprite(ctx, -20, -6, true, item.colorVariant)) {
+      this.drawIsoChair(ctx, -20, -6, true, variant);
+    }
     ctx.restore();
   }
 
@@ -114,7 +152,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
 
     ctx.save();
     ctx.scale(flipX, 1);
-    this.drawTableSurfaceAndFrontChair(ctx, { x: 0, y: 0 }, item.instanceId, variant);
+    this.drawTableSurfaceAndFrontChair(ctx, { x: 0, y: 0 }, item.instanceId, variant, item.colorVariant);
     ctx.restore();
 
     this.drawTableOverlay(ctx, { x: 0, y: 0 }, item.instanceId, timeSec, flipX);
@@ -141,6 +179,8 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
 
     if (isCounter) {
       this.drawCounterBody(ctx, origin, item, isGhost);
+    } else if (this.tryDrawSprite(ctx, item)) {
+      // Rendered via preloaded transparent PNG sprite
     } else {
       ctx.save();
       ctx.scale(flipX, 1);
@@ -169,12 +209,39 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     return { sx: 1 + wave * 0.1, sy: 1 - wave * 0.08 };
   }
 
+  private tryDrawSprite(ctx: CanvasRenderingContext2D, item: PlacedFurniture, isThumb = false): boolean {
+    const sprite = this.spriteLoader.getTintedSprite(item.definitionId, item.colorVariant);
+    const layout = SPRITE_LAYOUTS[item.definitionId];
+    if (!sprite || !layout) return false;
+
+    const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+    const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+    if (sw <= 0 || sh <= 0) return false;
+
+    const drawW = layout.width;
+    const drawH = drawW * (sh / sw);
+    const mirror = !isThumb && (item.facing === FacingDirection.South || item.facing === FacingDirection.East);
+
+    ctx.save();
+    if (layout.shadowRx > 0) {
+      this.drawContactShadow(ctx, layout.shadowRx, layout.shadowRy, layout.bottomY - 4);
+    }
+    if (mirror) ctx.scale(-1, 1);
+    ctx.drawImage(sprite, -drawW * 0.5, layout.bottomY - drawH, drawW, drawH);
+    ctx.restore();
+    return true;
+  }
+
   private drawFurnitureGeometry(
     ctx: CanvasRenderingContext2D,
     origin: ScreenPoint,
     item: PlacedFurniture,
     timeSec: number,
   ): void {
+    if (this.tryDrawSprite(ctx, item, item.instanceId === '__thumb__')) {
+      return;
+    }
+
     switch (item.definitionId) {
       case 'espresso_machine':
         this.drawEspressoMachineBody(ctx, origin, item.instanceId, timeSec);
@@ -589,7 +656,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       ctx.fill();
     };
 
-    const drawSeg = (a: ScreenPoint, b: ScreenPoint, color = '#3a2a22', width = 1.4): void => {
+    const drawSeg = (a: ScreenPoint, b: ScreenPoint, color = '#4a2e1b', width = 1.4): void => {
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
       ctx.beginPath();
@@ -598,21 +665,21 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       ctx.stroke();
     };
 
-    // Cabinet base faces (exposed sides only; interior seams stay seamless)
+    // Harmonized honey-oak cabinet base faces matching Nano Banana wood palette
     if (!hasNextRow) {
-      fillPoly([pt(c0, r1, 0), pt(c1, r1, 0), pt(c1, r1, 27), pt(c0, r1, 27)], '#6ea8cf');
+      fillPoly([pt(c0, r1, 0), pt(c1, r1, 0), pt(c1, r1, 27), pt(c0, r1, 27)], '#c48f5a');
     }
     if (!hasNextCol) {
-      fillPoly([pt(c1, r0, 0), pt(c1, r1, 0), pt(c1, r1, 27), pt(c1, r0, 27)], '#4f8db8');
+      fillPoly([pt(c1, r0, 0), pt(c1, r1, 0), pt(c1, r1, 27), pt(c1, r0, 27)], '#9e6c3d');
     }
 
-    // Continuous oak countertop top & rims
-    fillPoly([pt(tc0, tr0, 31), pt(tc1, tr0, 31), pt(tc1, tr1, 31), pt(tc0, tr1, 31)], '#fffaf5');
+    // Continuous cream marble countertop & honey-oak edge rims
+    fillPoly([pt(tc0, tr0, 31), pt(tc1, tr0, 31), pt(tc1, tr1, 31), pt(tc0, tr1, 31)], '#fdf6eb');
     if (!hasNextRow) {
-      fillPoly([pt(tc0, tr1, 27), pt(tc1, tr1, 27), pt(tc1, tr1, 31), pt(tc0, tr1, 31)], '#d4a373');
+      fillPoly([pt(tc0, tr1, 27), pt(tc1, tr1, 27), pt(tc1, tr1, 31), pt(tc0, tr1, 31)], '#d8a573');
     }
     if (!hasNextCol) {
-      fillPoly([pt(tc1, tr0, 27), pt(tc1, tr1, 27), pt(tc1, tr1, 31), pt(tc1, tr0, 31)], '#b07d4f');
+      fillPoly([pt(tc1, tr0, 27), pt(tc1, tr1, 27), pt(tc1, tr1, 31), pt(tc1, tr0, 31)], '#b47d4a');
     }
 
     // Outer perimeter outlines strictly on non-joined edges
@@ -751,8 +818,10 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
   private drawTableBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, item: PlacedFurniture): void {
     const variant = this.resolveVariant(item.definitionId, item.colorVariant);
     this.drawContactShadow(ctx, 29, 14, 5);
-    this.drawIsoChair(ctx, center.x - 20, center.y - 6, true, variant);
-    this.drawTableSurfaceAndFrontChair(ctx, center, item.instanceId, variant);
+    if (!this.drawTableChairSprite(ctx, center.x - 20, center.y - 6, true, item.colorVariant)) {
+      this.drawIsoChair(ctx, center.x - 20, center.y - 6, true, variant);
+    }
+    this.drawTableSurfaceAndFrontChair(ctx, center, item.instanceId, variant, item.colorVariant);
   }
 
   private drawTableSurfaceAndFrontChair(
@@ -760,7 +829,21 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     center: ScreenPoint,
     instanceId: string,
     variant?: FurnitureColorVariant,
+    colorVariant?: string,
   ): void {
+    const tableSprite = this.spriteLoader.getTintedSprite('table_top', colorVariant);
+    if (tableSprite) {
+      const tw = tableSprite instanceof HTMLImageElement ? tableSprite.naturalWidth : tableSprite.width;
+      const th = tableSprite instanceof HTMLImageElement ? tableSprite.naturalHeight : tableSprite.height;
+      const drawW = 60;
+      const drawH = drawW * (th / Math.max(1, tw));
+      ctx.drawImage(tableSprite, center.x - drawW * 0.5, center.y + 13 - drawH, drawW, drawH);
+      if (!this.drawTableChairSprite(ctx, center.x + 20, center.y + 8, false, colorVariant)) {
+        this.drawIsoChair(ctx, center.x + 20, center.y + 8, false, variant);
+      }
+      return;
+    }
+
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y + 4 }, 22, 11, 3, '#a47549', '#784829', '#5c341a');
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y + 1 }, 12, 6, 18, '#8d5524', '#6f411a', '#593312');
 
@@ -781,7 +864,32 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       ctx.fill();
     }
 
-    this.drawIsoChair(ctx, center.x + 20, center.y + 8, false, variant);
+    if (!this.drawTableChairSprite(ctx, center.x + 20, center.y + 8, false, colorVariant)) {
+      this.drawIsoChair(ctx, center.x + 20, center.y + 8, false, variant);
+    }
+  }
+
+  private drawTableChairSprite(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    mirror: boolean,
+    colorVariant?: string,
+  ): boolean {
+    const chairSprite = this.spriteLoader.getTintedSprite('table_chair', colorVariant);
+    if (!chairSprite) return false;
+    const cw = chairSprite instanceof HTMLImageElement ? chairSprite.naturalWidth : chairSprite.width;
+    const ch = chairSprite instanceof HTMLImageElement ? chairSprite.naturalHeight : chairSprite.height;
+    if (cw <= 0 || ch <= 0) return false;
+
+    const drawW = 30;
+    const drawH = drawW * (ch / cw);
+    ctx.save();
+    ctx.translate(x, y + 11);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.drawImage(chairSprite, -drawW * 0.5, -drawH, drawW, drawH);
+    ctx.restore();
+    return true;
   }
 
   private drawIsoChair(
@@ -1202,18 +1310,18 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
   }
 
   private drawCheckeredRug(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
-    IsoDrawHelpers.drawDiamond(ctx, center, 76, 38, '#fef3c7', '#16a34a', 2.4);
-    const subW = 19;
-    const subH = 9.5;
+    IsoDrawHelpers.drawDiamond(ctx, center, 78, 39, '#fdf6eb', '#5e8f64', 2.2);
+    const subW = 19.5;
+    const subH = 9.75;
     for (let u = -1; u <= 1; u += 1) {
       for (let v = -1; v <= 1; v += 1) {
         if ((u + v) % 2 !== 0) continue;
         const cx = center.x + (u - v) * (subW * 0.5);
         const cy = center.y + (u + v) * (subH * 0.5);
-        IsoDrawHelpers.drawDiamond(ctx, { x: cx, y: cy }, subW, subH, '#4ade80');
+        IsoDrawHelpers.drawDiamond(ctx, { x: cx, y: cy }, subW, subH, '#84b889');
       }
     }
-    IsoDrawHelpers.drawDiamond(ctx, center, 76, 38, 'transparent', '#15803d', 2);
+    IsoDrawHelpers.drawDiamond(ctx, center, 78, 39, 'transparent', '#4a2e1b', 1.6);
   }
 
   private drawPlant(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {

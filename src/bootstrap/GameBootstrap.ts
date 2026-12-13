@@ -24,6 +24,7 @@ import { FurnitureRenderer } from '../rendering/FurnitureRenderer';
 import { IsometricHitTester } from '../rendering/IsometricHitTester';
 import { IsoTileRenderer } from '../rendering/IsoTileRenderer';
 import { ParticleSystem } from '../rendering/ParticleSystem';
+import { SpriteAssetLoader } from '../rendering/SpriteAssetLoader';
 import { AchievementService } from '../services/AchievementService';
 import { AvatarService } from '../services/AvatarService';
 import { BoosterService } from '../services/BoosterService';
@@ -246,6 +247,7 @@ export class GameBootstrap {
     const camera = new CameraController();
     const hitTester = new IsometricHitTester(gridMap, projector, furnitureRepo, cooking, customers);
     const particles = new ParticleSystem(projector, eventBus);
+    const spriteLoader = new SpriteAssetLoader(eventBus);
     const exteriorRenderer = new ExteriorRenderer(gridMap, projector, branchService);
     const tileRenderer = new IsoTileRenderer(
       gridMap,
@@ -255,9 +257,19 @@ export class GameBootstrap {
       theme,
       wallDecor,
       cafeStatus,
+      spriteLoader,
       i18n,
     );
-    const furnitureRenderer = new FurnitureRenderer(projector, gridMap, furnitureRepo, cooking, customers, i18n, eventBus);
+    const furnitureRenderer = new FurnitureRenderer(
+      projector,
+      gridMap,
+      furnitureRepo,
+      cooking,
+      customers,
+      spriteLoader,
+      i18n,
+      eventBus,
+    );
     const characterRenderer = new CharacterRenderer(projector, avatar, avatarRepo, cooking, rushHour, chefActor);
     const sceneRenderer = new CafeSceneRenderer(
       canvas,
@@ -340,6 +352,7 @@ export class GameBootstrap {
       theme,
       wallDecorRepo,
       wallDecor,
+      spriteLoader,
       reputation,
       economy,
       i18n,
