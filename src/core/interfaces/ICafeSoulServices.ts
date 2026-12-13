@@ -32,8 +32,11 @@ export interface ICafeStatusService {
 
 export interface ICafeReputationService extends IUpdatable {
   readonly popularity: number;
+  readonly starRating: number;
+  readonly starTier: 1 | 2 | 3 | 4 | 5;
   readonly comboCount: number;
   readonly distinctDecorCount: number;
+  getStarTipBonusPct(): number;
   getPatienceBonusSeconds(): number;
   getAmbianceTipBonusPct(): number;
   getTotalTipMultiplier(): number;
@@ -83,11 +86,17 @@ export interface IFeatureUnlockService {
   hydrate(unlocked: UnlockableFeatureId[] | undefined): void;
 }
 
+export interface CoachTipStep {
+  readonly icon: string;
+  readonly labelKey: string;
+}
+
 export interface CoachTipCard {
   readonly id: string;
   readonly icon: string;
   readonly titleKey: string;
   readonly bodyKey: string;
+  readonly steps: readonly CoachTipStep[];
 }
 
 export interface ITipCoachService {

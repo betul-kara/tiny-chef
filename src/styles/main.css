@@ -136,24 +136,50 @@ body {
   transform: translateY(-1px);
 }
 
+.status-pill-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .status-pill.has-tutorial-arrow,
 .status-pill.is-tutorial-spotlight {
   position: relative;
-  box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.9), 0 0 18px rgba(245, 158, 11, 0.7), var(--shadow-soft);
-  animation: pulse-cta 0.95s infinite;
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.92), 0 0 20px rgba(245, 158, 11, 0.78), var(--shadow-soft);
+  animation: pulse-cta 0.9s infinite;
 }
 
-.status-pill.has-tutorial-arrow::after {
-  content: '⬆️';
+.open-cafe-arrow {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
-  font-size: 20px;
-  line-height: 1;
-  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
-  animation: tutorial-bob 0.7s ease-in-out infinite alternate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
   pointer-events: none;
+  z-index: 30;
+  animation: tutorial-bob 0.65s ease-in-out infinite alternate;
+}
+
+.open-arrow-chevron {
+  font-size: 18px;
+  line-height: 0.85;
+  color: #f59e0b;
+  text-shadow: 0 2px 0 #78350f, 0 0 8px rgba(251, 191, 36, 0.85);
+}
+
+#open-cafe-arrow-label {
+  background: linear-gradient(180deg, #fef3c7, #fde68a);
+  color: #78350f;
+  border: 2.5px solid #d97706;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(120, 53, 15, 0.3);
 }
 
 @keyframes tutorial-bob {
@@ -161,7 +187,7 @@ body {
     transform: translateX(-50%) translateY(0);
   }
   to {
-    transform: translateX(-50%) translateY(6px);
+    transform: translateX(-50%) translateY(7px);
   }
 }
 
@@ -197,6 +223,12 @@ body {
   max-width: 155px;
 }
 
+.popularity-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .popularity-pill {
   display: flex;
   align-items: center;
@@ -210,6 +242,94 @@ body {
   color: #78350f;
   box-shadow: var(--shadow-soft);
   white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.popularity-pill:hover {
+  transform: translateY(-1px);
+}
+
+.popularity-pill.is-five-star {
+  background: linear-gradient(180deg, #fef08a, #facc15);
+  border-color: #b45309;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.75), var(--shadow-soft);
+}
+
+.star-rating-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 235px;
+  background: linear-gradient(180deg, #fffdf7, #fef3c7);
+  border: 2.5px solid #d97706;
+  border-radius: 15px;
+  padding: 10px 12px;
+  box-shadow: 0 10px 26px rgba(42, 26, 14, 0.28);
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--wood-dark);
+}
+
+.star-pop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.star-pop-header span {
+  font-size: 10.5px;
+  color: #b45309;
+}
+
+.star-pop-track {
+  width: 100%;
+  height: 7px;
+  background: #ead9c6;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.star-pop-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #facc15);
+  transition: width 0.25s ease;
+}
+
+.star-pop-perks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.star-perk-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7c583a;
+  background: rgba(255, 255, 255, 0.65);
+  border-radius: 8px;
+  padding: 3px 7px;
+}
+
+.star-perk-row.is-earned {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.star-pop-ambiance {
+  font-size: 11px;
+  font-weight: 800;
+  color: #065f46;
+  text-align: center;
+  padding-top: 2px;
+  border-top: 1px dashed #e2c7a4;
 }
 
 .combo-badge {
@@ -545,20 +665,20 @@ body {
   display: none;
 }
 
-/* Contextual Non-Intrusive Chef Rule Coach Card */
+/* Royal-Match-Style Contextual Visual Icon-Flow Coach Card */
 .coach-card {
   position: fixed;
   bottom: 16px;
   left: 16px;
-  width: min(295px, calc(100vw - 32px));
+  width: min(332px, calc(100vw - 32px));
   background: linear-gradient(180deg, #fffdf7, #fef3c7);
   border: 2.5px solid #d97706;
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 10px 12px;
-  box-shadow: 0 10px 26px rgba(42, 26, 14, 0.28);
+  box-shadow: 0 12px 28px rgba(42, 26, 14, 0.3);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
   z-index: 18;
   color: var(--wood-dark);
 }
@@ -574,27 +694,70 @@ body {
 }
 
 .coach-icon {
-  font-size: 18px;
+  font-size: 17px;
 }
 
 .coach-tag {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 900;
   text-transform: uppercase;
   letter-spacing: 0.4px;
   color: #b45309;
+  background: #fde68a;
+  border-radius: 999px;
+  padding: 1px 7px;
 }
 
 .coach-title {
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 12.5px;
+  font-weight: 900;
+  margin-left: 2px;
 }
 
-.coach-body {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.35;
+.coach-flow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid #ead4b5;
+  border-radius: 13px;
+  padding: 8px 8px;
+}
+
+.coach-flow-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.coach-flow-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #fffbeb, #fde68a);
+  border: 2px solid #d97706;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 3px 6px rgba(120, 53, 15, 0.14);
+}
+
+.coach-flow-label {
+  font-size: 10.5px;
+  font-weight: 800;
   color: #5c3a21;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.coach-flow-arrow {
+  flex-shrink: 0;
+  margin-bottom: 12px;
 }
 
 .coach-dismiss-btn {
@@ -603,7 +766,7 @@ body {
   color: #ffffff;
   border: 1.5px solid #15803d;
   border-radius: 9px;
-  padding: 4px 12px;
+  padding: 4px 13px;
   font-size: 11.5px;
   font-weight: 800;
   cursor: pointer;
@@ -2237,4 +2400,118 @@ dialog.welcome-dialog {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Visual Level-Up & Unlock Celebration Modal */
+.levelup-dialog {
+  width: min(460px, 92vw);
+  text-align: center;
+  background: linear-gradient(180deg, #fffef7, #fef3c7);
+  border-color: #d97706;
+}
+
+.levelup-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.levelup-star-badge {
+  display: inline-block;
+  background: linear-gradient(180deg, #fde047, #f59e0b);
+  color: #451a03;
+  border: 3px solid #92400e;
+  border-radius: 999px;
+  padding: 6px 20px;
+  font-size: 20px;
+  font-weight: 900;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.45);
+}
+
+.levelup-hero h1 {
+  margin: 2px 0 0;
+  font-size: 22px;
+  color: #78350f;
+}
+
+.levelup-gem-pill {
+  background: linear-gradient(180deg, #dbeafe, #bfdbfe);
+  color: #1e40af;
+  border: 2px solid #2563eb;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.levelup-section-title {
+  margin: 10px 0 6px;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #92400e;
+}
+
+.levelup-recipes-grid,
+.levelup-features-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.levelup-recipe-card,
+.levelup-feature-chip {
+  background: #ffffff;
+  border: 2px solid #d97706;
+  border-radius: 14px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 118px;
+  box-shadow: 0 4px 12px rgba(120, 53, 15, 0.12);
+}
+
+.levelup-recipe-canvas {
+  width: 56px;
+  height: 48px;
+  display: block;
+}
+
+.levelup-recipe-card strong,
+.levelup-feature-chip strong {
+  font-size: 12px;
+  color: var(--wood-dark);
+}
+
+.levelup-station-pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffedd5;
+  color: #9a3412;
+  border: 1px solid #fdba74;
+}
+
+.levelup-station-pill.is-ready {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+
+.levelup-feat-icon {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.levelup-ok-btn {
+  margin-top: 12px;
+  width: 100%;
 }

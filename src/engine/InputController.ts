@@ -1,5 +1,6 @@
 import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
+import { IExpansionService } from '../core/interfaces/IFeatureServices';
 import { IWallDecorService } from '../core/interfaces/IWallDecor';
 import { IBuildService, ICameraController, IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
@@ -20,6 +21,7 @@ export class InputController {
   private readonly cookingService: ICookingService;
   private readonly chefActor: IChefActorService;
   private readonly wallDecor: IWallDecorService;
+  private readonly expansion: IExpansionService;
   private readonly renderer: CafeSceneRenderer;
   private readonly tileRenderer: IsoTileRenderer;
   private readonly camera: ICameraController;
@@ -38,6 +40,7 @@ export class InputController {
     cookingService: ICookingService,
     chefActor: IChefActorService,
     wallDecor: IWallDecorService,
+    expansion: IExpansionService,
     renderer: CafeSceneRenderer,
     tileRenderer: IsoTileRenderer,
     camera: ICameraController,
@@ -50,6 +53,7 @@ export class InputController {
     this.cookingService = cookingService;
     this.chefActor = chefActor;
     this.wallDecor = wallDecor;
+    this.expansion = expansion;
     this.renderer = renderer;
     this.tileRenderer = tileRenderer;
     this.camera = camera;
@@ -118,6 +122,11 @@ export class InputController {
     this.buildService.updateHoverTile(hovered);
 
     if (!this.buildService.isBuildMode) {
+      if (this.renderer.isPointInsideExpandSign(x, y)) {
+        this.renderer.setHoveredFurnitureId(null);
+        this.canvas.style.cursor = 'pointer';
+        return;
+      }
       const hitStation = this.hitTester.pickFurnitureAtScreen(x, y, false);
       const hitCustomer = this.hitTester.pickWaitingOrSeatedCustomerTable(x, y);
       const targetId = hitStation?.instanceId ?? hitCustomer?.tableId ?? null;
@@ -226,6 +235,11 @@ export class InputController {
   }
 
   private handleGameplayClick(screenX: number, screenY: number): void {
+    if (this.renderer.isPointInsideExpandSign(screenX, screenY)) {
+      this.expansion.tryExpand();
+      return;
+    }
+
     const hitStation = this.hitTester.pickFurnitureAtScreen(screenX, screenY, false);
     const hitCustomer = this.hitTester.pickWaitingOrSeatedCustomerTable(screenX, screenY);
 

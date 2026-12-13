@@ -26,6 +26,7 @@ import { IWallDecorService } from '../core/interfaces/IWallDecor';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
+import { TableSeatLayout } from '../rendering/TableSeatLayout';
 
 /**
  * Coordinates initial cafe layout seeding, legacy migration, auto-saving, and state hydration.
@@ -150,7 +151,11 @@ export class GameStateCoordinator {
       this.createItem('oven_1', 'bakery_oven', FurnitureCategory.Stove, 2, 0, FacingDirection.West),
       this.createItem('counter_1', 'counter', FurnitureCategory.Counter, 3, 0, FacingDirection.West),
       this.createItem('table_1', 'table', FurnitureCategory.Table, 2, 3, FacingDirection.West),
+      this.createItem('chair_1', 'dining_chair', FurnitureCategory.Chair, 2, 2, FacingDirection.West),
+      this.createItem('chair_2', 'dining_chair', FurnitureCategory.Chair, 2, 4, FacingDirection.North),
       this.createItem('table_2', 'table', FurnitureCategory.Table, 4, 3, FacingDirection.West),
+      this.createItem('chair_3', 'dining_chair', FurnitureCategory.Chair, 4, 2, FacingDirection.West),
+      this.createItem('chair_4', 'dining_chair', FurnitureCategory.Chair, 4, 4, FacingDirection.North),
       this.createItem('rug_1', 'rug', FurnitureCategory.Decor, 3, 3),
       this.createItem('plant_1', 'plant', FurnitureCategory.Decor, 5, 0, FacingDirection.West),
     ];
@@ -174,6 +179,7 @@ export class GameStateCoordinator {
       this.registerPlacedItem(hydrated);
     }
     this.relocateIfBlockingEntrance();
+    TableSeatLayout.migrateLegacyTablesWithoutChairs(this.gridMap);
     this.economy.hydrate(saved.economy);
     this.missions.hydrate(saved.missions);
     this.staff.hydrate(saved.staff);

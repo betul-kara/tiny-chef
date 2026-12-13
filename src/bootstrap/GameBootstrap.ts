@@ -60,6 +60,7 @@ import { CityMapModalPresenter } from '../ui/CityMapModalPresenter';
 import { CounterModalPresenter } from '../ui/CounterModalPresenter';
 import { GuideModalPresenter } from '../ui/GuideModalPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
+import { LevelUpModalPresenter } from '../ui/LevelUpModalPresenter';
 import { MenuModalPresenter } from '../ui/MenuModalPresenter';
 import { RecipeModalPresenter } from '../ui/RecipeModalPresenter';
 import { RetentionModalPresenter } from '../ui/RetentionModalPresenter';
@@ -282,6 +283,8 @@ export class GameBootstrap {
       staff,
       chefActor,
       cafeStatus,
+      expansion,
+      featureUnlocks,
       camera,
       i18n,
       exteriorRenderer,
@@ -300,6 +303,7 @@ export class GameBootstrap {
       cooking,
       chefActor,
       wallDecor,
+      expansion,
       sceneRenderer,
       tileRenderer,
       camera,
@@ -312,7 +316,6 @@ export class GameBootstrap {
       missions,
       staff,
       cooking,
-      recipeRepo,
       customers,
       chefActor,
       buildService,
@@ -371,15 +374,25 @@ export class GameBootstrap {
       eventBus,
     ).init();
     new TipCoachPresenter(tipCoach, audio, i18n, eventBus).init();
+    const levelUpModal = new LevelUpModalPresenter(
+      recipeRepo,
+      cooking,
+      expansion,
+      audio,
+      platform,
+      i18n,
+      eventBus,
+    );
+    levelUpModal.init();
     new ToastPresenter(eventBus).init();
     new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
 
-    // 8. Start simulation loop (pauses cleanly while decorating, styling Chef, or viewing City Map)
+    // 8. Start simulation loop (pauses cleanly while decorating, styling Chef, viewing City Map, or celebrating Level-Up)
     const loop = new GameLoop(
       [cooking, customers, staff, chefActor, rushHour, boosters, reputation, branchService],
       [particles, hud, cityMapModal],
       () => sceneRenderer.render(),
-      () => buildService.isBuildMode || avatarModal.isOpen || cityMapModal.isOpen,
+      () => buildService.isBuildMode || avatarModal.isOpen || cityMapModal.isOpen || levelUpModal.isOpen,
     );
     loop.start();
     return loop;

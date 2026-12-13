@@ -7,6 +7,8 @@ const ITEM_SPRITE_IDS: readonly string[] = [
   'stove',
   'table_top',
   'table_chair',
+  'table_chair_back',
+  'counter_corner_decor',
   'pastry_display',
   'coffee_cart',
   'armchair',
@@ -43,6 +45,17 @@ interface HueTintRule {
   readonly targets: Readonly<Record<string, { readonly targetHue: number; readonly satScale: number; readonly lumShift: number }>>;
 }
 
+const BISTRO_CRIMSON_TINT_RULE: HueTintRule = {
+  defaultVariantId: 'classic_crimson',
+  sourceFilter: (h, s, l) => (h >= 325 || h <= 16) && s > 0.24 && l > 0.22 && l < 0.78,
+  targets: {
+    mint_cream: { targetHue: 154, satScale: 0.9, lumShift: 0.04 },
+    royal_navy: { targetHue: 218, satScale: 0.95, lumShift: -0.03 },
+    butter_cream: { targetHue: 40, satScale: 1.12, lumShift: 0.08 },
+    rose_blush: { targetHue: 334, satScale: 0.9, lumShift: 0.06 },
+  },
+};
+
 const TINT_RULES: Readonly<Record<string, HueTintRule>> = {
   armchair: {
     defaultVariantId: 'rose_blush',
@@ -62,26 +75,9 @@ const TINT_RULES: Readonly<Record<string, HueTintRule>> = {
       slate_denim: { targetHue: 218, satScale: 1.1, lumShift: -0.02 },
     },
   },
-  table_top: {
-    defaultVariantId: 'classic_crimson',
-    sourceFilter: (h, s, l) => (h >= 325 || h <= 16) && s > 0.24 && l > 0.22 && l < 0.78,
-    targets: {
-      mint_cream: { targetHue: 154, satScale: 0.9, lumShift: 0.04 },
-      royal_navy: { targetHue: 218, satScale: 0.95, lumShift: -0.03 },
-      butter_cream: { targetHue: 40, satScale: 1.12, lumShift: 0.08 },
-      rose_blush: { targetHue: 334, satScale: 0.9, lumShift: 0.06 },
-    },
-  },
-  table_chair: {
-    defaultVariantId: 'classic_crimson',
-    sourceFilter: (h, s, l) => (h >= 325 || h <= 16) && s > 0.24 && l > 0.22 && l < 0.78,
-    targets: {
-      mint_cream: { targetHue: 154, satScale: 0.9, lumShift: 0.04 },
-      royal_navy: { targetHue: 218, satScale: 0.95, lumShift: -0.03 },
-      butter_cream: { targetHue: 40, satScale: 1.12, lumShift: 0.08 },
-      rose_blush: { targetHue: 334, satScale: 0.9, lumShift: 0.06 },
-    },
-  },
+  table_top: BISTRO_CRIMSON_TINT_RULE,
+  table_chair: BISTRO_CRIMSON_TINT_RULE,
+  table_chair_back: BISTRO_CRIMSON_TINT_RULE,
 };
 
 /**

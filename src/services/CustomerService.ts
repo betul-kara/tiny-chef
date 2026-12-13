@@ -11,9 +11,9 @@ import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICounterStorage, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { CustomerState } from '../core/types/GameEnums';
-import { GridPoint } from '../core/types/GridPoint';
 import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
 import { TableEntity } from '../entities/TableEntity';
+import { LinkedChairSlot, TableSeatLayout } from '../rendering/TableSeatLayout';
 
 const FRESH_TIP_MULTIPLIER = 1.25;
 const GUEST_NAMES: readonly string[] = [
@@ -289,11 +289,8 @@ export class CustomerService implements ICustomerService {
     const tableItem = this.gridMap.getFurnitureById(openTable.furnitureId);
     if (!tableItem) return;
 
-    const seatTile = this.gridMap.getAdjacentWalkableTile(tableItem.position);
-    if (!seatTile) return;
-
-    const path = this.pathfinder.findPath(this.gridMap.entranceTile, seatTile);
-    if (path.length === 0) return;
+    const linkedChairs = TableSeatLayout.findLinkedChairsForTable(this.gridMap, tableItem.position);
+    if (linkedChairs.length === 0) return;
 
     const isTutorialGuest = this.cafeStatus.servedEverCount === 0 && this.customers.size === 0;
     const hasVipSeated = Array.from(this.customers.values()).some((c) => c.isVip);
@@ -303,16 +300,19 @@ export class CustomerService implements ICustomerService {
       this.cafeStatus.servedEverCount >= 4 &&
       Math.random() < this.reputation.getVipChance();
 
-    const partySize = isTutorialGuest || isVip ? 1 : Math.random() < 0.45 ? 2 : 1;
-    const seatsToFill: readonly (0 | 1)[] = partySize === 2 ? [0, 1] : [isTutorialGuest ? 0 : Math.random() < 0.5 ? 0 : 1];
-    const usedWalkTiles = new Set<string>();
+    const partySize =
+      linkedChairs.length >= 2 && !isTutorialGuest && !isVip && Math.random() < 0.45 ? 2 : 1;
+    const chosenSlots: readonly LinkedChairSlot[] =
+      partySize === 2
+        ? [linkedChairs[0], linkedChairs[1]]
+        : [isTutorialGuest || linkedChairs.length === 1 ? linkedChairs[0] : linkedChairs[Math.floor(Math.random() * linkedChairs.length)]];
 
-    for (let idx = 0; idx < seatsToFill.length; idx += 1) {
-      const seatIndex = seatsToFill[idx];
-      const walkTarget = this.findAvailableSeatTile(tableItem.position, usedWalkTiles) ?? seatTile;
-      usedWalkTiles.add(walkTarget.toKey());
+    for (let idx = 0; idx < chosenSlots.length; idx += 1) {
+      const slot = chosenSlots[idx];
+      const walkTarget = slot.chair.position;
+      if (!this.gridMap.isWalkable(walkTarget)) continue;
       const memberPath = this.pathfinder.findPath(this.gridMap.entranceTile, walkTarget);
-      if (memberPath.length === 0) continue;
+      if (memberPath.length === 0 && !this.gridMap.entranceTile.equals(walkTarget)) continue;
 
       const desiredRecipeId = this.pickDesiredRecipeId(isTutorialGuest && idx === 0, assignedRecipes);
       const appearance =
@@ -331,11 +331,11 @@ export class CustomerService implements ICustomerService {
         isTutorialGuest,
         isVip && idx === 0,
         this.reputation.getCustomerPatienceSeconds(),
-        seatIndex,
+        slot.seatIndex,
         idx * 0.55,
       );
       customer.mover.setPath(memberPath);
-      openTable.reserveSeat(seatIndex, id);
+      openTable.reserveSeat(slot.seatIndex, id);
       this.customers.set(id, customer);
     }
   }
@@ -440,25 +440,27 @@ export class CustomerService implements ICustomerService {
 
   private findAvailableTable(): TableEntity | undefined {
     for (const table of this.tables.values()) {
-      if (table.isAvailableForGuest) return table;
+      if (!table.isAvailableForGuest) continue;
+      const item = this.gridMap.getFurnitureById(table.furnitureId);
+      if (item && TableSeatLayout.findLinkedChairsForTable(this.gridMap, item.position).length > 0) {
+        return table;
+      }
     }
     return undefined;
   }
 
   private reconcileAfterLayoutChange(): void {
-    const usedSeatKeys = new Set<string>();
-
     for (const customer of Array.from(this.customers.values())) {
       if (customer.state === CustomerState.WaitingForFood || customer.state === CustomerState.Eating) {
         const tableItem = this.gridMap.getFurnitureById(customer.tableId);
-        const seatTile = tableItem ? this.findAvailableSeatTile(tableItem.position, usedSeatKeys) : undefined;
-        if (!seatTile) {
+        const slots = tableItem ? TableSeatLayout.findLinkedChairsForTable(this.gridMap, tableItem.position) : [];
+        const matchedSlot = slots.find((s) => s.seatIndex === customer.seatIndex);
+        if (!matchedSlot || !this.gridMap.isWalkable(matchedSlot.chair.position)) {
           this.tables.get(customer.tableId)?.vacateSeatClean(customer.seatIndex);
           this.customers.delete(customer.id);
           continue;
         }
-        usedSeatKeys.add(seatTile.toKey());
-        customer.mover.teleport(seatTile);
+        customer.mover.teleport(matchedSlot.chair.position);
         continue;
       }
 
@@ -467,13 +469,14 @@ export class CustomerService implements ICustomerService {
           customer.mover.teleport(this.gridMap.findNearestWalkableTile(customer.mover.currentGridPoint));
         }
         const tableItem = this.gridMap.getFurnitureById(customer.tableId);
-        const seatTile = tableItem ? this.findAvailableSeatTile(tableItem.position, usedSeatKeys) : undefined;
-        if (!seatTile) {
+        const slots = tableItem ? TableSeatLayout.findLinkedChairsForTable(this.gridMap, tableItem.position) : [];
+        const matchedSlot = slots.find((s) => s.seatIndex === customer.seatIndex);
+        const seatTile = matchedSlot?.chair.position;
+        if (!seatTile || !this.gridMap.isWalkable(seatTile)) {
           this.tables.get(customer.tableId)?.vacateSeatClean(customer.seatIndex);
           this.customers.delete(customer.id);
           continue;
         }
-        usedSeatKeys.add(seatTile.toKey());
         if (customer.mover.currentGridPoint.equals(seatTile)) {
           customer.mover.clearPath();
           customer.startWaiting();
@@ -501,25 +504,6 @@ export class CustomerService implements ICustomerService {
         }
       }
     }
-  }
-
-  private findAvailableSeatTile(
-    tablePos: GridPoint,
-    usedSeatKeys: Set<string>,
-  ): GridPoint | undefined {
-    const offsets: readonly [number, number][] = [
-      [0, 1],
-      [1, 0],
-      [0, -1],
-      [-1, 0],
-    ];
-    for (const [dc, dr] of offsets) {
-      const candidate = tablePos.offset(dc, dr);
-      if (this.gridMap.isWalkable(candidate) && !usedSeatKeys.has(candidate.toKey())) {
-        return candidate;
-      }
-    }
-    return this.gridMap.getAdjacentWalkableTile(tablePos);
   }
 
   /**

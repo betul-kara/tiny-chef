@@ -31,16 +31,25 @@
           <strong id="hud-gems">3</strong>
         </div>
 
-        <button id="btn-cafe-status" type="button" class="status-pill is-open">🟢 OPEN</button>
+        <div class="status-pill-wrap">
+          <button id="btn-cafe-status" type="button" class="status-pill is-open">🟢 OPEN</button>
+          <div id="open-cafe-arrow" class="open-cafe-arrow" hidden>
+            <span class="open-arrow-chevron">▲</span>
+            <span id="open-cafe-arrow-label"></span>
+          </div>
+        </div>
       </div>
 
       <div class="hud-center-group">
         <button id="btn-cafe-name" type="button" class="cafe-nameplate" aria-label="Rename Cafe">
           <span class="nameplate-text">☕ Tiny Chef</span><span class="nameplate-edit">✏️</span>
         </button>
-        <div id="hud-popularity" class="popularity-pill" title="Cafe Popularity">
-          <span id="hud-pop-value">👍 50</span>
-          <span id="hud-combo-badge" class="combo-badge" hidden>🔥 x2</span>
+        <div class="popularity-wrap">
+          <button id="hud-popularity" type="button" class="popularity-pill" title="Cafe Star Rating">
+            <span id="hud-pop-value">⭐ 2.8</span>
+            <span id="hud-combo-badge" class="combo-badge" hidden>🔥 x2</span>
+          </button>
+          <div id="star-rating-popover" class="star-rating-popover" hidden></div>
         </div>
         <button id="btn-city-map" type="button" class="city-map-pill" aria-label="City Map">
           🗺️ ☕ City Map
@@ -117,14 +126,14 @@
       <span id="hint-text" class="hint-text"></span>
     </div>
 
-    <!-- Non-Intrusive Contextual Chef Rule Coach Card -->
+    <!-- Non-Intrusive Contextual Chef Rule Coach Card (Visual Icon-Flow) -->
     <aside id="coach-card" class="coach-card" hidden aria-live="polite">
       <div class="coach-head">
         <span id="coach-icon" class="coach-icon">💡</span>
         <span id="coach-tag" class="coach-tag">Chef Tip</span>
+        <strong id="coach-title" class="coach-title"></strong>
       </div>
-      <strong id="coach-title" class="coach-title"></strong>
-      <p id="coach-body" class="coach-body"></p>
+      <div id="coach-flow" class="coach-flow"></div>
       <button id="btn-coach-dismiss" type="button" class="coach-dismiss-btn">Got it ✓</button>
     </aside>
 
@@ -372,6 +381,20 @@
       </div>
       <div id="city-collect-banner" class="city-collect-banner" hidden></div>
       <div id="city-branch-list" class="city-branch-list"></div>
+    </dialog>
+
+    <!-- Visual Level-Up & Unlock Celebration Modal -->
+    <dialog id="levelup-dialog" class="game-dialog levelup-dialog" closedby="any" aria-labelledby="levelup-title">
+      <div class="levelup-hero">
+        <span id="levelup-star-badge" class="levelup-star-badge">⭐ Lv. 2</span>
+        <h1 id="levelup-title">Level Up!</h1>
+        <span id="levelup-gem-pill" class="levelup-gem-pill">+1 💎</span>
+      </div>
+      <h2 id="levelup-recipes-heading" class="levelup-section-title" hidden></h2>
+      <div id="levelup-recipes-grid" class="levelup-recipes-grid" hidden></div>
+      <h2 id="levelup-features-heading" class="levelup-section-title" hidden></h2>
+      <div id="levelup-features-grid" class="levelup-features-grid" hidden></div>
+      <button id="btn-levelup-ok" type="button" class="daily-claim-btn levelup-ok-btn">🎉 Awesome!</button>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

@@ -78,7 +78,7 @@ export class CharacterRenderer {
     timeSec: number,
     overrideScreenPos?: ScreenPoint,
     bubbleOffsetX = 0,
-    seatFacing?: { seatIndex: 0 | 1; flipX: 1 | -1 },
+    seatFacing?: { isBackView: boolean; peekDir: 1 | -1 },
   ): void {
     const pos =
       overrideScreenPos ??
@@ -100,10 +100,10 @@ export class CharacterRenderer {
       ctx.stroke();
     }
 
-    if (isSeated && seatFacing?.seatIndex === 1) {
-      this.drawSeatedBackBody(ctx, { x: 0, y: 0 }, customer.appearance, seatFacing.flipX);
+    if (isSeated && seatFacing?.isBackView) {
+      this.drawSeatedBackBody(ctx, { x: 0, y: 0 }, customer.appearance, seatFacing.peekDir);
     } else {
-      const gazeShiftX = isSeated && seatFacing ? seatFacing.flipX * 2.2 : 0;
+      const gazeShiftX = isSeated && seatFacing ? seatFacing.peekDir * 2.2 : 0;
       this.drawCartoonBody(ctx, { x: 0, y: 0 }, customer.appearance, isEating, !isSeated, gazeShiftX);
     }
 
@@ -255,7 +255,7 @@ export class CharacterRenderer {
     ctx: CanvasRenderingContext2D,
     base: ScreenPoint,
     look: CharacterAppearance,
-    tableFlipX: 1 | -1,
+    peekDir: 1 | -1,
   ): void {
     // Compact seated shirt back
     ctx.fillStyle = look.shirtColor;
@@ -270,8 +270,7 @@ export class CharacterRenderer {
     ctx.fillStyle = look.skinColor;
     ctx.fillRect(base.x - 3, base.y - 24, 6, 4);
 
-    // 3/4 back head: slight cheek profile toward the table (-tableFlipX), full rounded back hair toward camera
-    const peekDir = -tableFlipX;
+    // 3/4 back head: slight cheek profile toward the table (peekDir), full rounded back hair toward camera
     ctx.fillStyle = look.skinColor;
     ctx.strokeStyle = '#3a2a22';
     ctx.lineWidth = 1.8;

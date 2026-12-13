@@ -73,14 +73,19 @@ export class GridMap implements IGridMap {
   }
 
   public getFurnitureAt(point: GridPoint): PlacedFurniture | undefined {
+    let chairMatch: PlacedFurniture | undefined;
     let rugMatch: PlacedFurniture | undefined;
     for (const item of this.furnitureById.values()) {
       if (!item.position.equals(point)) continue;
       const def = this.furnitureRepo.getById(item.definitionId);
       if (def && !def.walkable) return item;
-      rugMatch = item;
+      if (item.category === FurnitureCategory.Chair) {
+        chairMatch = item;
+      } else {
+        rugMatch = item;
+      }
     }
-    return rugMatch;
+    return chairMatch ?? rugMatch;
   }
 
   public getFurnitureById(instanceId: string): PlacedFurniture | undefined {

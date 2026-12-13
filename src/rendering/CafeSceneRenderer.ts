@@ -1,4 +1,5 @@
-import { ICafeStatusService, IChefActorService } from '../core/interfaces/ICafeSoulServices';
+import { ICafeStatusService, IChefActorService, IFeatureUnlockService } from '../core/interfaces/ICafeSoulServices';
+import { IExpansionService } from '../core/interfaces/IFeatureServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import {
@@ -8,7 +9,7 @@ import {
 } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
-import { StoveState } from '../core/types/GameEnums';
+import { FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
 import { IsometricProjector } from '../engine/IsometricProjector';
 import { CharacterRenderer } from './CharacterRenderer';
@@ -39,6 +40,8 @@ export class CafeSceneRenderer {
   private readonly staffService: IStaffService;
   private readonly chefActor: IChefActorService;
   private readonly cafeStatus: ICafeStatusService;
+  private readonly expansion: IExpansionService;
+  private readonly featureUnlocks: IFeatureUnlockService;
   private readonly camera: ICameraController;
   private readonly i18n: ILocalizationService;
   private readonly exteriorRenderer: ExteriorRenderer;
@@ -50,6 +53,7 @@ export class CafeSceneRenderer {
   private hoveredTile: GridPoint | null = null;
   private hoveredFurnitureId: string | null = null;
   private elapsedSec = 0;
+  private lastExpandSignBounds: { x: number; y: number; w: number; h: number } | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -62,6 +66,8 @@ export class CafeSceneRenderer {
     staffService: IStaffService,
     chefActor: IChefActorService,
     cafeStatus: ICafeStatusService,
+    expansion: IExpansionService,
+    featureUnlocks: IFeatureUnlockService,
     camera: ICameraController,
     i18n: ILocalizationService,
     exteriorRenderer: ExteriorRenderer,
@@ -84,6 +90,8 @@ export class CafeSceneRenderer {
     this.staffService = staffService;
     this.chefActor = chefActor;
     this.cafeStatus = cafeStatus;
+    this.expansion = expansion;
+    this.featureUnlocks = featureUnlocks;
     this.camera = camera;
     this.i18n = i18n;
     this.exteriorRenderer = exteriorRenderer;
@@ -115,6 +123,12 @@ export class CafeSceneRenderer {
     this.updateCameraScaleAndOrigin(width, height);
   }
 
+  public isPointInsideExpandSign(screenX: number, screenY: number): boolean {
+    const b = this.lastExpandSignBounds;
+    if (!b) return false;
+    return screenX >= b.x && screenX <= b.x + b.w && screenY >= b.y && screenY <= b.y + b.h;
+  }
+
   public render(): void {
     this.elapsedSec = performance.now() / 1000;
     const width = window.innerWidth;
@@ -130,8 +144,68 @@ export class CafeSceneRenderer {
     this.exteriorRenderer.renderForeground(this.ctx, width, this.elapsedSec);
     this.renderChefTaskQueue();
     this.renderGrandOpeningArrow();
+    this.renderWallEdgeExpandSign();
     this.renderBuildGhost();
     this.particles.render(this.ctx);
+  }
+
+  private renderWallEdgeExpandSign(): void {
+    this.lastExpandSignBounds = null;
+    if (this.buildService.isBuildMode || !this.featureUnlocks.isUnlocked('build') || !this.expansion.canExpand()) {
+      return;
+    }
+
+    const next = this.expansion.getNextTier();
+    if (!next) return;
+
+    const scale = this.projector.tileWidth / 96;
+    const rowAnchor = Math.max(1.8, Math.min(this.gridMap.rows - 1.2, this.gridMap.rows * 0.54));
+    const anchor = this.projector.gridToScreen(this.gridMap.cols + 0.58, rowAnchor);
+    const bob = Math.sin(this.elapsedSec * 4.5) * 4 * scale;
+    const cx = anchor.x;
+    const cy = anchor.y - 18 * scale + bob;
+
+    const label = `📐 ${next.size}x${next.size} · $${next.cashCost}`;
+    this.ctx.save();
+    const fontPx = Math.max(11, Math.round(12 * scale));
+    this.ctx.font = `800 ${fontPx}px system-ui, sans-serif`;
+    const pillW = Math.max(108 * scale, this.ctx.measureText(label).width + 24 * scale);
+    const pillH = Math.max(28, 28 * scale);
+
+    // Subtle wooden post anchoring sign to outer lawn border
+    this.ctx.strokeStyle = '#78350f';
+    this.ctx.lineWidth = 3 * scale;
+    this.ctx.beginPath();
+    this.ctx.moveTo(cx, cy + pillH * 0.45);
+    this.ctx.lineTo(cx, anchor.y + 4 * scale);
+    this.ctx.stroke();
+
+    // Pulsing golden border halo + sign pill
+    const pulse = 0.45 + Math.sin(this.elapsedSec * 5) * 0.25;
+    IsoDrawHelpers.drawRoundedPill(
+      this.ctx,
+      cx,
+      cy,
+      pillW + 6 * scale,
+      pillH + 6 * scale,
+      (pillH + 6 * scale) * 0.5,
+      `rgba(251, 191, 36, ${pulse.toFixed(2)})`,
+      'rgba(245, 158, 11, 0)',
+    );
+    IsoDrawHelpers.drawRoundedPill(this.ctx, cx, cy, pillW, pillH, pillH * 0.5, '#fef3c7', '#b45309');
+
+    this.ctx.fillStyle = '#78350f';
+    this.ctx.textAlign = 'center';
+    this.ctx.textBaseline = 'middle';
+    this.ctx.fillText(label, cx, cy + 0.5);
+    this.ctx.restore();
+
+    this.lastExpandSignBounds = {
+      x: cx - pillW * 0.5 - 6,
+      y: cy - pillH * 0.5 - 6,
+      w: pillW + 12,
+      h: pillH + 12,
+    };
   }
 
   private renderHoveredFurnitureHalo(): void {
@@ -311,7 +385,7 @@ export class CafeSceneRenderer {
   private renderWalkableFloorDecor(): void {
     for (const item of this.gridMap.getAllFurniture()) {
       const def = this.furnitureRepo.getById(item.definitionId);
-      if (def?.walkable) {
+      if (def?.walkable && item.category !== FurnitureCategory.Chair) {
         this.furnitureRenderer.renderFurniture(this.ctx, item, this.elapsedSec);
       }
     }
@@ -322,25 +396,14 @@ export class CafeSceneRenderer {
 
     for (const item of this.gridMap.getAllFurniture()) {
       const def = this.furnitureRepo.getById(item.definitionId);
-      if (def?.walkable) continue;
+      if (def?.walkable && item.category !== FurnitureCategory.Chair) continue;
       if (item.instanceId === this.buildService.movingInstanceId) continue;
 
       const baseDepth = item.position.col + item.position.row;
-      if (item.definitionId === 'table') {
-        queue.push({
-          depth: baseDepth - 0.06,
-          draw: (c) => this.furnitureRenderer.renderTableBackChair(c, item),
-        });
-        queue.push({
-          depth: baseDepth,
-          draw: (c) => this.furnitureRenderer.renderTableMainAndFrontChair(c, item, this.elapsedSec),
-        });
-      } else {
-        queue.push({
-          depth: baseDepth,
-          draw: (c) => this.furnitureRenderer.renderFurniture(c, item, this.elapsedSec),
-        });
-      }
+      queue.push({
+        depth: baseDepth,
+        draw: (c) => this.furnitureRenderer.renderFurniture(c, item, this.elapsedSec),
+      });
     }
 
     if (!this.buildService.isBuildMode) {
@@ -354,16 +417,24 @@ export class CafeSceneRenderer {
         if (customer.startDelayRemaining > 0) continue;
         const tableItem = customer.isSeated ? this.gridMap.getFurnitureById(customer.tableId) : undefined;
         if (tableItem && customer.isSeated) {
-          const tableDepth = tableItem.position.col + tableItem.position.row;
-          const seatPos = TableSeatLayout.getSeatedCharacterPos(this.projector, tableItem, customer.seatIndex);
-          const bubbleDx = TableSeatLayout.getBubbleOffsetX(tableItem.facing, customer.seatIndex);
-          const flipX = TableSeatLayout.getFlipX(tableItem.facing);
+          const slots = TableSeatLayout.findLinkedChairsForTable(this.gridMap, tableItem.position);
+          const slot = slots.find((s) => s.seatIndex === customer.seatIndex) ?? slots[0];
+          const seatPos = TableSeatLayout.getSeatedCharacterPos(
+            this.projector,
+            tableItem,
+            customer.seatIndex,
+            this.gridMap,
+          );
+          const bubbleDx = TableSeatLayout.getBubbleOffsetX(tableItem.facing, customer.seatIndex, slot);
+          const chairDepth = slot ? slot.chair.position.col + slot.chair.position.row : tableItem.position.col + tableItem.position.row;
+          const isBackView = slot ? slot.isBackView : customer.seatIndex === 1;
+          const peekDir = slot ? slot.peekDir : (-TableSeatLayout.getFlipX(tableItem.facing) as 1 | -1);
           queue.push({
-            depth: customer.seatIndex === 0 ? tableDepth - 0.03 : tableDepth + 0.04,
+            depth: isBackView ? chairDepth - 0.05 : chairDepth + 0.08,
             draw: (c) =>
               this.characterRenderer.renderCustomer(c, customer, this.elapsedSec, seatPos, bubbleDx, {
-                seatIndex: customer.seatIndex,
-                flipX,
+                isBackView,
+                peekDir,
               }),
           });
         } else {

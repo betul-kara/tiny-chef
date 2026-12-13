@@ -11,30 +11,15 @@ import {
   IPlatformService,
   IRushHourService,
 } from '../core/interfaces/IFeatureServices';
-import { IRecipeRepository } from '../core/interfaces/IRepositories';
+import { ILocalizationService, IAudioService, IBuildService, ICameraController, IEconomyService, IMissionService, IUpdatable } from '../core/interfaces/IServices';
 import { IMusicService } from '../core/interfaces/IThemeAndMusic';
-import {
-  IAudioService,
-  IBuildService,
-  ICameraController,
-  IEconomyService,
-  ILocalizationService,
-  IMissionService,
-  IUpdatable,
-} from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService, IStaffService } from '../core/interfaces/ISimulationServices';
-import { CookingStationType, RecipeDefinition, UnlockableFeatureId } from '../core/types/DomainModels';
+import { RecipeDefinition, UnlockableFeatureId } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
 
-const STATION_NAME_KEYS: Record<CookingStationType, string> = {
-  espresso_machine: 'furniture.espressoMachine',
-  bakery_oven: 'furniture.bakeryOven',
-  stove: 'furniture.stove',
-};
-
 /**
- * Manages top HUD counters, Popularity 👍 & Combo badge, Progressive UI Unlock visibility,
- * Closed-start Grand Opening guidance, just-in-time milestone nudges (Mission, Waiter, Expansion),
+ * Manages top HUD counters, 5-Star Cafe Rating ⭐ & Star Perks popover, Combo badge,
+ * Closed-start Grand Opening arrow & guidance, just-in-time milestone nudges,
  * live Rush Hour meter, and boosters.
  */
 export class HudPresenter implements IUpdatable {
@@ -42,7 +27,6 @@ export class HudPresenter implements IUpdatable {
   private readonly missions: IMissionService;
   private readonly staff: IStaffService;
   private readonly cooking: ICookingService;
-  private readonly recipeRepo: IRecipeRepository;
   private readonly customers: ICustomerService;
   private readonly chefActor: IChefActorService;
   private readonly buildService: IBuildService;
@@ -64,8 +48,11 @@ export class HudPresenter implements IUpdatable {
   private readonly cashEl: HTMLElement;
   private readonly gemsEl: HTMLElement;
   private readonly statusBtn: HTMLButtonElement;
+  private readonly openArrowEl: HTMLElement;
+  private readonly openArrowLabelEl: HTMLElement;
   private readonly popularityPillEl: HTMLElement;
   private readonly popValueEl: HTMLElement;
+  private readonly starPopoverEl: HTMLElement;
   private readonly comboBadgeEl: HTMLElement;
   private readonly missionCardEl: HTMLElement;
   private readonly missionTitleEl: HTMLElement;
@@ -107,7 +94,6 @@ export class HudPresenter implements IUpdatable {
     missions: IMissionService,
     staff: IStaffService,
     cooking: ICookingService,
-    recipeRepo: IRecipeRepository,
     customers: ICustomerService,
     chefActor: IChefActorService,
     buildService: IBuildService,
@@ -128,7 +114,6 @@ export class HudPresenter implements IUpdatable {
     this.missions = missions;
     this.staff = staff;
     this.cooking = cooking;
-    this.recipeRepo = recipeRepo;
     this.customers = customers;
     this.chefActor = chefActor;
     this.buildService = buildService;
@@ -150,8 +135,11 @@ export class HudPresenter implements IUpdatable {
     this.cashEl = this.requireElement('hud-cash');
     this.gemsEl = this.requireElement('hud-gems');
     this.statusBtn = this.requireElement('btn-cafe-status') as HTMLButtonElement;
+    this.openArrowEl = this.requireElement('open-cafe-arrow');
+    this.openArrowLabelEl = this.requireElement('open-cafe-arrow-label');
     this.popularityPillEl = this.requireElement('hud-popularity');
     this.popValueEl = this.requireElement('hud-pop-value');
+    this.starPopoverEl = this.requireElement('star-rating-popover');
     this.comboBadgeEl = this.requireElement('hud-combo-badge');
     this.missionCardEl = this.requireElement('mission-card');
     this.missionTitleEl = this.requireElement('mission-title');
@@ -201,6 +189,18 @@ export class HudPresenter implements IUpdatable {
 
   private bindControls(): void {
     this.statusBtn.addEventListener('click', () => this.cafeStatus.toggleOpen());
+    this.popularityPillEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.playClick();
+      this.starPopoverEl.hidden = !this.starPopoverEl.hidden;
+      if (!this.starPopoverEl.hidden) this.renderStarPopover();
+    });
+    window.addEventListener('pointerdown', (e) => {
+      const target = e.target as Node | null;
+      if (!this.starPopoverEl.hidden && target && !this.starPopoverEl.contains(target) && !this.popularityPillEl.contains(target)) {
+        this.starPopoverEl.hidden = true;
+      }
+    });
     this.missionClaimBtn.addEventListener('click', () => {
       if (this.missions.claimActiveMission()) {
         this.platform.happytime();
@@ -243,15 +243,17 @@ export class HudPresenter implements IUpdatable {
       this.renderDockBadges();
     });
     this.eventBus.on('economy:levelUp', ({ level }) => {
-      this.platform.happytime();
-      this.eventBus.emit('ui:toast', {
-        message: this.i18n.t('toast.levelUp', { level }),
-        tone: 'success',
-      });
-      this.announceUnlockedRecipes(level);
       this.announceExpansionLevelUnlock(level);
       this.renderUnassignedCard();
       this.renderDockBadges();
+    });
+    this.eventBus.on('reputation:starUp', ({ stars }) => {
+      this.audio.playMissionComplete();
+      this.platform.happytime();
+      this.eventBus.emit('ui:toast', {
+        message: this.i18n.t(`toast.starUp${stars}`),
+        tone: 'success',
+      });
     });
     this.eventBus.on('cafe:statusChanged', () => {
       this.renderCafeStatus();
@@ -279,6 +281,7 @@ export class HudPresenter implements IUpdatable {
     });
     this.eventBus.on('build:modeChanged', () => {
       this.renderFeatureVisibility();
+      this.renderCafeStatus();
       this.renderUnassignedCard();
       this.renderDockBadges();
     });
@@ -289,25 +292,6 @@ export class HudPresenter implements IUpdatable {
     this.eventBus.on('staff:changed', () => this.renderDockLabels());
     this.eventBus.on('branch:changed', () => this.renderAll());
     this.eventBus.on('locale:changed', () => this.renderAll());
-  }
-
-  private announceUnlockedRecipes(level: number): void {
-    const newlyUnlocked = this.recipeRepo
-      .getByBranch(this.cooking.activeBranchId)
-      .filter((r) => r.unlockLevel === level);
-    if (newlyUnlocked.length === 0) return;
-
-    const ownedStations = this.cooking.getOwnedStationTypes();
-    for (const recipe of newlyUnlocked) {
-      const key = ownedStations.has(recipe.station) ? 'toast.recipeUnlocked' : 'toast.recipeUnlockedBuyStation';
-      this.eventBus.emit('ui:toast', {
-        message: this.i18n.t(key, {
-          recipe: this.i18n.t(recipe.nameKey),
-          station: this.i18n.t(STATION_NAME_KEYS[recipe.station]),
-        }),
-        tone: 'info',
-      });
-    }
   }
 
   private announceExpansionLevelUnlock(level: number): void {
@@ -419,15 +403,23 @@ export class HudPresenter implements IUpdatable {
       : `🔴 ${this.i18n.t('hud.closed')}`;
 
     const showOpenArrow =
+      !this.buildService.isBuildMode &&
       this.cafeStatus.servedEverCount === 0 &&
       !open &&
       Boolean(this.cooking.findCounterWithFood());
     this.statusBtn.classList.toggle('has-tutorial-arrow', showOpenArrow);
+    this.openArrowEl.hidden = !showOpenArrow;
+    if (showOpenArrow) {
+      this.openArrowLabelEl.textContent = this.i18n.t('hud.openArrowCta');
+    }
   }
 
   private renderPopularity(): void {
-    const pop = Math.round(this.reputation.popularity);
-    this.popValueEl.textContent = `👍 ${pop}`;
+    const stars = this.reputation.starRating.toFixed(1);
+    const tier = this.reputation.starTier;
+    this.popValueEl.textContent = `⭐ ${stars}`;
+    this.popularityPillEl.classList.toggle('is-five-star', tier >= 5);
+
     const combo = this.reputation.comboCount;
     this.comboBadgeEl.hidden = combo < 2;
     if (combo >= 2) {
@@ -435,12 +427,44 @@ export class HudPresenter implements IUpdatable {
     }
 
     const patienceBonus = this.reputation.getPatienceBonusSeconds();
-    const tipBonus = this.reputation.getAmbianceTipBonusPct();
+    const tipBonus = this.reputation.getAmbianceTipBonusPct() + this.reputation.getStarTipBonusPct();
     this.popularityPillEl.title = this.i18n.t('hud.popularityTooltip', {
-      pop,
+      stars,
       patience: patienceBonus,
       tip: tipBonus,
     });
+    if (!this.starPopoverEl.hidden) {
+      this.renderStarPopover();
+    }
+  }
+
+  private renderStarPopover(): void {
+    const stars = this.reputation.starRating;
+    const tier = this.reputation.starTier;
+    const pct = Math.min(100, Math.max(0, Math.round(((stars - 1) / 4) * 100)));
+    const patience = this.reputation.getPatienceBonusSeconds();
+    const ambTip = this.reputation.getAmbianceTipBonusPct();
+    const perks = [
+      { req: 3, label: this.i18n.t('hud.starPerk3') },
+      { req: 4, label: this.i18n.t('hud.starPerk4') },
+      { req: 5, label: this.i18n.t('hud.starPerk5') },
+    ];
+    this.starPopoverEl.innerHTML = `
+      <div class="star-pop-header">
+        <strong>⭐ ${stars.toFixed(1)} / 5.0</strong>
+        <span>${this.i18n.t('hud.starRatingTitle')}</span>
+      </div>
+      <div class="star-pop-track"><div class="star-pop-fill" style="width:${pct}%"></div></div>
+      <div class="star-pop-perks">
+        ${perks
+          .map(
+            (p) =>
+              `<div class="star-perk-row${tier >= p.req ? ' is-earned' : ''}"><span>${tier >= p.req ? '✅' : '🔒'} ${p.req}★</span><span>${p.label}</span></div>`,
+          )
+          .join('')}
+      </div>
+      <div class="star-pop-ambiance">🌿 +${patience}s · +${ambTip}% 💰</div>
+    `;
   }
 
   private renderUnassignedCard(): void {

@@ -1,3 +1,5 @@
+import { CounterLayoutHelper } from '../rendering/CounterLayoutHelper';
+import { MAX_CHAIRS_PER_TABLE, TableSeatLayout } from '../rendering/TableSeatLayout';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IPathfinder } from '../core/interfaces/IPathfinder';
@@ -135,7 +137,8 @@ export class BuildService implements IBuildService {
     this._movingInstanceId = instanceId;
     this._selectedCatalogId = null;
     this._previewFacing = existing.facing;
-    this.manualRotationLocked = true;
+    this.manualRotationLocked =
+      existing.definitionId !== 'dining_chair' && existing.definitionId !== 'counter';
     this.audio.playClick();
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
@@ -147,16 +150,11 @@ export class BuildService implements IBuildService {
   }
 
   public updateHoverTile(tile: GridPoint | null): void {
-    if (!this._isBuildMode || this.manualRotationLocked || !this._selectedCatalogId || !tile) {
+    const activeDefId = this.getActiveDefinitionId();
+    if (!this._isBuildMode || this.manualRotationLocked || !activeDefId || !tile) {
       return;
     }
-    if (tile.row === 0 && tile.col > 0) {
-      this._previewFacing = FacingDirection.West;
-    } else if (tile.col === 0 && tile.row > 0) {
-      this._previewFacing = FacingDirection.South;
-    } else {
-      this._previewFacing = FacingDirection.West;
-    }
+    this._previewFacing = this.resolveAutoFacingForTile(activeDefId, tile);
   }
 
   public cancelSelection(): void {
@@ -260,12 +258,24 @@ export class BuildService implements IBuildService {
     const def = activeDefId ? this.furnitureRepo.getById(activeDefId) : undefined;
     if (!def) return { valid: false };
 
-    if (!def.walkable && tile.equals(this.gridMap.entranceTile)) {
+    const isChair = def.category === FurnitureCategory.Chair;
+    if ((!def.walkable || isChair) && tile.equals(this.gridMap.entranceTile)) {
       return { valid: false, reasonKey: 'toast.pathBlocked' };
     }
 
-    if (!def.walkable && this.gridMap.isTileOccupiedByBlockingFurniture(tile, this._movingInstanceId ?? undefined)) {
+    if (
+      (!def.walkable || isChair) &&
+      (this.gridMap.isTileOccupiedByBlockingFurniture(tile, this._movingInstanceId ?? undefined) ||
+        Boolean(TableSeatLayout.findChairAt(this.gridMap, tile, this._movingInstanceId ?? undefined)))
+    ) {
       return { valid: false, reasonKey: 'toast.tileOccupied' };
+    }
+
+    if (isChair) {
+      const adjTables = TableSeatLayout.findAdjacentTables(this.gridMap, tile);
+      if (adjTables.length > 0 && !this.findTableWithChairCapacity(tile, adjTables)) {
+        return { valid: false, reasonKey: 'toast.tableMaxChairs' };
+      }
     }
 
     if (!def.walkable && !this.preservesCafeAccessibility(tile, def.category)) {
@@ -330,8 +340,14 @@ export class BuildService implements IBuildService {
     const item = this.gridMap.getFurnitureById(this._movingInstanceId);
     if (!item) return false;
 
+    const facing = this.manualRotationLocked
+      ? this._previewFacing
+      : this.resolveAutoFacingForTile(item.definitionId, tile);
     this.gridMap.moveFurniture(item.instanceId, tile);
-    item.facing = this._previewFacing;
+    item.facing = facing;
+    if (item.definitionId === 'table') {
+      this.snapAdjacentFreeChairsToTable(tile);
+    }
     this._movingInstanceId = null;
     this.audio.playClick();
     this.eventBus.emit('build:itemPlaced', { definitionId: item.definitionId, isNewPurchase: false });
@@ -355,24 +371,70 @@ export class BuildService implements IBuildService {
       return false;
     }
 
+    const facing = this.manualRotationLocked
+      ? this._previewFacing
+      : this.resolveAutoFacingForTile(def.id, tile);
     const newItem: PlacedFurniture = {
       instanceId: this.nextUniqueInstanceId(def.id),
       definitionId: def.id,
       category: def.category,
       position: tile,
-      facing: this._previewFacing,
+      facing,
       colorVariant: def.colorVariants?.length
         ? (this.colorVariantByDef.get(def.id) ?? def.colorVariants[0].id)
         : undefined,
     };
 
     this.gridMap.placeFurniture(newItem);
+    if (newItem.definitionId === 'table') {
+      this.snapAdjacentFreeChairsToTable(tile);
+    }
     this.registerFunctionalEntity(newItem);
     this.audio.playCash();
     this.eventBus.emit('vfx:burst', { col: tile.col, row: tile.row, kind: 'sparkle' });
     this.eventBus.emit('build:itemPlaced', { definitionId: def.id, isNewPurchase });
     this.eventBus.emit('build:inventoryChanged', undefined);
     return true;
+  }
+
+  private resolveAutoFacingForTile(definitionId: string, tile: GridPoint): FacingDirection {
+    if (definitionId === 'counter') {
+      return CounterLayoutHelper.resolveRoomAwareCounterFacing(
+        this.gridMap,
+        tile,
+        this._movingInstanceId ?? undefined,
+      );
+    }
+    if (definitionId === 'dining_chair') {
+      const adjTables = TableSeatLayout.findAdjacentTables(this.gridMap, tile);
+      const targetTable = this.findTableWithChairCapacity(tile, adjTables) ?? adjTables[0];
+      if (targetTable) {
+        return TableSeatLayout.getChairFacingFromOffset(
+          tile.col - targetTable.position.col,
+          tile.row - targetTable.position.row,
+        );
+      }
+    }
+    if (tile.row === 0 && tile.col > 0) return FacingDirection.West;
+    if (tile.col === 0 && tile.row > 0) return FacingDirection.South;
+    return FacingDirection.West;
+  }
+
+  private findTableWithChairCapacity(
+    _chairPos: GridPoint,
+    adjTables: readonly PlacedFurniture[],
+  ): PlacedFurniture | undefined {
+    const movingId = this._movingInstanceId ?? undefined;
+    return adjTables.find(
+      (t) => TableSeatLayout.findLinkedChairsForTable(this.gridMap, t.position, movingId).length < MAX_CHAIRS_PER_TABLE,
+    );
+  }
+
+  private snapAdjacentFreeChairsToTable(tablePos: GridPoint): void {
+    const slots = TableSeatLayout.findLinkedChairsForTable(this.gridMap, tablePos);
+    for (const slot of slots) {
+      slot.chair.facing = slot.inwardFacing;
+    }
   }
 
   private nextUniqueInstanceId(definitionId: string): string {
@@ -429,6 +491,12 @@ export class BuildService implements IBuildService {
     ];
 
     for (const station of critical) {
+      if (
+        station.definitionId === 'counter' &&
+        CounterLayoutHelper.isCornerCounterAt(this.gridMap, station.position)
+      ) {
+        continue;
+      }
       const adjacent = this.gridMap.getAdjacentWalkableTile(station.position);
       if (!adjacent) return false;
       if (!this.pathfinder.isReachable(this.gridMap.entranceTile, adjacent)) return false;

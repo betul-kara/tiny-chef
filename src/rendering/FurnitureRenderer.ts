@@ -9,6 +9,8 @@ import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/Ga
 import { GridPoint, ScreenPoint } from '../core/types/GridPoint';
 import { DishIconRenderer } from './DishIconRenderer';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
+import { CounterLayoutHelper } from './CounterLayoutHelper';
+import { TableSeatLayout } from './TableSeatLayout';
 
 interface SpriteLayoutConfig {
   readonly width: number;
@@ -118,44 +120,11 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     ctx.save();
     ctx.translate(cssW * 0.5, originY);
     ctx.scale(scale, scale);
-    this.drawFurnitureGeometry(ctx, { x: 0, y: 0 }, dummyItem, 0);
-    ctx.restore();
-  }
-
-  public renderTableBackChair(ctx: CanvasRenderingContext2D, item: PlacedFurniture): void {
-    const center = this.projector.gridToScreen(item.position.col + 0.5, item.position.row + 0.5);
-    const scale = this.projector.tileWidth / 96;
-    const bounce = this.computeBounceScale(item.instanceId);
-    const flipX = item.facing === FacingDirection.West || item.facing === FacingDirection.North ? -1 : 1;
-    const variant = this.resolveVariant(item.definitionId, item.colorVariant);
-
-    ctx.save();
-    ctx.translate(center.x, center.y);
-    ctx.scale(scale * bounce.sx * flipX, scale * bounce.sy);
-    this.drawContactShadow(ctx, 29, 14, 5);
-    if (!this.drawTableChairSprite(ctx, -20, -6, true, item.colorVariant)) {
-      this.drawIsoChair(ctx, -20, -6, true, variant);
+    if (definitionId === 'dining_chair') {
+      this.renderDiningChair(ctx, dummyItem, false, true);
+    } else {
+      this.drawFurnitureGeometry(ctx, { x: 0, y: 0 }, dummyItem, 0);
     }
-    ctx.restore();
-  }
-
-  public renderTableMainAndFrontChair(ctx: CanvasRenderingContext2D, item: PlacedFurniture, timeSec: number): void {
-    const center = this.projector.gridToScreen(item.position.col + 0.5, item.position.row + 0.5);
-    const scale = this.projector.tileWidth / 96;
-    const bounce = this.computeBounceScale(item.instanceId);
-    const flipX = item.facing === FacingDirection.West || item.facing === FacingDirection.North ? -1 : 1;
-    const variant = this.resolveVariant(item.definitionId, item.colorVariant);
-
-    ctx.save();
-    ctx.translate(center.x, center.y);
-    ctx.scale(scale * bounce.sx, scale * bounce.sy);
-
-    ctx.save();
-    ctx.scale(flipX, 1);
-    this.drawTableSurfaceAndFrontChair(ctx, { x: 0, y: 0 }, item.instanceId, variant, item.colorVariant);
-    ctx.restore();
-
-    this.drawTableOverlay(ctx, { x: 0, y: 0 }, item.instanceId, timeSec, flipX);
     ctx.restore();
   }
 
@@ -164,11 +133,14 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     const scale = this.projector.tileWidth / 96;
     const bounce = this.computeBounceScale(item.instanceId);
     const isCounter = item.definitionId === 'counter';
-    const flipX = isCounter
-      ? 1
-      : item.facing === FacingDirection.West || item.facing === FacingDirection.North
-        ? -1
-        : 1;
+    const isChair = item.definitionId === 'dining_chair';
+    const isTable = item.definitionId === 'table';
+    const flipX =
+      isCounter || isChair || isTable
+        ? 1
+        : item.facing === FacingDirection.West || item.facing === FacingDirection.North
+          ? -1
+          : 1;
 
     ctx.save();
     ctx.translate(center.x, center.y);
@@ -179,6 +151,8 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
 
     if (isCounter) {
       this.drawCounterBody(ctx, origin, item, isGhost);
+    } else if (isChair) {
+      this.renderDiningChair(ctx, item, isGhost, false);
     } else if (this.tryDrawSprite(ctx, item)) {
       // Rendered via preloaded transparent PNG sprite
     } else {
@@ -332,7 +306,7 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     if (item.category === FurnitureCategory.Stove) {
       this.drawStoveOverlay(ctx, origin, item.instanceId, item.definitionId, timeSec);
     } else if (item.definitionId === 'counter') {
-      this.drawCounterOverlay(ctx, origin, item.instanceId, timeSec);
+      this.drawCounterOverlay(ctx, origin, item, timeSec);
     } else if (item.definitionId === 'table') {
       const flipX = item.facing === FacingDirection.West || item.facing === FacingDirection.North ? -1 : 1;
       this.drawTableOverlay(ctx, origin, item.instanceId, timeSec, flipX);
@@ -602,10 +576,8 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     }
   }
 
-  private hasCounterAt(col: number, row: number): boolean {
-    const p = new GridPoint(col, row);
-    if (!this.gridMap.isInsideBounds(p)) return false;
-    return this.gridMap.getFurnitureAt(p)?.definitionId === 'counter';
+  private hasCounterAt(col: number, row: number, ignoreInstanceId?: string): boolean {
+    return CounterLayoutHelper.hasCounterAt(this.gridMap, col, row, ignoreInstanceId);
   }
 
   private drawCounterBody(
@@ -614,11 +586,13 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     item: PlacedFurniture,
     skipNeighborMerge = false,
   ): void {
-    const canMerge = !skipNeighborMerge && item.instanceId !== '__thumb__';
-    const hasPrevCol = canMerge && this.hasCounterAt(item.position.col - 1, item.position.row);
-    const hasNextCol = canMerge && this.hasCounterAt(item.position.col + 1, item.position.row);
-    const hasPrevRow = canMerge && this.hasCounterAt(item.position.col, item.position.row - 1);
-    const hasNextRow = canMerge && this.hasCounterAt(item.position.col, item.position.row + 1);
+    const ignoreId = skipNeighborMerge ? item.instanceId : undefined;
+    const canMerge = item.instanceId !== '__thumb__';
+    const hasPrevCol = canMerge && this.hasCounterAt(item.position.col - 1, item.position.row, ignoreId);
+    const hasNextCol = canMerge && this.hasCounterAt(item.position.col + 1, item.position.row, ignoreId);
+    const hasPrevRow = canMerge && this.hasCounterAt(item.position.col, item.position.row - 1, ignoreId);
+    const hasNextRow = canMerge && this.hasCounterAt(item.position.col, item.position.row + 1, ignoreId);
+    const isCorner = canMerge && (hasPrevCol || hasNextCol) && (hasPrevRow || hasNextRow);
 
     const pt = (uCol: number, uRow: number, z: number): ScreenPoint => ({
       x: center.x + (uCol - uRow) * 48,
@@ -708,22 +682,81 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       drawSeg(pt(tc1, tr0, 27), pt(tc1, tr0, 31));
     }
 
-    // Glass cabinet window facing the dining room (West/North -> Front-Left face; South/East -> Front-Right face)
-    const facesFrontLeft = item.facing === FacingDirection.West || item.facing === FacingDirection.North;
-    if (facesFrontLeft && !hasNextRow) {
-      fillPoly([pt(-0.24, r1, 6), pt(0.24, r1, 6), pt(0.24, r1, 23), pt(-0.24, r1, 23)], 'rgba(224, 242, 254, 0.48)');
-      ctx.strokeStyle = '#bae6fd';
-      ctx.lineWidth = 1.3;
+    // Room-aware front glass vs inward solid-wood cabinet paneling
+    const drawWoodBackPanelFrontLeft = (): void => {
+      fillPoly([pt(-0.24, r1, 5), pt(0.24, r1, 5), pt(0.24, r1, 23), pt(-0.24, r1, 23)], '#a87141');
+      ctx.strokeStyle = '#6e421e';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
-    } else if (!facesFrontLeft && !hasNextCol) {
-      fillPoly([pt(c1, -0.24, 6), pt(c1, 0.24, 6), pt(c1, 0.24, 23), pt(c1, -0.24, 23)], 'rgba(224, 242, 254, 0.48)');
-      ctx.strokeStyle = '#bae6fd';
-      ctx.lineWidth = 1.3;
+      drawSeg(pt(0, r1, 5), pt(0, r1, 23), '#7c4d28', 1.1);
+    };
+    const drawWoodBackPanelFrontRight = (): void => {
+      fillPoly([pt(c1, -0.24, 5), pt(c1, 0.24, 5), pt(c1, 0.24, 23), pt(c1, -0.24, 23)], '#84552d');
+      ctx.strokeStyle = '#4a2e1b';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      drawSeg(pt(c1, 0, 5), pt(c1, 0, 23), '#5c341a', 1.1);
+    };
+
+    if (isCorner) {
+      if (!hasNextRow) drawWoodBackPanelFrontLeft();
+      if (!hasNextCol) drawWoodBackPanelFrontRight();
+    } else if (item.facing === FacingDirection.West) {
+      if (!hasNextRow) {
+        fillPoly([pt(-0.24, r1, 6), pt(0.24, r1, 6), pt(0.24, r1, 23), pt(-0.24, r1, 23)], 'rgba(224, 242, 254, 0.54)');
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+      if (!hasNextCol) drawWoodBackPanelFrontRight();
+    } else if (item.facing === FacingDirection.South) {
+      if (!hasNextCol) {
+        fillPoly([pt(c1, -0.24, 6), pt(c1, 0.24, 6), pt(c1, 0.24, 23), pt(c1, -0.24, 23)], 'rgba(224, 242, 254, 0.54)');
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+      if (!hasNextRow) drawWoodBackPanelFrontLeft();
+    } else if (item.facing === FacingDirection.East) {
+      // Faces inward up-left (-col): solid cabinet back faces camera (+col / +row)
+      if (!hasNextCol) drawWoodBackPanelFrontRight();
+      if (!hasNextRow) drawWoodBackPanelFrontLeft();
+      // Frosted inner sneeze-guard rim along inner -col edge facing into cafe
+      fillPoly(
+        [pt(tc0 + 0.02, tr0 + 0.08, 31), pt(tc0 + 0.02, tr1 - 0.08, 31), pt(tc0 + 0.02, tr1 - 0.08, 37), pt(tc0 + 0.02, tr0 + 0.08, 37)],
+        'rgba(186, 230, 253, 0.52)',
+      );
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (item.facing === FacingDirection.North) {
+      // Faces inward up-right (-row): solid cabinet back faces camera (+row / +col)
+      if (!hasNextRow) drawWoodBackPanelFrontLeft();
+      if (!hasNextCol) drawWoodBackPanelFrontRight();
+      // Frosted inner sneeze-guard rim along inner -row edge facing into cafe
+      fillPoly(
+        [pt(tc0 + 0.08, tr0 + 0.02, 31), pt(tc1 - 0.08, tr0 + 0.02, 31), pt(tc1 - 0.08, tr0 + 0.02, 37), pt(tc0 + 0.08, tr0 + 0.02, 37)],
+        'rgba(186, 230, 253, 0.52)',
+      );
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
     }
 
     const counter = this.cookingService.getCounter(item.instanceId);
-    if (counter && counter.isEmpty && !counter.assignedRecipeId) {
+    if (isCorner && (!counter || counter.isEmpty)) {
+      const cornerSprite = this.spriteLoader.getSprite('counter_corner_decor');
+      if (cornerSprite) {
+        const cw = cornerSprite instanceof HTMLImageElement ? cornerSprite.naturalWidth : cornerSprite.width;
+        const ch = cornerSprite instanceof HTMLImageElement ? cornerSprite.naturalHeight : cornerSprite.height;
+        const drawW = 46;
+        const drawH = drawW * (ch / Math.max(1, cw));
+        ctx.drawImage(cornerSprite, center.x - drawW * 0.5, center.y - 25 - drawH, drawW, drawH);
+      }
+      return;
+    }
+
+    if (!isCorner && counter && counter.isEmpty && !counter.assignedRecipeId) {
       IsoDrawHelpers.drawIsoBox(
         ctx,
         { x: center.x, y: center.y - 31 },
@@ -741,12 +774,13 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
   private drawCounterOverlay(
     ctx: CanvasRenderingContext2D,
     center: ScreenPoint,
-    instanceId: string,
+    item: PlacedFurniture,
     timeSec: number,
   ): void {
-    const counter = this.cookingService.getCounter(instanceId);
+    const counter = this.cookingService.getCounter(item.instanceId);
     if (!counter) return;
 
+    const isCorner = CounterLayoutHelper.isCornerCounterAt(this.gridMap, item.position);
     if (counter.stock && counter.stock.portions > 0) {
       const wantedRecipeId = counter.stock.recipeId;
       const isWantedByGuest = this.customerService
@@ -780,6 +814,8 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       ctx.fillText(`x${counter.stock.portions}`, center.x + 20, center.y - 49);
       return;
     }
+
+    if (isCorner) return;
 
     if (counter.assignedRecipeId) {
       ctx.save();
@@ -817,30 +853,15 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
 
   private drawTableBody(ctx: CanvasRenderingContext2D, center: ScreenPoint, item: PlacedFurniture): void {
     const variant = this.resolveVariant(item.definitionId, item.colorVariant);
-    this.drawContactShadow(ctx, 29, 14, 5);
-    if (!this.drawTableChairSprite(ctx, center.x - 20, center.y - 6, true, item.colorVariant)) {
-      this.drawIsoChair(ctx, center.x - 20, center.y - 6, true, variant);
-    }
-    this.drawTableSurfaceAndFrontChair(ctx, center, item.instanceId, variant, item.colorVariant);
-  }
+    this.drawContactShadow(ctx, 27, 13, 5);
 
-  private drawTableSurfaceAndFrontChair(
-    ctx: CanvasRenderingContext2D,
-    center: ScreenPoint,
-    instanceId: string,
-    variant?: FurnitureColorVariant,
-    colorVariant?: string,
-  ): void {
-    const tableSprite = this.spriteLoader.getTintedSprite('table_top', colorVariant);
+    const tableSprite = this.spriteLoader.getTintedSprite('table_top', item.colorVariant);
     if (tableSprite) {
       const tw = tableSprite instanceof HTMLImageElement ? tableSprite.naturalWidth : tableSprite.width;
       const th = tableSprite instanceof HTMLImageElement ? tableSprite.naturalHeight : tableSprite.height;
       const drawW = 60;
       const drawH = drawW * (th / Math.max(1, tw));
       ctx.drawImage(tableSprite, center.x - drawW * 0.5, center.y + 13 - drawH, drawW, drawH);
-      if (!this.drawTableChairSprite(ctx, center.x + 20, center.y + 8, false, colorVariant)) {
-        this.drawIsoChair(ctx, center.x + 20, center.y + 8, false, variant);
-      }
       return;
     }
 
@@ -853,43 +874,47 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     IsoDrawHelpers.drawIsoBox(ctx, { x: center.x, y: center.y - 17 }, 52, 26, 6, '#fff7ed', '#e7c6a5', '#d4a373');
     IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 32, 14, runnerFill, runnerStroke, 1);
     IsoDrawHelpers.drawDiamond(ctx, { x: center.x, y: center.y - 23 }, 20, 8, runnerCenter);
-
-    const table = this.customerService.getTable(instanceId);
-    if (table && !table.servedRecipeId && !table.isDirty) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(center.x - 2, center.y - 29, 4, 5);
-      ctx.fillStyle = '#f472b6';
-      ctx.beginPath();
-      ctx.arc(center.x, center.y - 31, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (!this.drawTableChairSprite(ctx, center.x + 20, center.y + 8, false, colorVariant)) {
-      this.drawIsoChair(ctx, center.x + 20, center.y + 8, false, variant);
-    }
   }
 
-  private drawTableChairSprite(
+  private renderDiningChair(
     ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    mirror: boolean,
-    colorVariant?: string,
-  ): boolean {
-    const chairSprite = this.spriteLoader.getTintedSprite('table_chair', colorVariant);
-    if (!chairSprite) return false;
-    const cw = chairSprite instanceof HTMLImageElement ? chairSprite.naturalWidth : chairSprite.width;
-    const ch = chairSprite instanceof HTMLImageElement ? chairSprite.naturalHeight : chairSprite.height;
-    if (cw <= 0 || ch <= 0) return false;
+    item: PlacedFurniture,
+    _isGhost: boolean,
+    isThumb: boolean,
+  ): void {
+    const facing = isThumb ? FacingDirection.West : item.facing;
+    const isBackView = TableSeatLayout.isBackViewFacing(facing);
+    const mirror = facing === FacingDirection.South || facing === FacingDirection.East;
+    const linkedTable = isThumb
+      ? undefined
+      : TableSeatLayout.findLinkedTableForChair(this.gridMap, item.position, facing);
+    const tuck = linkedTable ? TableSeatLayout.getChairTuckOffset(facing) : { x: 0, y: 0 };
 
-    const drawW = 30;
-    const drawH = drawW * (ch / cw);
+    const spriteKey = isBackView ? 'table_chair_back' : 'table_chair';
+    const sprite = this.spriteLoader.getTintedSprite(spriteKey, item.colorVariant);
+
     ctx.save();
-    ctx.translate(x, y + 11);
-    if (mirror) ctx.scale(-1, 1);
-    ctx.drawImage(chairSprite, -drawW * 0.5, -drawH, drawW, drawH);
+    ctx.translate(tuck.x, tuck.y);
+    this.drawContactShadow(ctx, 14, 7, 10);
+
+    if (sprite) {
+      const cw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+      const ch = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+      const drawW = isThumb ? 42 : 34;
+      const drawH = drawW * (ch / Math.max(1, cw));
+      ctx.save();
+      ctx.translate(0, 14);
+      if (mirror) ctx.scale(-1, 1);
+      ctx.drawImage(sprite, -drawW * 0.5, -drawH, drawW, drawH);
+      ctx.restore();
+    } else {
+      const variant = this.resolveVariant('dining_chair', item.colorVariant);
+      ctx.save();
+      if (mirror) ctx.scale(-1, 1);
+      this.drawIsoChair(ctx, 0, 2, !isBackView, variant);
+      ctx.restore();
+    }
     ctx.restore();
-    return true;
   }
 
   private drawIsoChair(

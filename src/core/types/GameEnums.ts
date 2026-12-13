@@ -2,6 +2,7 @@ export enum FurnitureCategory {
   Stove = 'stove',
   Counter = 'counter',
   Table = 'table',
+  Chair = 'chair',
   Decor = 'decor',
 }
 

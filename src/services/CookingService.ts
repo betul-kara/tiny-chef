@@ -6,6 +6,7 @@ import { IAudioService, IEconomyService, ILocalizationService } from '../core/in
 import { BatchPickupResult, ICookingService } from '../core/interfaces/ISimulationServices';
 import { BranchId, CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
+import { CounterLayoutHelper } from '../rendering/CounterLayoutHelper';
 import { CounterEntity } from '../entities/CounterEntity';
 import { StoveEntity } from '../entities/StoveEntity';
 
@@ -43,6 +44,24 @@ export class CookingService implements ICookingService {
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
+
+    this.eventBus.on('build:itemPlaced', () => this.syncCornerCounters());
+    this.eventBus.on('build:inventoryChanged', () => this.syncCornerCounters());
+  }
+
+  public isCornerCounter(furnitureId: string): boolean {
+    const item = this.gridMap.getFurnitureById(furnitureId);
+    if (!item || item.definitionId !== 'counter') return false;
+    return CounterLayoutHelper.isCornerCounterAt(this.gridMap, item.position);
+  }
+
+  private syncCornerCounters(): void {
+    for (const counter of this.counters.values()) {
+      if (counter.isEmpty && counter.assignedRecipeId && this.isCornerCounter(counter.furnitureId)) {
+        counter.assignRecipe(null);
+        this.eventBus.emit('counter:assigned', { counterId: counter.furnitureId, recipeId: null });
+      }
+    }
   }
 
   public get activeBranchId(): BranchId {
@@ -86,8 +105,9 @@ export class CookingService implements ICookingService {
   }
 
   public autoAssignNewCounter(furnitureId: string): void {
+    this.syncCornerCounters();
     const counter = this.counters.get(furnitureId);
-    if (!counter || counter.assignedRecipeId !== null) return;
+    if (!counter || counter.assignedRecipeId !== null || this.isCornerCounter(furnitureId)) return;
 
     const unassigned = this.getUnassignedUnlockedRecipes();
     if (unassigned.length === 0) return;
@@ -155,6 +175,7 @@ export class CookingService implements ICookingService {
 
   public findUnassignedCounter(): CounterEntity | undefined {
     for (const counter of this.counters.values()) {
+      if (this.isCornerCounter(counter.furnitureId)) continue;
       if (counter.assignedRecipeId === null && counter.isEmpty) return counter;
     }
     return undefined;
@@ -294,7 +315,14 @@ export class CookingService implements ICookingService {
   }
 
   public handleCounterClick(furnitureId: string): void {
-    if (!this.counters.has(furnitureId)) return;
+    const counter = this.counters.get(furnitureId);
+    if (!counter) return;
+    if (this.isCornerCounter(furnitureId) && counter.isEmpty) {
+      this.audio.playClick();
+      this.eventBus.emit('vfx:bounce', { instanceId: furnitureId });
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.cornerCounterDecor'), tone: 'info' });
+      return;
+    }
     this.audio.playClick();
     this.eventBus.emit('ui:openCounterModal', { counterId: furnitureId });
   }
@@ -488,6 +516,7 @@ export class CookingService implements ICookingService {
 
   private findTargetCounterForRecipe(recipeId: string): CounterEntity | undefined {
     for (const counter of this.counters.values()) {
+      if (this.isCornerCounter(counter.furnitureId) && counter.isEmpty) continue;
       if (counter.assignedRecipeId === recipeId && counter.canAccept(recipeId)) {
         return counter;
       }

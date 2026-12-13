@@ -2,15 +2,23 @@ import { ITipCoachService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IAudioService, ILocalizationService } from '../core/interfaces/IServices';
 
+const CURVED_ARROW_SVG = `
+  <svg class="coach-flow-arrow" viewBox="0 0 28 22" width="24" height="20" aria-hidden="true">
+    <path d="M3 15 Q14 3 23 11" fill="none" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M18 5 L25 12 L16 14" fill="none" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+`;
+
 /**
- * Renders non-intrusive bottom-left Chef rule coach cards with one-click dismissal.
+ * Renders Royal-Match-style visual 3-step icon-flow cards (large icons + curved
+ * golden arrows + 2–3 word labels) so rules scan at a glance without walls of text.
  */
 export class TipCoachPresenter {
   private readonly cardEl: HTMLElement;
   private readonly iconEl: HTMLElement;
   private readonly tagEl: HTMLElement;
   private readonly titleEl: HTMLElement;
-  private readonly bodyEl: HTMLElement;
+  private readonly flowEl: HTMLElement;
   private readonly dismissBtn: HTMLButtonElement;
 
   private readonly coachService: ITipCoachService;
@@ -33,7 +41,7 @@ export class TipCoachPresenter {
     this.iconEl = document.getElementById('coach-icon') as HTMLElement;
     this.tagEl = document.getElementById('coach-tag') as HTMLElement;
     this.titleEl = document.getElementById('coach-title') as HTMLElement;
-    this.bodyEl = document.getElementById('coach-body') as HTMLElement;
+    this.flowEl = document.getElementById('coach-flow') as HTMLElement;
     this.dismissBtn = document.getElementById('btn-coach-dismiss') as HTMLButtonElement;
   }
 
@@ -54,9 +62,20 @@ export class TipCoachPresenter {
     if (!tip) return;
 
     this.iconEl.textContent = tip.icon;
-    this.tagEl.textContent = `💡 ${this.i18n.t('coach.headerTag')}`;
+    this.tagEl.textContent = this.i18n.t('coach.headerTag');
     this.titleEl.textContent = this.i18n.t(tip.titleKey);
-    this.bodyEl.textContent = this.i18n.t(tip.bodyKey);
     this.dismissBtn.textContent = `${this.i18n.t('coach.gotIt')} ✓`;
+
+    this.flowEl.innerHTML = tip.steps
+      .map((step, idx) => {
+        const nodeHtml = `
+          <div class="coach-flow-node">
+            <span class="coach-flow-icon">${step.icon}</span>
+            <span class="coach-flow-label">${this.i18n.t(step.labelKey)}</span>
+          </div>
+        `;
+        return idx < tip.steps.length - 1 ? `${nodeHtml}${CURVED_ARROW_SVG}` : nodeHtml;
+      })
+      .join('');
   }
 }

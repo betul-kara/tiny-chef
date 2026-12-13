@@ -21,6 +21,7 @@ export class CafeReputationService implements ICafeReputationService {
   private _popularity = DEFAULT_POPULARITY;
   private _comboCount = 0;
   private comboResetTimer = 0;
+  private lastAnnouncedStarTier = 2;
 
   private readonly gridMap: IGridMap;
   private readonly furnitureRepo: IFurnitureRepository;
@@ -45,6 +46,21 @@ export class CafeReputationService implements ICafeReputationService {
 
   public get popularity(): number {
     return this._popularity;
+  }
+
+  public get starRating(): number {
+    const raw = 1 + ((this._popularity - MIN_POPULARITY) / 80) * 4;
+    return Number(Math.max(1.0, Math.min(5.0, raw)).toFixed(1));
+  }
+
+  public get starTier(): 1 | 2 | 3 | 4 | 5 {
+    return Math.max(1, Math.min(5, Math.floor(this.starRating + 1e-9))) as 1 | 2 | 3 | 4 | 5;
+  }
+
+  public getStarTipBonusPct(): number {
+    if (this.starTier >= 5) return 25;
+    if (this.starTier >= 4) return 15;
+    return 0;
   }
 
   public get comboCount(): number {
@@ -72,9 +88,9 @@ export class CafeReputationService implements ICafeReputationService {
   }
 
   public getTotalTipMultiplier(): number {
-    const ambiance = this.getAmbianceTipBonusPct() / 100;
+    const ambianceAndStars = (this.getAmbianceTipBonusPct() + this.getStarTipBonusPct()) / 100;
     const comboSteps = Math.max(0, Math.min(5, this._comboCount - 1));
-    return 1 + ambiance + comboSteps * 0.04;
+    return 1 + ambianceAndStars + comboSteps * 0.04;
   }
 
   public getCustomerPatienceSeconds(): number {
@@ -88,7 +104,8 @@ export class CafeReputationService implements ICafeReputationService {
   }
 
   public getVipChance(): number {
-    return 0.12 + (this._popularity / MAX_POPULARITY) * 0.16;
+    const starBonus = this.starTier >= 3 ? 0.08 : 0;
+    return 0.12 + (this._popularity / MAX_POPULARITY) * 0.16 + starBonus;
   }
 
   public isDecorBonusActive(definitionId: string): boolean {
@@ -113,6 +130,7 @@ export class CafeReputationService implements ICafeReputationService {
     this._popularity = Math.max(MIN_POPULARITY, Math.min(MAX_POPULARITY, raw));
     this._comboCount = 0;
     this.comboResetTimer = 0;
+    this.lastAnnouncedStarTier = Math.max(2, this.starTier);
     this.eventBus.emit('reputation:changed', undefined);
   }
 
@@ -129,6 +147,13 @@ export class CafeReputationService implements ICafeReputationService {
       // Single-dish soft cap encourages expanding menu variety onto new counters
       const softCap = unassignedCount > 0 && assignedCount <= 1 ? 58 : MAX_POPULARITY;
       this._popularity = Math.min(softCap, Math.max(this._popularity, Math.min(MAX_POPULARITY, this._popularity + baseGain)));
+      const currentTier = this.starTier;
+      if (currentTier > this.lastAnnouncedStarTier) {
+        this.lastAnnouncedStarTier = currentTier;
+        if (currentTier >= 3) {
+          this.eventBus.emit('reputation:starUp', { stars: currentTier });
+        }
+      }
       this.eventBus.emit('reputation:changed', undefined);
     });
 

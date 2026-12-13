@@ -47,6 +47,7 @@ export class IsometricHitTester {
     const candidates = this.gridMap
       .getAllFurniture()
       .filter((item) => {
+        if (item.category === FurnitureCategory.Chair) return true;
         const def = this.furnitureRepo.getById(item.definitionId);
         if (def?.walkable) return false;
         return includeDecor || item.category !== FurnitureCategory.Decor;
@@ -56,14 +57,14 @@ export class IsometricHitTester {
     // Pass 1: prioritize elevated station overlays & countertop dishes (front-to-back)
     for (const item of candidates) {
       if (this.hitsStationOverlay(item, screenX, screenY, scale)) {
-        return item;
+        return this.resolveGameplayTarget(item, includeDecor);
       }
     }
 
     // Pass 2: test full 3D extruded isometric prism silhouette (front-to-back)
     for (const item of candidates) {
       if (this.hitsExtrudedPrism(item, screenX, screenY, scale)) {
-        return item;
+        return this.resolveGameplayTarget(item, includeDecor);
       }
     }
 
@@ -90,10 +91,14 @@ export class IsometricHitTester {
       const tableItem = customer.isSeated ? this.gridMap.getFurnitureById(customer.tableId) : undefined;
       const pos =
         tableItem && customer.isSeated
-          ? TableSeatLayout.getSeatedCharacterPos(this.projector, tableItem, customer.seatIndex)
+          ? TableSeatLayout.getSeatedCharacterPos(this.projector, tableItem, customer.seatIndex, this.gridMap)
           : this.projector.gridToScreen(customer.mover.position.col + 0.5, customer.mover.position.row + 0.5);
+      const slots = tableItem ? TableSeatLayout.findLinkedChairsForTable(this.gridMap, tableItem.position) : [];
+      const slot = slots.find((s) => s.seatIndex === customer.seatIndex) ?? slots[0];
       const bubbleDx =
-        tableItem && customer.isSeated ? TableSeatLayout.getBubbleOffsetX(tableItem.facing, customer.seatIndex) * scale : 0;
+        tableItem && customer.isSeated
+          ? TableSeatLayout.getBubbleOffsetX(tableItem.facing, customer.seatIndex, slot) * scale
+          : 0;
 
       const dx = screenX - pos.x;
       const dy = screenY - pos.y;
@@ -155,10 +160,18 @@ export class IsometricHitTester {
     return dy <= bottomBound && dy >= topBound;
   }
 
+  private resolveGameplayTarget(item: PlacedFurniture, includeDecor: boolean): PlacedFurniture | undefined {
+    if (!includeDecor && item.category === FurnitureCategory.Chair) {
+      return TableSeatLayout.findLinkedTableForChair(this.gridMap, item.position, item.facing);
+    }
+    return item;
+  }
+
   private resolveVisualHeight(item: PlacedFurniture): number {
     if (item.category === FurnitureCategory.Counter) return 34;
     if (item.category === FurnitureCategory.Stove) return 44;
     if (item.category === FurnitureCategory.Table) return 26;
+    if (item.category === FurnitureCategory.Chair) return 32;
     return TALL_DECOR_IDS.has(item.definitionId) ? 54 : 36;
   }
 

@@ -1,6 +1,14 @@
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
-import { FurnitureDefinition } from '../core/types/DomainModels';
+import { FurnitureColorVariant, FurnitureDefinition } from '../core/types/DomainModels';
 import { FurnitureCategory } from '../core/types/GameEnums';
+
+const BISTRO_SEATING_COLORS: readonly FurnitureColorVariant[] = [
+  { id: 'classic_crimson', labelKey: 'color.crimson', primaryHex: '#e11d48', secondaryHex: '#be123c', cushionHex: '#fef3c7' },
+  { id: 'mint_cream', labelKey: 'color.mint', primaryHex: '#10b981', secondaryHex: '#047857', cushionHex: '#ecfdf5' },
+  { id: 'royal_navy', labelKey: 'color.navy', primaryHex: '#2563eb', secondaryHex: '#1d4ed8', cushionHex: '#eff6ff' },
+  { id: 'butter_cream', labelKey: 'color.butter', primaryHex: '#f59e0b', secondaryHex: '#b45309', cushionHex: '#fffbeb' },
+  { id: 'rose_blush', labelKey: 'color.blush', primaryHex: '#ec4899', secondaryHex: '#9d174d', cushionHex: '#fdf2f8' },
+];
 
 const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
   {
@@ -52,13 +60,18 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     walkable: false,
     icon: '🪑',
     accentColor: '#bc6c25',
-    colorVariants: [
-      { id: 'classic_crimson', labelKey: 'color.crimson', primaryHex: '#e11d48', secondaryHex: '#be123c', cushionHex: '#fef3c7' },
-      { id: 'mint_cream', labelKey: 'color.mint', primaryHex: '#10b981', secondaryHex: '#047857', cushionHex: '#ecfdf5' },
-      { id: 'royal_navy', labelKey: 'color.navy', primaryHex: '#2563eb', secondaryHex: '#1d4ed8', cushionHex: '#eff6ff' },
-      { id: 'butter_cream', labelKey: 'color.butter', primaryHex: '#f59e0b', secondaryHex: '#b45309', cushionHex: '#fffbeb' },
-      { id: 'rose_blush', labelKey: 'color.blush', primaryHex: '#ec4899', secondaryHex: '#9d174d', cushionHex: '#fdf2f8' },
-    ],
+    colorVariants: BISTRO_SEATING_COLORS,
+  },
+  {
+    id: 'dining_chair',
+    nameKey: 'furniture.diningChair',
+    roleKey: 'furniture.roleChair',
+    category: FurnitureCategory.Chair,
+    cost: 15,
+    walkable: true,
+    icon: '🪑',
+    accentColor: '#bc6c25',
+    colorVariants: BISTRO_SEATING_COLORS,
   },
   {
     id: 'coffee_cart',

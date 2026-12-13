@@ -7,30 +7,55 @@ const TIP_DEFINITIONS: Record<string, CoachTipCard> = {
     icon: '🪴',
     titleKey: 'coach.decorTitle',
     bodyKey: 'coach.decorBody',
+    steps: [
+      { icon: '🪴', labelKey: 'coach.stepDecor1' },
+      { icon: '⏳', labelKey: 'coach.stepDecor2' },
+      { icon: '💰', labelKey: 'coach.stepDecor3' },
+    ],
   },
   counter_rule: {
     id: 'counter_rule',
     icon: '🍽️',
     titleKey: 'coach.counterTitle',
     bodyKey: 'coach.counterBody',
+    steps: [
+      { icon: '🥐', labelKey: 'coach.stepCounter1' },
+      { icon: '🍽️', labelKey: 'coach.stepCounter2' },
+      { icon: '🛎️', labelKey: 'coach.stepCounter3' },
+    ],
   },
   staff_tray: {
     id: 'staff_tray',
     icon: '🤵',
     titleKey: 'coach.staffTitle',
     bodyKey: 'coach.staffBody',
+    steps: [
+      { icon: '🤵', labelKey: 'coach.stepStaff1' },
+      { icon: '🍽️', labelKey: 'coach.stepStaff2' },
+      { icon: '⚡', labelKey: 'coach.stepStaff3' },
+    ],
   },
   rush_rule: {
     id: 'rush_rule',
     icon: '🔥',
     titleKey: 'coach.rushTitle',
     bodyKey: 'coach.rushBody',
+    steps: [
+      { icon: '🍔', labelKey: 'coach.stepRush1' },
+      { icon: '🔥', labelKey: 'coach.stepRush2' },
+      { icon: '💵', labelKey: 'coach.stepRush3' },
+    ],
   },
   booster_ads: {
     id: 'booster_ads',
     icon: '🎬',
     titleKey: 'coach.boosterTitle',
     bodyKey: 'coach.boosterBody',
+    steps: [
+      { icon: '🎬', labelKey: 'coach.stepBoost1' },
+      { icon: '⚡', labelKey: 'coach.stepBoost2' },
+      { icon: '💰', labelKey: 'coach.stepBoost3' },
+    ],
   },
 };
 

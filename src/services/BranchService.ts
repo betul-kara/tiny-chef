@@ -29,6 +29,7 @@ import { IWallDecorService } from '../core/interfaces/IWallDecor';
 import { BranchId, PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
+import { TableSeatLayout } from '../rendering/TableSeatLayout';
 
 const MAX_PASSIVE_BANK_MINUTES = 30;
 
@@ -372,6 +373,7 @@ export class BranchService implements IBranchService {
         this.customers.registerTable(item.instanceId);
       }
     }
+    TableSeatLayout.migrateLegacyTablesWithoutChairs(this.gridMap);
     this.cooking.hydrateCounters(snap.counterAssignments ?? {});
     this.staff.hydrateBranchStaff(
       snap.staff ?? { waiterCount: 0, waiterLevel: 1, sousChefCount: 0 },

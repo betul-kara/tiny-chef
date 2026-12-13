@@ -185,6 +185,7 @@ export interface GameEventMap {
   'feature:unlocked': { feature: UnlockableFeatureId };
   'coach:changed': void;
   'reputation:changed': void;
+  'reputation:starUp': { stars: number };
   'build:modeChanged': { active: boolean };
   'build:itemPlaced': { definitionId: string; isNewPurchase: boolean };
   'build:inventoryChanged': void;
