@@ -56,7 +56,6 @@ import { AchievementsModalPresenter } from '../ui/AchievementsModalPresenter';
 import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
 import { BuildBarPresenter } from '../ui/BuildBarPresenter';
 import { CafeNameModalPresenter } from '../ui/CafeNameModalPresenter';
-import { CityMapModalPresenter } from '../ui/CityMapModalPresenter';
 import { CounterModalPresenter } from '../ui/CounterModalPresenter';
 import { GuideModalPresenter } from '../ui/GuideModalPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
@@ -249,7 +248,7 @@ export class GameBootstrap {
     const hitTester = new IsometricHitTester(gridMap, projector, furnitureRepo, cooking, customers);
     const particles = new ParticleSystem(projector, eventBus);
     const spriteLoader = new SpriteAssetLoader(eventBus);
-    const exteriorRenderer = new ExteriorRenderer(gridMap, projector, branchService);
+    const exteriorRenderer = new ExteriorRenderer(gridMap, projector, branchService, spriteLoader);
     const tileRenderer = new IsoTileRenderer(
       gridMap,
       projector,
@@ -340,8 +339,6 @@ export class GameBootstrap {
     new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
     const avatarModal = new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus);
     avatarModal.init();
-    const cityMapModal = new CityMapModalPresenter(branchService, recipeRepo, economy, platform, i18n, eventBus);
-    cityMapModal.init();
     new RetentionModalPresenter(retention, platform, i18n, eventBus).init();
     new AchievementsModalPresenter(achievements, platform, i18n, eventBus).init();
     new GuideModalPresenter(platform, i18n, eventBus).init();
@@ -387,12 +384,12 @@ export class GameBootstrap {
     new ToastPresenter(eventBus).init();
     new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
 
-    // 8. Start simulation loop (pauses cleanly while decorating, styling Chef, viewing City Map, or celebrating Level-Up)
+    // 8. Start simulation loop (pauses cleanly while decorating, styling Chef, or celebrating Level-Up)
     const loop = new GameLoop(
       [cooking, customers, staff, chefActor, rushHour, boosters, reputation, branchService],
-      [particles, hud, cityMapModal],
+      [particles, hud],
       () => sceneRenderer.render(),
-      () => buildService.isBuildMode || avatarModal.isOpen || cityMapModal.isOpen || levelUpModal.isOpen,
+      () => buildService.isBuildMode || avatarModal.isOpen || levelUpModal.isOpen,
     );
     loop.start();
     return loop;

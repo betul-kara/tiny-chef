@@ -277,10 +277,8 @@ export class BranchService implements IBranchService {
       }
     }
 
-    this._activeBranchId = this.unlockedBranches.has(data.activeBranchId)
-      ? data.activeBranchId
-      : 'shop_bistro';
-    this.cooking.setActiveBranch(this._activeBranchId);
+    this._activeBranchId = 'shop_bistro';
+    this.cooking.setActiveBranch('shop_bistro');
 
     this.snapshots.clear();
     for (const [key, raw] of Object.entries(data.branches ?? {})) {

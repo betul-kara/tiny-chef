@@ -85,15 +85,6 @@ const MISSIONS: readonly MissionDefinition[] = [
     xpReward: 170,
   },
   {
-    id: 'unlock_trattoria',
-    descriptionKey: 'mission.unlockTrattoria',
-    metric: MissionMetric.BranchesUnlocked,
-    target: 2,
-    cashReward: 350,
-    gemReward: 3,
-    xpReward: 220,
-  },
-  {
     id: 'serve_forty',
     descriptionKey: 'mission.serveThirty',
     metric: MissionMetric.CustomersServed,
@@ -101,15 +92,6 @@ const MISSIONS: readonly MissionDefinition[] = [
     cashReward: 520,
     gemReward: 3,
     xpReward: 300,
-  },
-  {
-    id: 'unlock_sakura',
-    descriptionKey: 'mission.unlockSakura',
-    metric: MissionMetric.BranchesUnlocked,
-    target: 3,
-    cashReward: 750,
-    gemReward: 3,
-    xpReward: 420,
   },
 ];
 

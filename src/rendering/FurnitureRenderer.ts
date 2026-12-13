@@ -682,65 +682,14 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       drawSeg(pt(tc1, tr0, 27), pt(tc1, tr0, 31));
     }
 
-    // Room-aware front glass vs inward solid-wood cabinet paneling
-    const drawWoodBackPanelFrontLeft = (): void => {
-      fillPoly([pt(-0.24, r1, 5), pt(0.24, r1, 5), pt(0.24, r1, 23), pt(-0.24, r1, 23)], '#a87141');
-      ctx.strokeStyle = '#6e421e';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      drawSeg(pt(0, r1, 5), pt(0, r1, 23), '#7c4d28', 1.1);
-    };
-    const drawWoodBackPanelFrontRight = (): void => {
-      fillPoly([pt(c1, -0.24, 5), pt(c1, 0.24, 5), pt(c1, 0.24, 23), pt(c1, -0.24, 23)], '#84552d');
-      ctx.strokeStyle = '#4a2e1b';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      drawSeg(pt(c1, 0, 5), pt(c1, 0, 23), '#5c341a', 1.1);
-    };
-
-    if (isCorner) {
-      if (!hasNextRow) drawWoodBackPanelFrontLeft();
-      if (!hasNextCol) drawWoodBackPanelFrontRight();
-    } else if (item.facing === FacingDirection.West) {
-      if (!hasNextRow) {
-        fillPoly([pt(-0.24, r1, 6), pt(0.24, r1, 6), pt(0.24, r1, 23), pt(-0.24, r1, 23)], 'rgba(224, 242, 254, 0.54)');
-        ctx.strokeStyle = '#bae6fd';
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
-      }
-      if (!hasNextCol) drawWoodBackPanelFrontRight();
-    } else if (item.facing === FacingDirection.South) {
-      if (!hasNextCol) {
-        fillPoly([pt(c1, -0.24, 6), pt(c1, 0.24, 6), pt(c1, 0.24, 23), pt(c1, -0.24, 23)], 'rgba(224, 242, 254, 0.54)');
-        ctx.strokeStyle = '#bae6fd';
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
-      }
-      if (!hasNextRow) drawWoodBackPanelFrontLeft();
-    } else if (item.facing === FacingDirection.East) {
-      // Faces inward up-left (-col): solid cabinet back faces camera (+col / +row)
-      if (!hasNextCol) drawWoodBackPanelFrontRight();
-      if (!hasNextRow) drawWoodBackPanelFrontLeft();
-      // Frosted inner sneeze-guard rim along inner -col edge facing into cafe
-      fillPoly(
-        [pt(tc0 + 0.02, tr0 + 0.08, 31), pt(tc0 + 0.02, tr1 - 0.08, 31), pt(tc0 + 0.02, tr1 - 0.08, 37), pt(tc0 + 0.02, tr0 + 0.08, 37)],
-        'rgba(186, 230, 253, 0.52)',
-      );
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    } else if (item.facing === FacingDirection.North) {
-      // Faces inward up-right (-row): solid cabinet back faces camera (+row / +col)
-      if (!hasNextRow) drawWoodBackPanelFrontLeft();
-      if (!hasNextCol) drawWoodBackPanelFrontRight();
-      // Frosted inner sneeze-guard rim along inner -row edge facing into cafe
-      fillPoly(
-        [pt(tc0 + 0.08, tr0 + 0.02, 31), pt(tc1 - 0.08, tr0 + 0.02, 31), pt(tc1 - 0.08, tr0 + 0.02, 37), pt(tc0 + 0.08, tr0 + 0.02, 37)],
-        'rgba(186, 230, 253, 0.52)',
-      );
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
+    // Clean minimalist wood cabinetry with subtle recessed plinth strip at base (no busy squares/blue glass)
+    if (!hasNextRow) {
+      fillPoly([pt(c0, r1, 0), pt(c1, r1, 0), pt(c1, r1, 4), pt(c0, r1, 4)], '#8d5b34');
+      drawSeg(pt(c0, r1, 4), pt(c1, r1, 4), '#734726', 1.0);
+    }
+    if (!hasNextCol) {
+      fillPoly([pt(c1, r0, 0), pt(c1, r1, 0), pt(c1, r1, 4), pt(c1, r0, 4)], '#734726');
+      drawSeg(pt(c1, r0, 4), pt(c1, r1, 4), '#5c341a', 1.0);
     }
 
     const counter = this.cookingService.getCounter(item.instanceId);

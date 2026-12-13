@@ -3,9 +3,15 @@ import { GridPoint } from '../core/types/GridPoint';
 import { PathFollower } from './PathFollower';
 
 export interface CharacterAppearance {
+  readonly presetId?: 'maya' | 'chloe' | 'leo' | 'mert' | 'vip';
+  readonly gender?: 'female' | 'male';
   readonly skinColor: string;
   readonly hairColor: string;
   readonly shirtColor: string;
+  readonly pantsColor?: string;
+  readonly shoeColor?: string;
+  readonly accentColor?: string;
+  readonly hairStyle?: 'waves' | 'ponytail' | 'glasses' | 'beanie' | 'vip';
 }
 
 const CUSTOMER_WALK_SPEED = 2.3;

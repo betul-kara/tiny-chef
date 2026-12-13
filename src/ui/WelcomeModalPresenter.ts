@@ -188,8 +188,8 @@ export class WelcomeModalPresenter {
     ChefAvatarRenderer.drawChef(
       ctx,
       cssW * 0.5,
-      cssH * 0.84,
-      1.32,
+      cssH * 0.88,
+      0.95,
       base,
       this.avatarRepo,
       false,
@@ -220,6 +220,6 @@ export class WelcomeModalPresenter {
       hatId: 'hat_toque',
       apronId: 'apron_white',
     };
-    ChefAvatarRenderer.drawChef(ctx, cssW * 0.5, cssH * 0.86, 1.85, previewLoadout, this.avatarRepo, true);
+    ChefAvatarRenderer.drawChef(ctx, cssW * 0.5, cssH * 0.89, 1.38, previewLoadout, this.avatarRepo, true);
   }
 }

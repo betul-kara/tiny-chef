@@ -39,6 +39,21 @@ const WALL_DECOR_IDS: readonly string[] = [
   'wall_mirror_gold',
 ];
 
+const EXTERIOR_SPRITE_IDS: readonly string[] = [
+  'ext_tree',
+  'ext_planter_tree',
+  'ext_bench',
+  'ext_lamp',
+  'ext_flower_box',
+  'ext_flower_bush',
+  'ext_car_pink',
+  'ext_car_blue',
+  'ext_shop_bakery',
+  'ext_shop_florist',
+  'ext_shop_bookshop',
+  'ext_plaza_fountain',
+];
+
 interface HueTintRule {
   readonly defaultVariantId: string;
   readonly sourceFilter: (hue: number, sat: number, lum: number) => boolean;
@@ -78,6 +93,13 @@ const TINT_RULES: Readonly<Record<string, HueTintRule>> = {
   table_top: BISTRO_CRIMSON_TINT_RULE,
   table_chair: BISTRO_CRIMSON_TINT_RULE,
   table_chair_back: BISTRO_CRIMSON_TINT_RULE,
+  ext_car_blue: {
+    defaultVariantId: 'sky_blue',
+    sourceFilter: (h, s, l) => h >= 175 && h <= 235 && s > 0.16 && l > 0.25 && l < 0.85,
+    targets: {
+      butter_yellow: { targetHue: 45, satScale: 1.25, lumShift: 0.08 },
+    },
+  },
 };
 
 /**
@@ -87,6 +109,7 @@ const TINT_RULES: Readonly<Record<string, HueTintRule>> = {
 export class SpriteAssetLoader implements ISpriteLoader {
   private readonly itemImages = new Map<string, HTMLImageElement>();
   private readonly wallImages = new Map<string, HTMLImageElement>();
+  private readonly exteriorImages = new Map<string, HTMLImageElement>();
   private readonly tintCache = new Map<string, HTMLCanvasElement>();
   private readonly eventBus?: IEventBus;
 
@@ -100,6 +123,9 @@ export class SpriteAssetLoader implements ISpriteLoader {
     for (const id of WALL_DECOR_IDS) {
       this.preload(this.wallImages, id, `/assets/wall/${id}.webp`);
     }
+    for (const id of EXTERIOR_SPRITE_IDS) {
+      this.preload(this.exteriorImages, id, `/assets/exterior/${id}.webp`);
+    }
   }
 
   public getSprite(definitionId: string): SpriteAsset | null {
@@ -108,6 +134,26 @@ export class SpriteAssetLoader implements ISpriteLoader {
 
   public getWallDecorSprite(decorId: string): SpriteAsset | null {
     return this.getReadyImage(this.wallImages.get(decorId));
+  }
+
+  public getExteriorSprite(exteriorId: string, colorVariantId?: string): SpriteAsset | null {
+    const base = this.getReadyImage(this.exteriorImages.get(exteriorId));
+    if (!base) return null;
+
+    const rule = TINT_RULES[exteriorId];
+    if (!rule || !colorVariantId || colorVariantId === rule.defaultVariantId) {
+      return base;
+    }
+    const target = rule.targets[colorVariantId];
+    if (!target) return base;
+
+    const cacheKey = `${exteriorId}:${colorVariantId}`;
+    const cached = this.tintCache.get(cacheKey);
+    if (cached) return cached;
+
+    const recolored = this.buildTintedCanvas(base, rule.sourceFilter, target);
+    this.tintCache.set(cacheKey, recolored);
+    return recolored;
   }
 
   public getTintedSprite(definitionId: string, colorVariantId?: string): SpriteAsset | null {

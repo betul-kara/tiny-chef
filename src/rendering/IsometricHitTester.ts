@@ -102,13 +102,13 @@ export class IsometricHitTester {
 
       const dx = screenX - pos.x;
       const dy = screenY - pos.y;
-      const hitsBody = Math.abs(dx) <= 16 * scale && dy >= -46 * scale && dy <= 6 * scale;
-      const bubbleTop = (customer.isVip ? -94 : -86) * scale;
+      const hitsBody = Math.abs(dx) <= 18 * scale && dy >= -64 * scale && dy <= 8 * scale;
+      const bubbleTop = (customer.isVip ? -114 : -106) * scale;
       const hitsBubble =
         customer.state === CustomerState.WaitingForFood &&
         Math.abs(screenX - (pos.x + bubbleDx)) <= 26 * scale &&
         dy >= bubbleTop &&
-        dy <= -42 * scale;
+        dy <= -58 * scale;
       if (hitsBody || hitsBubble) {
         return { tableId: customer.tableId, seatIndex: customer.seatIndex };
       }

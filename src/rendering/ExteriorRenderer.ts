@@ -1,8 +1,58 @@
 import { IBranchService } from '../core/interfaces/IBranchServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IIsometricProjector } from '../core/interfaces/IServices';
+import { ISpriteLoader } from '../core/interfaces/ISpriteLoader';
 import { BranchId } from '../core/types/DomainModels';
+import { CharacterAppearance } from '../entities/CustomerEntity';
+import { CharacterRigRenderer } from './CharacterRigRenderer';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
+
+const PEDESTRIAN_LOOKS: readonly CharacterAppearance[] = [
+  {
+    presetId: 'maya',
+    gender: 'female',
+    skinColor: '#fbd8be',
+    hairColor: '#6d3b22',
+    shirtColor: '#e76f51',
+    pantsColor: '#475569',
+    shoeColor: '#92400e',
+    accentColor: '#fbbf24',
+    hairStyle: 'waves',
+  },
+  {
+    presetId: 'chloe',
+    gender: 'female',
+    skinColor: '#fde6d6',
+    hairColor: '#d99b26',
+    shirtColor: '#2a9d8f',
+    pantsColor: '#f5ebe0',
+    shoeColor: '#be185d',
+    accentColor: '#f472b6',
+    hairStyle: 'ponytail',
+  },
+  {
+    presetId: 'leo',
+    gender: 'male',
+    skinColor: '#e9b38c',
+    hairColor: '#1f2421',
+    shirtColor: '#3b82f6',
+    pantsColor: '#d4a373',
+    shoeColor: '#f8fafc',
+    accentColor: '#bae6fd',
+    hairStyle: 'glasses',
+  },
+  {
+    presetId: 'mert',
+    gender: 'male',
+    skinColor: '#d49a73',
+    hairColor: '#231917',
+    shirtColor: '#c2410c',
+    pantsColor: '#1e3a8a',
+    shoeColor: '#451a03',
+    accentColor: '#f59e0b',
+    hairStyle: 'beanie',
+  },
+];
 
 interface ExteriorPalette {
   readonly bgTop: string;
@@ -19,16 +69,16 @@ interface ExteriorPalette {
 
 const EXTERIOR_PALETTES: Record<BranchId, ExteriorPalette> = {
   shop_bistro: {
-    bgTop: '#9bd86c',
-    bgMid: '#85c858',
-    bgBot: '#6eb447',
-    roadFill: '#646d7a',
+    bgTop: '#96cf6e',
+    bgMid: '#82be5b',
+    bgBot: '#6fa94a',
+    roadFill: '#67707d',
     roadStroke: '#4d5561',
-    sidewalkFill: '#e6d5c3',
-    sidewalkStroke: '#bfa891',
-    patioFill: '#edd9c7',
-    patioStroke: '#c5aa92',
-    plazaFill: '#e2d5c7',
+    sidewalkFill: '#ecdcc8',
+    sidewalkStroke: '#c2ab93',
+    patioFill: '#f1dfcb',
+    patioStroke: '#c7ad94',
+    plazaFill: '#e8d7c3',
   },
   shop_trattoria: {
     bgTop: '#f3dfb9',
@@ -66,11 +116,18 @@ export class ExteriorRenderer {
   private readonly gridMap: IGridMap;
   private readonly projector: IIsometricProjector;
   private readonly branchService: IBranchService;
+  private readonly spriteLoader: ISpriteLoader;
 
-  constructor(gridMap: IGridMap, projector: IIsometricProjector, branchService: IBranchService) {
+  constructor(
+    gridMap: IGridMap,
+    projector: IIsometricProjector,
+    branchService: IBranchService,
+    spriteLoader: ISpriteLoader,
+  ) {
     this.gridMap = gridMap;
     this.projector = projector;
     this.branchService = branchService;
+    this.spriteLoader = spriteLoader;
   }
 
   public renderBackground(ctx: CanvasRenderingContext2D, width: number, height: number, timeSec: number): void {
@@ -91,15 +148,13 @@ export class ExteriorRenderer {
     this.drawBackLeftPatioProps(ctx, scale);
     this.drawPassingVehicles(ctx, timeSec, scale, branchId);
 
-    const colLoop = cols + 8;
-    const p2Col = colLoop - ((timeSec * 0.5 + 3) % colLoop) - 1.5;
-    this.drawPedestrian(ctx, p2Col, -1.05, '#0ea5e9', '#1e293b', timeSec + 1.2, scale);
+    const colLoop = cols + 10;
+    const p2Col = colLoop - ((timeSec * 0.5 + 3) % colLoop) - 4.2;
+    this.drawPedestrian(ctx, p2Col, -4.25, 2, timeSec + 1.2, scale);
 
-    const rowLoop = rows + 8;
-    const p1Row = ((timeSec * 0.55) % rowLoop) - 1.5;
-    if (p1Row < rows) {
-      this.drawPedestrian(ctx, -1.05, p1Row, '#f43f5e', '#451a03', timeSec, scale);
-    }
+    const rowLoop = rows + 10;
+    const p1Row = ((timeSec * 0.55) % rowLoop) - 4.2;
+    this.drawPedestrian(ctx, -4.25, p1Row, 0, timeSec, scale);
   }
 
   public renderForeground(ctx: CanvasRenderingContext2D, width: number, timeSec: number): void {
@@ -108,19 +163,19 @@ export class ExteriorRenderer {
     const scale = this.projector.tileWidth / 96;
     const sway = Math.sin(timeSec * 1.6) * 1.4 * scale;
 
+    this.drawFrontPatioProps(ctx, scale);
+
     const flLoop = cols + 5;
     const fl1 = ((timeSec * 0.62 + 1.2) % flLoop) - 1.8;
     const fl2 = flLoop - ((timeSec * 0.5 + 3.4) % flLoop) - 1.8;
-    this.drawPedestrian(ctx, fl1, rows + 1.56, '#3b82f6', '#451a03', timeSec, scale);
-    this.drawPedestrian(ctx, fl2, rows + 1.74, '#ec4899', '#92400e', timeSec + 0.7, scale);
+    this.drawPedestrian(ctx, fl1, rows + 1.56, 3, timeSec, scale);
+    this.drawPedestrian(ctx, fl2, rows + 1.74, 1, timeSec + 0.7, scale);
 
     const frLoop = rows + 5;
     const fr1 = ((timeSec * 0.56 + 0.5) % frLoop) - 1.8;
     const fr2 = frLoop - ((timeSec * 0.48 + 2.8) % frLoop) - 1.8;
-    this.drawPedestrian(ctx, cols + 1.56, fr1, '#10b981', '#1e293b', timeSec + 1.1, scale);
-    this.drawPedestrian(ctx, cols + 1.74, fr2, '#f59e0b', '#78350f', timeSec + 1.9, scale);
-
-    this.drawFrontPatioProps(ctx, scale);
+    this.drawPedestrian(ctx, cols + 1.56, fr1, 0, timeSec + 1.1, scale);
+    this.drawPedestrian(ctx, cols + 1.74, fr2, 2, timeSec + 1.9, scale);
     this.drawPlanterTreeAt(ctx, -0.75, rows + 2.1, timeSec, scale, branchId);
     this.drawPlanterTreeAt(ctx, cols + 2.1, 0.55, timeSec, scale, branchId);
 
@@ -313,11 +368,47 @@ export class ExteriorRenderer {
       return;
     }
 
+    if (this.drawShopSprite(ctx, 0.2, -6.3, 'ext_shop_bakery', 118, scale)) {
+      this.drawShopSprite(ctx, 3.6, -6.3, 'ext_shop_florist', 120, scale);
+      this.drawShopSprite(ctx, cols + 0.9, -6.3, 'ext_shop_bookshop', 118, scale);
+      this.drawShopSprite(ctx, -6.3, 0.4, 'ext_shop_florist', 114, scale);
+      this.drawShopSprite(ctx, -6.3, 3.7, 'ext_shop_bakery', 114, scale);
+      return;
+    }
+
     this.drawShopfrontBuilding(ctx, 0.2, -6.3, '#fef3c7', '#e7c6a5', '#c2410c', '#dc2626', scale, false);
     this.drawShopfrontBuilding(ctx, 3.6, -6.3, '#d1fae5', '#a7f3d0', '#047857', '#16a34a', scale, false);
     this.drawShopfrontBuilding(ctx, cols + 0.9, -6.3, '#ffedd5', '#fed7aa', '#9a3412', '#2563eb', scale, false);
     this.drawShopfrontBuilding(ctx, -6.3, 0.4, '#ede9fe', '#ddd6fe', '#6d28d9', '#ec4899', scale, false);
     this.drawShopfrontBuilding(ctx, -6.3, 3.7, '#e0f2fe', '#bae6fd', '#0369a1', '#f59e0b', scale, false);
+  }
+
+  private drawShopSprite(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    spriteId: string,
+    drawW: number,
+    scale: number,
+  ): boolean {
+    const sprite = this.spriteLoader.getExteriorSprite(spriteId);
+    if (!sprite) return false;
+    const p = this.projector.gridToScreen(col, row);
+    const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+    const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+    if (sw <= 0 || sh <= 0) return false;
+
+    const drawH = drawW * (sh / sw);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(42, 26, 14, 0.18)';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, drawW * 0.44, drawW * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(sprite, -drawW * 0.5, 16 - drawH, drawW, drawH);
+    ctx.restore();
+    return true;
   }
 
   private drawShopfrontBuilding(
@@ -372,10 +463,7 @@ export class ExteriorRenderer {
   }
 
   private drawBackLeftPatioProps(ctx: CanvasRenderingContext2D, scale: number): void {
-    const { rows } = this.gridMap;
     const doorRow = this.gridMap.entranceTile.row;
-
-    this.drawIsoBench(ctx, -0.95, Math.min(rows - 0.35, doorRow + 1.75), scale, 'backLeft');
 
     const signP = this.projector.gridToScreen(-0.55, doorRow - 0.35);
     ctx.save();
@@ -428,21 +516,30 @@ export class ExteriorRenderer {
       ctx.save();
       ctx.translate(plazaP.x, plazaP.y);
       ctx.scale(scale, scale);
-      IsoDrawHelpers.drawDiamond(ctx, { x: 0, y: 0 }, 94, 47, palette.plazaFill, '#b89f87', 1.6);
-      IsoDrawHelpers.drawIsoBox(ctx, { x: 0, y: 0 }, 42, 21, 10, '#f1f5f9', '#cbd5e1', '#94a3b8');
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.ellipse(0, -10, 15, 7.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const bob = Math.sin(timeSec * 6) * 2;
-      ctx.strokeStyle = '#bae6fd';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(0, -12);
-      ctx.quadraticCurveTo(-6, -24 + bob, -9, -11);
-      ctx.moveTo(0, -12);
-      ctx.quadraticCurveTo(6, -24 + bob, 9, -11);
-      ctx.stroke();
+      IsoDrawHelpers.drawDiamond(ctx, { x: 0, y: 0 }, 96, 48, palette.plazaFill, '#b89f87', 1.6);
+      const fountainSprite = this.spriteLoader.getExteriorSprite('ext_plaza_fountain');
+      if (fountainSprite) {
+        const sw = fountainSprite instanceof HTMLImageElement ? fountainSprite.naturalWidth : fountainSprite.width;
+        const sh = fountainSprite instanceof HTMLImageElement ? fountainSprite.naturalHeight : fountainSprite.height;
+        const dw = 84;
+        const dh = dw * (sh / Math.max(1, sw));
+        ctx.drawImage(fountainSprite, -dw * 0.5, 18 - dh, dw, dh);
+      } else {
+        IsoDrawHelpers.drawIsoBox(ctx, { x: 0, y: 0 }, 42, 21, 10, '#f1f5f9', '#cbd5e1', '#94a3b8');
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.ellipse(0, -10, 15, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const bob = Math.sin(timeSec * 6) * 2;
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -12);
+        ctx.quadraticCurveTo(-6, -24 + bob, -9, -11);
+        ctx.moveTo(0, -12);
+        ctx.quadraticCurveTo(6, -24 + bob, 9, -11);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -476,6 +573,23 @@ export class ExteriorRenderer {
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
 
+    if (branchId === 'shop_bistro') {
+      const sprite = this.spriteLoader.getExteriorSprite('ext_planter_tree');
+      if (sprite) {
+        const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+        const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+        const dw = 56;
+        const dh = dw * (sh / Math.max(1, sw));
+        ctx.fillStyle = 'rgba(30, 58, 26, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(2, 5, 22, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(sprite, -dw * 0.5, 10 - dh, dw, dh);
+        ctx.restore();
+        return;
+      }
+    }
+
     IsoDrawHelpers.drawIsoBox(ctx, { x: 0, y: 0 }, 34, 17, 11, '#f5ebe0', '#d6c8ba', '#bfa996', '#785a40');
     IsoDrawHelpers.drawDiamond(ctx, { x: 0, y: -11 }, 24, 12, '#784829');
 
@@ -504,8 +618,21 @@ export class ExteriorRenderer {
 
     ctx.fillStyle = 'rgba(30, 58, 26, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(6, 4, 22, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(4, 4, 26, 11, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    if (branchId === 'shop_bistro') {
+      const sprite = this.spriteLoader.getExteriorSprite('ext_tree');
+      if (sprite) {
+        const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+        const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+        const dw = 92;
+        const dh = dw * (sh / Math.max(1, sw));
+        ctx.drawImage(sprite, -dw * 0.5 + sway * 0.35, 8 - dh, dw, dh);
+        ctx.restore();
+        return;
+      }
+    }
 
     if (branchId === 'shop_trattoria') {
       this.drawPalmGraphic(ctx, sway, 0);
@@ -617,10 +744,26 @@ export class ExteriorRenderer {
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = 'rgba(42, 26, 14, 0.22)';
+    ctx.fillStyle = 'rgba(42, 26, 14, 0.20)';
     ctx.beginPath();
-    ctx.ellipse(0, 3, 22, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 3, 24, 10, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    const benchSprite = this.spriteLoader.getExteriorSprite('ext_bench');
+    if (benchSprite) {
+      const sw = benchSprite instanceof HTMLImageElement ? benchSprite.naturalWidth : benchSprite.width;
+      const sh = benchSprite instanceof HTMLImageElement ? benchSprite.naturalHeight : benchSprite.height;
+      const dw = 54;
+      const dh = dw * (sh / Math.max(1, sw));
+      ctx.save();
+      if (orientation === 'frontRight' || orientation === 'backLeft') {
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(benchSprite, -dw * 0.5, 11 - dh, dw, dh);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
 
     if (orientation === 'frontLeft') {
       IsoDrawHelpers.drawIsoPrism(ctx, -9, -4.5, 1.6, 5.2, 5, '#334155', '#1e293b', '#0f172a', '#0f172a');
@@ -653,6 +796,21 @@ export class ExteriorRenderer {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
+
+    const sprite = this.spriteLoader.getExteriorSprite('ext_flower_box');
+    if (sprite) {
+      const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+      const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+      const dw = 46;
+      const dh = dw * (sh / Math.max(1, sw));
+      ctx.fillStyle = 'rgba(42, 26, 14, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3, 20, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(sprite, -dw * 0.5, 8 - dh, dw, dh);
+      ctx.restore();
+      return;
+    }
 
     IsoDrawHelpers.drawIsoPrism(ctx, 0, 0, 4.2, 10.5, 8, '#f5ebe0', '#d6a87c', '#b07d4f', '#5c3a21');
     IsoDrawHelpers.drawIsoPrism(ctx, 0, -8, 3.0, 9.0, 0.8, '#6b3e26', '#6b3e26', '#6b3e26', '#4a2a18');
@@ -758,10 +916,26 @@ export class ExteriorRenderer {
     ctx.translate(screenX, screenY);
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = 'rgba(30, 35, 42, 0.25)';
+    ctx.fillStyle = 'rgba(30, 35, 42, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(0, 2, 7, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, 8.5, 4, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    const lampSprite = this.spriteLoader.getExteriorSprite('ext_lamp');
+    if (lampSprite) {
+      const sw = lampSprite instanceof HTMLImageElement ? lampSprite.naturalWidth : lampSprite.width;
+      const sh = lampSprite instanceof HTMLImageElement ? lampSprite.naturalHeight : lampSprite.height;
+      const dw = 20;
+      const dh = dw * (sh / Math.max(1, sw));
+      const glow = 0.22 + Math.sin(timeSec * 2.5 + phase) * 0.05;
+      ctx.fillStyle = `rgba(254, 240, 138, ${glow.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 6 - dh * 0.78, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(lampSprite, -dw * 0.5, 6 - dh, dw, dh);
+      ctx.restore();
+      return;
+    }
 
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 3.2;
@@ -790,40 +964,27 @@ export class ExteriorRenderer {
     ctx: CanvasRenderingContext2D,
     col: number,
     row: number,
-    shirtColor: string,
-    hairColor: string,
+    lookIndex: number,
     timeSec: number,
     scale: number,
   ): void {
     const p = this.projector.gridToScreen(col, row);
-    const stepBob = Math.abs(Math.sin(timeSec * 8)) * -2.2;
+    const look = PEDESTRIAN_LOOKS[lookIndex % PEDESTRIAN_LOOKS.length];
+    const walkPhase = timeSec * 11 + lookIndex * 1.4;
+    const stepBob = Math.abs(Math.sin(walkPhase)) * -2.8;
     ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.scale(scale, scale);
-
-    ctx.fillStyle = 'rgba(20, 24, 30, 0.20)';
-    ctx.beginPath();
-    ctx.ellipse(0, 1, 7, 3.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = shirtColor;
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(-5, -13 + stepBob, 10, 12, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#fbd8be';
-    ctx.beginPath();
-    ctx.arc(0, -18 + stepBob, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = hairColor;
-    ctx.beginPath();
-    ctx.arc(0, -19.5 + stepBob, 6, Math.PI, 0);
-    ctx.fill();
+    ctx.translate(p.x, p.y + stepBob);
+    ctx.scale(scale * 0.80, scale * 0.80);
+    CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, look, {
+      isMoving: true,
+      isSeated: false,
+      isBackView: false,
+      isEating: false,
+      walkPhase,
+      peekDir: 1,
+      carryingTray: false,
+      drawShadow: true,
+    });
     ctx.restore();
   }
 
@@ -915,19 +1076,22 @@ export class ExteriorRenderer {
     const body2 = branchId === 'shop_trattoria' ? '#0ea5e9' : branchId === 'shop_sakura' ? '#ffffff' : '#38bdf8';
 
     const c1 = ((timeSec * 1.1) % colLoop) - 6;
-    this.drawCuteCar(ctx, c1, -3.35, body1, '#fce7f3', scale);
+    this.drawCuteCar(ctx, c1, -3.35, 'ext_car_pink', undefined, false, body1, '#fce7f3', scale);
 
     const c2 = colLoop - ((timeSec * 0.85 + 7) % colLoop) - 6;
-    this.drawCuteCar(ctx, c2, -2.4, body2, '#e0f2fe', scale);
+    this.drawCuteCar(ctx, c2, -2.4, 'ext_car_blue', undefined, false, body2, '#e0f2fe', scale);
 
     const r1 = ((timeSec * 0.95 + 3) % rowLoop) - 6;
-    this.drawCuteCar(ctx, -2.55, r1, '#fbbf24', '#fef3c7', scale);
+    this.drawCuteCar(ctx, -2.55, r1, 'ext_car_blue', 'butter_yellow', true, '#fbbf24', '#fef3c7', scale);
   }
 
   private drawCuteCar(
     ctx: CanvasRenderingContext2D,
     col: number,
     row: number,
+    spriteId: string,
+    colorVariant: string | undefined,
+    flipX: boolean,
     bodyColor: string,
     roofColor: string,
     scale: number,
@@ -937,10 +1101,24 @@ export class ExteriorRenderer {
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = 'rgba(20, 24, 30, 0.24)';
+    ctx.fillStyle = 'rgba(20, 24, 30, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(0, 5, 20, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 6, 28, 12, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    const carSprite = this.spriteLoader.getExteriorSprite(spriteId, colorVariant);
+    if (carSprite) {
+      const sw = carSprite instanceof HTMLImageElement ? carSprite.naturalWidth : carSprite.width;
+      const sh = carSprite instanceof HTMLImageElement ? carSprite.naturalHeight : carSprite.height;
+      const dw = 84;
+      const dh = dw * (sh / Math.max(1, sw));
+      ctx.save();
+      if (flipX) ctx.scale(-1, 1);
+      ctx.drawImage(carSprite, -dw * 0.5, 16 - dh, dw, dh);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
 
     ctx.fillStyle = bodyColor;
     ctx.strokeStyle = '#334155';
@@ -978,8 +1156,19 @@ export class ExteriorRenderer {
 
     ctx.fillStyle = 'rgba(30, 58, 26, 0.18)';
     ctx.beginPath();
-    ctx.ellipse(0, 3, 17, 7.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 4, 20, 8.5, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    const bushSprite = this.spriteLoader.getExteriorSprite('ext_flower_bush');
+    if (bushSprite) {
+      const sw = bushSprite instanceof HTMLImageElement ? bushSprite.naturalWidth : bushSprite.width;
+      const sh = bushSprite instanceof HTMLImageElement ? bushSprite.naturalHeight : bushSprite.height;
+      const dw = 44;
+      const dh = dw * (sh / Math.max(1, sw));
+      ctx.drawImage(bushSprite, -dw * 0.5, 8 - dh, dw, dh);
+      ctx.restore();
+      return;
+    }
 
     ctx.fillStyle = '#3ea353';
     ctx.strokeStyle = '#276d35';

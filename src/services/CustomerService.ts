@@ -17,16 +17,58 @@ import { LinkedChairSlot, TableSeatLayout } from '../rendering/TableSeatLayout';
 
 const FRESH_TIP_MULTIPLIER = 1.25;
 const GUEST_NAMES: readonly string[] = [
-  'Maya', 'Leo', 'Ece', 'Sam', 'Nora', 'Can', 'Chloe', 'Mert', 'Lina', 'Eren',
+  'Maya', 'Chloe', 'Leo', 'Mert', 'Maya', 'Selin', 'Can', 'Sam',
 ];
 
 const APPEARANCES: readonly CharacterAppearance[] = [
-  { skinColor: '#f6c8a8', hairColor: '#4a2c1d', shirtColor: '#e76f51' },
-  { skinColor: '#e9b38c', hairColor: '#1f2421', shirtColor: '#2a9d8f' },
-  { skinColor: '#fbd8be', hairColor: '#d99b26', shirtColor: '#457b9d' },
-  { skinColor: '#c98e68', hairColor: '#231917', shirtColor: '#e9c46a' },
-  { skinColor: '#f3c1a0', hairColor: '#8d3b2d', shirtColor: '#7b5ea7' },
-  { skinColor: '#fde2cf', hairColor: '#b45309', shirtColor: '#ec4899' },
+  // 1. Maya (Female: chestnut long waves + sunny headband + coral cardigan + leggings + tan boots)
+  {
+    presetId: 'maya',
+    gender: 'female',
+    skinColor: '#fbd8be',
+    hairColor: '#6d3b22',
+    shirtColor: '#e76f51',
+    pantsColor: '#475569',
+    shoeColor: '#92400e',
+    accentColor: '#fbbf24',
+    hairStyle: 'waves',
+  },
+  // 2. Chloe (Female: blonde high ponytail + pink ribbon + sage dress)
+  {
+    presetId: 'chloe',
+    gender: 'female',
+    skinColor: '#fde6d6',
+    hairColor: '#d99b26',
+    shirtColor: '#2a9d8f',
+    pantsColor: '#f5ebe0',
+    shoeColor: '#be185d',
+    accentColor: '#f472b6',
+    hairStyle: 'ponytail',
+  },
+  // 3. Leo (Male: dark hair + stylish round glasses + sky blue jacket + khaki pants)
+  {
+    presetId: 'leo',
+    gender: 'male',
+    skinColor: '#e9b38c',
+    hairColor: '#1f2421',
+    shirtColor: '#3b82f6',
+    pantsColor: '#d4a373',
+    shoeColor: '#f8fafc',
+    accentColor: '#bae6fd',
+    hairStyle: 'glasses',
+  },
+  // 4. Mert (Male: caramel skin + cozy terracotta knit + mustard beanie + navy jeans)
+  {
+    presetId: 'mert',
+    gender: 'male',
+    skinColor: '#d49a73',
+    hairColor: '#231917',
+    shirtColor: '#c2410c',
+    pantsColor: '#1e3a8a',
+    shoeColor: '#451a03',
+    accentColor: '#f59e0b',
+    hairStyle: 'beanie',
+  },
 ];
 
 export class CustomerService implements ICustomerService {
@@ -315,9 +357,19 @@ export class CustomerService implements ICustomerService {
       if (memberPath.length === 0 && !this.gridMap.entranceTile.equals(walkTarget)) continue;
 
       const desiredRecipeId = this.pickDesiredRecipeId(isTutorialGuest && idx === 0, assignedRecipes);
-      const appearance =
+      const appearance: CharacterAppearance =
         isVip && idx === 0
-          ? { skinColor: '#fbd8be', hairColor: '#4a2c1d', shirtColor: '#7e22ce' }
+          ? {
+              presetId: 'vip',
+              gender: 'male',
+              skinColor: '#fbd8be',
+              hairColor: '#4a2c1d',
+              shirtColor: '#7e22ce',
+              pantsColor: '#1e1b4b',
+              shoeColor: '#0f172a',
+              accentColor: '#fbbf24',
+              hairStyle: 'vip',
+            }
           : APPEARANCES[(this.customerSeq + idx) % APPEARANCES.length];
       const guestName = isVip && idx === 0 ? 'VIP Gourmet' : GUEST_NAMES[(this.customerSeq + idx) % GUEST_NAMES.length];
       const id = `guest_${this.customerSeq++}`;

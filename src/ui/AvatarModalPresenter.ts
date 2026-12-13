@@ -357,8 +357,8 @@ export class AvatarModalPresenter {
     ChefAvatarRenderer.drawChef(
       ctx,
       cssW * 0.5,
-      cssH * 0.82 + bob,
-      2.2,
+      cssH * 0.84 + bob,
+      1.65,
       this.getEffectivePreviewLoadout(),
       this.avatarRepo,
       true,
