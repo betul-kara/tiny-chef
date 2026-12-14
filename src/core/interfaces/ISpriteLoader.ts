@@ -9,4 +9,7 @@ export interface ISpriteLoader {
   getTintedSprite(definitionId: string, colorVariantId?: string): SpriteAsset | null;
   getWallDecorSprite(decorId: string): SpriteAsset | null;
   getExteriorSprite(exteriorId: string, colorVariantId?: string): SpriteAsset | null;
+  getCharacterSprite(characterId: string): SpriteAsset | null;
+  getDishSprite(recipeId: string): SpriteAsset | null;
+  getMaterialTexture(materialId: string): SpriteAsset | null;
 }

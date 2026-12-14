@@ -1,8 +1,17 @@
+import { ISpriteLoader } from '../core/interfaces/ISpriteLoader';
+
 /**
- * Renders crisp, unmistakable hand-crafted 2D cartoon vector dishes (no raw OS emojis)
- * for plates, counters, order bubbles, stove rings, and Chef carrying trays.
+ * Renders hand-painted 2.5D isometric dish sprites (matching ref_style.png) across
+ * plates, counters, order bubbles, stove rings, trays, and Menu/Recipe cards,
+ * with graceful procedural vector fallback before assets finish preloading.
  */
 export class DishIconRenderer {
+  private static spriteLoader: ISpriteLoader | null = null;
+
+  public static setSpriteLoader(loader: ISpriteLoader): void {
+    this.spriteLoader = loader;
+  }
+
   public static drawDish(
     ctx: CanvasRenderingContext2D,
     recipeId: string,
@@ -11,6 +20,28 @@ export class DishIconRenderer {
     scale = 1,
     includePlate = true,
   ): void {
+    const sprite = this.spriteLoader?.getDishSprite(recipeId);
+    if (sprite) {
+      const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+      const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+      if (sw > 0 && sh > 0) {
+        const targetMax = includePlate ? 31 : 25;
+        const fit = targetMax / Math.max(sw, sh);
+        const dw = sw * fit;
+        const dh = sh * fit;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = 'rgba(58, 36, 18, 0.16)';
+        ctx.beginPath();
+        ctx.ellipse(0, 6.2, dw * 0.36, dw * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(sprite, -dw * 0.5, -dh * 0.54 + 1, dw, dh);
+        ctx.restore();
+        return;
+      }
+    }
+
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);

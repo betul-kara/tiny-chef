@@ -1,4 +1,5 @@
 import { IAvatarRepository } from '../core/interfaces/IRepositories';
+import { ISpriteLoader } from '../core/interfaces/ISpriteLoader';
 import { AvatarItemDefinition, AvatarLoadout, ChefGender } from '../core/types/DomainModels';
 import { CharacterRigRenderer, RigAnimationState } from './CharacterRigRenderer';
 
@@ -11,10 +12,17 @@ export interface ChefAnimOptions {
 const HEAD_SHIFT_Y = -20;
 
 /**
- * Shared articulated 2D vector renderer for Tiny Chef (~66px tall matching equipment & furniture),
- * plus Welcome selection, live Wardrobe studio, and zoomed Wardrobe item thumbnails.
+ * Shared renderer for Tiny Chef (~68px tall): renders hand-painted Nano Banana base
+ * (char_chef_female / char_chef_male) with live apron/hat overlays, Welcome selection,
+ * Wardrobe studio preview, and painterly item thumbnails.
  */
 export class ChefAvatarRenderer {
+  private static spriteLoader: ISpriteLoader | null = null;
+
+  public static setSpriteLoader(loader: ISpriteLoader): void {
+    this.spriteLoader = loader;
+  }
+
   public static drawChef(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -33,6 +41,50 @@ export class ChefAvatarRenderer {
     const effectiveHatColor = loadout.hatColor ?? hat?.color ?? '#ffffff';
     const effectiveApronColor = loadout.apronColor ?? apron?.color ?? '#ffffff';
 
+    const baseId = loadout.gender === 'female' ? 'char_chef_female' : 'char_chef_male';
+    const baseSprite = this.spriteLoader?.getCharacterSprite(baseId);
+    if (baseSprite) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      CharacterRigRenderer.drawSpriteCharacter(ctx, baseSprite, {
+        isMoving: anim?.isMoving ?? false,
+        walkPhase: anim?.walkPhase ?? 0,
+        drawShadow: showShadow,
+        targetHeight: 68,
+      });
+
+      // Apply subtle apron color glaze over jacket torso if non-white outfit selected
+      if (
+        effectiveApronColor.toLowerCase() !== '#ffffff' &&
+        effectiveApronColor.toLowerCase() !== '#fffaf0'
+      ) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = effectiveApronColor;
+        ctx.beginPath();
+        ctx.roundRect(-10, -40, 20, 21, 7);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Draw chosen Wardrobe hat cleanly on bare-headed hand-painted Chef crown
+      ctx.save();
+      ctx.translate(0, -17.5);
+      ctx.scale(0.82, 0.82);
+      this.drawHat(ctx, hat?.style ?? 'toque', effectiveHatColor);
+      ctx.restore();
+
+      ctx.restore();
+      return;
+    }
+
+    const sprite = this.spriteLoader?.getCharacterSprite(
+      loadout.gender === 'female' ? 'char_chef_female' : 'char_chef_male',
+    );
+    void sprite;
     const rigAnim: RigAnimationState = {
       isMoving: anim?.isMoving ?? false,
       isSeated: false,
@@ -469,8 +521,8 @@ export class ChefAvatarRenderer {
       return;
     }
 
-    ctx.strokeStyle = '#4a2e1b';
-    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#5a3b26';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.arc(-6, -49, 6.8, 0, Math.PI * 2);
     ctx.stroke();
@@ -482,7 +534,7 @@ export class ChefAvatarRenderer {
     ctx.stroke();
     ctx.strokeRect(-9, -46, 18, 9);
 
-    ctx.fillStyle = color;
+    ctx.fillStyle = color === '#ffffff' ? '#fffaf0' : color;
     ctx.beginPath();
     ctx.arc(-6, -49, 6.8, 0, Math.PI * 2);
     ctx.arc(6, -49, 6.8, 0, Math.PI * 2);
@@ -490,7 +542,11 @@ export class ChefAvatarRenderer {
     ctx.fill();
     ctx.fillRect(-9, -46, 18, 9);
 
-    ctx.strokeStyle = '#cbd5e1';
+    // Subtle warm toque shadow fold along headband base
+    ctx.fillStyle = 'rgba(139, 94, 60, 0.14)';
+    ctx.fillRect(-9, -41, 18, 4);
+
+    ctx.strokeStyle = '#d6c3ab';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(-3.5, -45);
@@ -498,8 +554,8 @@ export class ChefAvatarRenderer {
     ctx.moveTo(3.5, -45);
     ctx.lineTo(3.5, -38.5);
     ctx.stroke();
-    ctx.strokeStyle = '#4a2e1b';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = '#5a3b26';
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.moveTo(-9, -37);
     ctx.lineTo(9, -37);

@@ -1,4 +1,5 @@
 import { buildExteriorLayout, ExteriorSceneLayout } from '../data/ExteriorLayoutConfig';
+import { TrafficController, TrafficVehicleState } from './TrafficController';
 import { IBranchService } from '../core/interfaces/IBranchServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IIsometricProjector } from '../core/interfaces/IServices';
@@ -118,6 +119,8 @@ export class ExteriorRenderer {
   private readonly projector: IIsometricProjector;
   private readonly branchService: IBranchService;
   private readonly spriteLoader: ISpriteLoader;
+  private readonly traffic = new TrafficController();
+  private grassPatternCache: { source: CanvasImageSource; pattern: CanvasPattern } | null = null;
 
   constructor(
     gridMap: IGridMap,
@@ -211,8 +214,25 @@ export class ExteriorRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
+    const grassTex = this.spriteLoader.getMaterialTexture('tex_meadow_grass');
+    if (grassTex) {
+      if (!this.grassPatternCache || this.grassPatternCache.source !== grassTex) {
+        const pattern = ctx.createPattern(grassTex, 'repeat');
+        if (pattern) {
+          this.grassPatternCache = { source: grassTex, pattern };
+        }
+      }
+      if (this.grassPatternCache) {
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = this.grassPatternCache.pattern;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
+    }
+
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
     const stripeW = Math.max(24, 42 * scale);
     for (let x = -height; x < width + height; x += stripeW * 2) {
       ctx.beginPath();
@@ -314,12 +334,12 @@ export class ExteriorRenderer {
     const { cols, rows } = this.gridMap;
     const roadExtent = Math.max(cols, rows) + 18;
 
-    // Cohesive stone shopfront plazas behind across-street sidewalks so buildings never float on bare grass
-    this.drawIsoStrip(ctx, -1.65, roadExtent, -7.8, -5.05, palette.plazaFill, palette.sidewalkStroke);
-    this.drawIsoStrip(ctx, -7.8, -5.05, -1.65, roadExtent, palette.plazaFill, palette.sidewalkStroke);
+    // Deeper cohesive stone shopfront plazas behind across-street sidewalks so large shops stay grounded
+    this.drawIsoStrip(ctx, -1.65, roadExtent, -9.8, -5.05, palette.plazaFill, palette.sidewalkStroke);
+    this.drawIsoStrip(ctx, -9.8, -5.05, -1.65, roadExtent, palette.plazaFill, palette.sidewalkStroke);
     for (const shop of layout.shops) {
-      const w = 1.65;
-      const h = 1.55;
+      const w = 2.6;
+      const h = 2.4;
       this.drawIsoStrip(ctx, shop.col - w * 0.5, shop.col + w * 0.5, shop.row - h * 0.45, shop.row + h * 0.45, palette.patioFill, palette.sidewalkStroke);
     }
 
@@ -408,11 +428,11 @@ export class ExteriorRenderer {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
-    ctx.fillStyle = 'rgba(42, 26, 14, 0.18)';
+    ctx.fillStyle = 'rgba(42, 26, 14, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(0, 4, drawW * 0.44, drawW * 0.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 6, drawW * 0.46, drawW * 0.21, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.drawImage(sprite, -drawW * 0.5, 16 - drawH, drawW, drawH);
+    ctx.drawImage(sprite, -drawW * 0.5, 22 - drawH, drawW, drawH);
     ctx.restore();
     return true;
   }
@@ -1134,64 +1154,115 @@ export class ExteriorRenderer {
     scale: number,
     branchId: BranchId,
   ): void {
-    const colLoop = this.gridMap.cols + 15;
-    const rowLoop = this.gridMap.rows + 15;
-    const body1 = branchId === 'shop_trattoria' ? '#ef4444' : branchId === 'shop_sakura' ? '#ec4899' : '#f472b6';
-    const body2 = branchId === 'shop_trattoria' ? '#0ea5e9' : branchId === 'shop_sakura' ? '#ffffff' : '#38bdf8';
+    const { cols, rows } = this.gridMap;
+    const vehicles = this.traffic.update(timeSec, cols, rows);
 
-    // Top-right street lane 1 (+col -> lower-right): front view coming toward viewer
-    const c1 = ((timeSec * 1.1) % colLoop) - 6;
-    this.drawCuteCar(ctx, c1, -3.38, 'ext_car_pink', undefined, false, body1, '#fce7f3', scale);
+    // Painter's depth order (col + row) so overlapping lanes sort cleanly
+    const sorted = [...vehicles].sort((a, b) => {
+      const aDepth = a.axis === 'col' ? a.pos + a.laneOffset : a.laneOffset + a.pos;
+      const bDepth = b.axis === 'col' ? b.pos + b.laneOffset : b.laneOffset + b.pos;
+      return aDepth - bDepth;
+    });
 
-    // Top-right street lane 2 (-col -> upper-left): rear view driving away!
-    const c2 = colLoop - ((timeSec * 0.85 + 7) % colLoop) - 6;
-    this.drawCuteCar(ctx, c2, -2.38, 'ext_car_blue_back', undefined, false, body2, '#e0f2fe', scale);
-
-    // Top-left street lane 3 (+row -> lower-left): front view coming toward viewer
-    const r1 = ((timeSec * 0.95 + 3) % rowLoop) - 6;
-    this.drawCuteCar(ctx, -2.42, r1, 'ext_car_blue', 'butter_yellow', true, '#fbbf24', '#fef3c7', scale);
-
-    // Top-left street lane 4 (-row -> upper-right): rear view driving away!
-    const r2 = rowLoop - ((timeSec * 0.82 + 9) % rowLoop) - 6;
-    this.drawCuteCar(ctx, -3.42, r2, 'ext_car_pink_back', undefined, true, body1, '#fce7f3', scale);
+    for (const car of sorted) {
+      const col = car.axis === 'col' ? car.pos : car.laneOffset;
+      const row = car.axis === 'row' ? car.pos : car.laneOffset;
+      void branchId;
+      this.drawCuteCar(ctx, col, row, car, timeSec, scale);
+    }
   }
 
   private drawCuteCar(
     ctx: CanvasRenderingContext2D,
     col: number,
     row: number,
-    spriteId: string,
-    colorVariant: string | undefined,
-    flipX: boolean,
-    bodyColor: string,
-    roofColor: string,
+    car: TrafficVehicleState,
+    timeSec: number,
     scale: number,
   ): void {
     const p = this.projector.gridToScreen(col, row);
+    const speedRatio = car.speed / Math.max(0.1, car.maxSpeed);
+    const roadBounce = Math.sin(timeSec * 16 + car.seed) * 0.55 * speedRatio;
+    const roadTilt = car.isBraking ? 0.025 * (car.flipX ? -1 : 1) : 0;
+
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = 'rgba(20, 24, 30, 0.22)';
+    // 1. Isometric road-aligned underbody penumbra + tight tire contact shadows (grounds car on asphalt!)
+    ctx.save();
+    ctx.rotate(car.axis === 'col' ? 0.4636 : -0.4636);
+    ctx.fillStyle = 'rgba(15, 20, 28, 0.34)';
     ctx.beginPath();
-    ctx.ellipse(0, 6, 28, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 4, 34, 15, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = 'rgba(10, 14, 20, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 3, 27, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-    const carSprite = this.spriteLoader.getExteriorSprite(spriteId, colorVariant);
+    // 2. Subtle moving exhaust puffs behind rear tailpipe
+    if (car.speed > 0.25) {
+      const backSignX = car.axis === 'col' ? -car.dir : car.dir;
+      const backSignY = -car.dir * 0.5;
+      for (let i = 0; i < 2; i += 1) {
+        const life = ((timeSec * 1.4 + car.seed + i * 0.5) % 1);
+        const ex = backSignX * (26 + life * 16);
+        const ey = -4 + backSignY * (10 + life * 8) - life * 5;
+        ctx.fillStyle = `rgba(241, 245, 249, ${((1 - life) * 0.34).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2.5 + life * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const carSprite = this.spriteLoader.getExteriorSprite(car.spriteId, car.colorVariant);
     if (carSprite) {
       const sw = carSprite instanceof HTMLImageElement ? carSprite.naturalWidth : carSprite.width;
       const sh = carSprite instanceof HTMLImageElement ? carSprite.naturalHeight : carSprite.height;
       const dw = 84;
       const dh = dw * (sh / Math.max(1, sw));
       ctx.save();
-      if (flipX) ctx.scale(-1, 1);
-      ctx.drawImage(carSprite, -dw * 0.5, 16 - dh, dw, dh);
+      ctx.translate(0, roadBounce);
+      ctx.rotate(roadTilt);
+      if (car.flipX) ctx.scale(-1, 1);
+
+      // Grounded snugly on road surface (baseline y = 8)
+      ctx.drawImage(carSprite, -dw * 0.5, 8 - dh, dw, dh);
+
+      // Spinning chrome wheel spoke highlights aligned over lower tire rims
+      const wheelPositions: readonly [number, number][] =
+        car.dir === -1
+          ? [[-dw * 0.30, -dw * 0.14], [dw * 0.04, -dw * 0.05]] // rear-view wheel hubs
+          : [[dw * 0.02, -dw * 0.05], [-dw * 0.34, -dw * 0.15]]; // front-view wheel hubs
+      ctx.strokeStyle = 'rgba(92, 68, 48, 0.42)';
+      ctx.lineWidth = 1.4;
+      for (const [wx, wy] of wheelPositions) {
+        for (let s = 0; s < 2; s += 1) {
+          const ang = car.wheelAngle * car.dir + s * (Math.PI * 0.5);
+          ctx.beginPath();
+          ctx.moveTo(wx - Math.cos(ang) * 3.5, wy - Math.sin(ang) * 4.2);
+          ctx.lineTo(wx + Math.cos(ang) * 3.5, wy + Math.sin(ang) * 4.2);
+          ctx.stroke();
+        }
+      }
+
+      // Warm red brake-light glow when yielding at intersection
+      if (car.isBraking && car.dir === -1) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.52)';
+        ctx.beginPath();
+        ctx.arc(dw * 0.16, -dh * 0.32, 5.5, 0, Math.PI * 2);
+        ctx.arc(dw * 0.45, -dh * 0.44, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.restore();
       ctx.restore();
       return;
     }
 
-    ctx.fillStyle = bodyColor;
+    ctx.fillStyle = car.fallbackBodyColor;
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -1199,7 +1270,7 @@ export class ExteriorRenderer {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = roofColor;
+    ctx.fillStyle = car.fallbackRoofColor;
     ctx.beginPath();
     ctx.roundRect(-9, -19, 18, 9, 4);
     ctx.fill();

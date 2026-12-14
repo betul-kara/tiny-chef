@@ -65,58 +65,62 @@ function isOutsideRoadCorridors(col: number, row: number): boolean {
 }
 
 export function buildExteriorLayout(cols: number, rows: number): ExteriorSceneLayout {
+  const trMidCol = Math.max(5.2, cols * 0.42);
+  const trRightCol = Math.max(8.8, cols + 0.4);
+  const tlBotRow = Math.max(5.2, rows * 0.42);
+
   const shops: ShopPlacement[] = [
-    // Upper-Right across-street block (yolun üst sağ karşısı — kaldırıma bitişik taş meydan)
+    // Upper-Right across-street block (yolun üst sağ karşısı — büyütülmüş gerçek ölçekli binalar)
     {
       id: 'across_bakery_tr',
       spriteId: 'ext_shop_bakery',
-      col: 0.25,
-      row: -6.25,
-      width: 152,
+      col: 1.4,
+      row: -6.65,
+      width: 268,
       side: 'topRight',
-      entryCol: 0.25,
-      entryRow: -5.2,
+      entryCol: 1.4,
+      entryRow: -5.25,
     },
     {
       id: 'across_florist_tr',
       spriteId: 'ext_shop_florist',
-      col: 3.9,
-      row: -6.25,
-      width: 156,
+      col: trMidCol,
+      row: -6.65,
+      width: 276,
       side: 'topRight',
-      entryCol: 3.9,
-      entryRow: -5.2,
+      entryCol: trMidCol,
+      entryRow: -5.25,
     },
     {
       id: 'across_bookshop_tr',
       spriteId: 'ext_shop_bookshop',
-      col: Math.max(7.2, cols + 1.15),
-      row: -6.25,
-      width: 152,
+      col: trRightCol,
+      row: -6.65,
+      width: 268,
       side: 'topRight',
-      entryCol: Math.max(7.2, cols + 1.15),
-      entryRow: -5.2,
+      entryCol: trRightCol,
+      entryRow: -5.25,
     },
-    // Upper-Left across-street block (yolun üst sol karşısı — kaldırıma bitişik taş meydan)
+    // Upper-Left across-street block (yolun üst sol karşısı — büyütülmüş gerçek ölçekli binalar)
     {
       id: 'across_florist_tl',
       spriteId: 'ext_shop_florist',
-      col: -6.25,
-      row: 0.65,
-      width: 150,
+      col: -6.65,
+      row: 1.4,
+      width: 266,
       side: 'topLeft',
-      entryCol: -5.2,
-      entryRow: 0.65,
+      entryCol: -5.25,
+      entryRow: 1.4,
     },
     {
       id: 'across_bakery_tl',
       spriteId: 'ext_shop_bakery',
-      col: -6.25,
-      row: Math.max(4.2, rows * 0.58),
-      width: 150,
+      col: -6.65,
+      row: tlBotRow,
+      width: 268,
       side: 'topLeft',
-      entryCol: -5.2,
-      entryRow: Math.max(4.2, rows * 0.58),
+      entryCol: -5.25,
+      entryRow: tlBotRow,
     },
   ];
 

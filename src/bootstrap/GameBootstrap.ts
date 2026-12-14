@@ -19,6 +19,9 @@ import trLocale from '../locales/tr.json';
 import { CafeSceneRenderer } from '../rendering/CafeSceneRenderer';
 import { CameraController } from '../rendering/CameraController';
 import { CharacterRenderer } from '../rendering/CharacterRenderer';
+import { CharacterRigRenderer } from '../rendering/CharacterRigRenderer';
+import { ChefAvatarRenderer } from '../rendering/ChefAvatarRenderer';
+import { DishIconRenderer } from '../rendering/DishIconRenderer';
 import { ExteriorRenderer } from '../rendering/ExteriorRenderer';
 import { FurnitureRenderer } from '../rendering/FurnitureRenderer';
 import { IsometricHitTester } from '../rendering/IsometricHitTester';
@@ -255,6 +258,9 @@ export class GameBootstrap {
     const hitTester = new IsometricHitTester(gridMap, projector, furnitureRepo, cooking, customers);
     const particles = new ParticleSystem(projector, eventBus);
     const spriteLoader = new SpriteAssetLoader(eventBus);
+    DishIconRenderer.setSpriteLoader(spriteLoader);
+    CharacterRigRenderer.setSpriteLoader(spriteLoader);
+    ChefAvatarRenderer.setSpriteLoader(spriteLoader);
     const exteriorRenderer = new ExteriorRenderer(gridMap, projector, branchService, spriteLoader);
     const tileRenderer = new IsoTileRenderer(
       gridMap,
@@ -277,7 +283,7 @@ export class GameBootstrap {
       i18n,
       eventBus,
     );
-    const characterRenderer = new CharacterRenderer(projector, avatar, avatarRepo, cooking, rushHour, chefActor);
+    const characterRenderer = new CharacterRenderer(projector, avatar, avatarRepo, cooking, rushHour, chefActor, spriteLoader);
     const sceneRenderer = new CafeSceneRenderer(
       canvas,
       gridMap,

@@ -100,7 +100,7 @@ const ROOM_THEMES: readonly RoomThemeDefinition[] = [
     nameKey: 'theme.floorSakura',
     primaryColor: '#fce7f3',
     secondaryColor: '#fbcfe8',
-    trimColor: '#be185d',
+    trimColor: '#b07d82',
     cashCost: 0,
     gemCost: 5,
   },

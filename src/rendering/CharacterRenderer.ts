@@ -2,6 +2,7 @@ import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IAvatarService, IRushHourService } from '../core/interfaces/IFeatureServices';
 import { IAvatarRepository } from '../core/interfaces/IRepositories';
 import { IIsometricProjector } from '../core/interfaces/IServices';
+import { ISpriteLoader } from '../core/interfaces/ISpriteLoader';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { CustomerState } from '../core/types/GameEnums';
 import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity';
@@ -12,7 +13,7 @@ import { ChefAvatarRenderer } from './ChefAvatarRenderer';
 import { DishIconRenderer } from './DishIconRenderer';
 
 /**
- * Renders proportioned articulated 2D cartoon characters (~66px tall):
+ * Renders proportioned articulated 2D storybook characters (~68px tall):
  * Tiny Chef avatar, Sous-Chef helpers, 4 distinct Male/Female Customers + VIP, and Waiters.
  */
 export class CharacterRenderer {
@@ -22,6 +23,7 @@ export class CharacterRenderer {
   private readonly cooking: ICookingService;
   private readonly rushHour: IRushHourService;
   private readonly chefActor: IChefActorService;
+  private readonly spriteLoader: ISpriteLoader;
 
   constructor(
     projector: IIsometricProjector,
@@ -30,6 +32,7 @@ export class CharacterRenderer {
     cooking: ICookingService,
     rushHour: IRushHourService,
     chefActor: IChefActorService,
+    spriteLoader: ISpriteLoader,
   ) {
     this.projector = projector;
     this.avatarService = avatarService;
@@ -37,6 +40,7 @@ export class CharacterRenderer {
     this.cooking = cooking;
     this.rushHour = rushHour;
     this.chefActor = chefActor;
+    this.spriteLoader = spriteLoader;
   }
 
   public renderChef(ctx: CanvasRenderingContext2D, timeSec: number): void {
@@ -116,7 +120,7 @@ export class CharacterRenderer {
       drawShadow: !isSeated,
     });
 
-    if (customer.isVip) {
+    if (customer.isVip && !this.spriteLoader.getCharacterSprite('char_vip')) {
       ctx.save();
       ctx.translate(0, -20);
       ChefAvatarRenderer.drawHat(ctx, 'crown', '#fbbf24');
@@ -149,31 +153,41 @@ export class CharacterRenderer {
     ctx.translate(pos.x, pos.y + bob);
     ctx.scale(scale, scale);
 
-    const look: CharacterAppearance = {
-      gender: 'male',
-      skinColor: '#f3c1a0',
-      hairColor: '#2b2d42',
-      shirtColor: '#1d3557',
-      pantsColor: '#1e293b',
-      shoeColor: '#0f172a',
-      accentColor: '#ffffff',
-    };
-    CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, look, {
-      isMoving,
-      isSeated: false,
-      isBackView: false,
-      isEating: false,
-      walkPhase: timeSec * 13,
-      peekDir: 1,
-      carryingTray: Boolean(waiter.carrying),
-      drawShadow: true,
-    });
+    const waiterSprite = this.spriteLoader.getCharacterSprite('char_waiter');
+    if (waiterSprite) {
+      CharacterRigRenderer.drawSpriteCharacter(ctx, waiterSprite, {
+        isMoving,
+        walkPhase: timeSec * 13,
+        drawShadow: true,
+        targetHeight: 68,
+      });
+    } else {
+      const look: CharacterAppearance = {
+        gender: 'male',
+        skinColor: '#f3c1a0',
+        hairColor: '#2b2d42',
+        shirtColor: '#1d3557',
+        pantsColor: '#1e293b',
+        shoeColor: '#0f172a',
+        accentColor: '#ffffff',
+      };
+      CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, look, {
+        isMoving,
+        isSeated: false,
+        isBackView: false,
+        isEating: false,
+        walkPhase: timeSec * 13,
+        peekDir: 1,
+        carryingTray: Boolean(waiter.carrying),
+        drawShadow: true,
+      });
 
-    // Red bow tie on waiter collar
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(0, -39, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+      // Red bow tie on waiter collar
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(0, -39, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (waiter.carrying) {
       this.drawCarriedTray(ctx, 14, -36, waiter.carrying.recipeId);
@@ -192,43 +206,53 @@ export class CharacterRenderer {
     ctx.translate(pos.x, pos.y + bob);
     ctx.scale(scale, scale);
 
-    const look: CharacterAppearance = {
-      gender: 'male',
-      skinColor: '#fbd8be',
-      hairColor: '#9a3412',
-      shirtColor: '#f8fafc',
-      pantsColor: '#334155',
-      shoeColor: '#451a03',
-    };
-    CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, look, {
-      isMoving,
-      isSeated: false,
-      isBackView: false,
-      isEating: false,
-      walkPhase: timeSec * 12,
-      peekDir: 1,
-      carryingTray: Boolean(sousChef.carryingBatch),
-      drawShadow: true,
-    });
+    const sousSprite = this.spriteLoader.getCharacterSprite('char_sous_chef');
+    if (sousSprite) {
+      CharacterRigRenderer.drawSpriteCharacter(ctx, sousSprite, {
+        isMoving,
+        walkPhase: timeSec * 12,
+        drawShadow: true,
+        targetHeight: 72,
+      });
+    } else {
+      const look: CharacterAppearance = {
+        gender: 'male',
+        skinColor: '#fbd8be',
+        hairColor: '#9a3412',
+        shirtColor: '#f8fafc',
+        pantsColor: '#334155',
+        shoeColor: '#451a03',
+      };
+      CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, look, {
+        isMoving,
+        isSeated: false,
+        isBackView: false,
+        isEating: false,
+        walkPhase: timeSec * 12,
+        peekDir: 1,
+        carryingTray: Boolean(sousChef.carryingBatch),
+        drawShadow: true,
+      });
 
-    // Amber Sous-Chef neckerchief & gold star pin
-    ctx.fillStyle = '#f59e0b';
-    ctx.beginPath();
-    ctx.moveTo(-6, -40);
-    ctx.lineTo(6, -40);
-    ctx.lineTo(0, -32);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.arc(4.5, -31.5, 2.2, 0, Math.PI * 2);
-    ctx.fill();
+      // Amber Sous-Chef neckerchief & gold star pin
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(-6, -40);
+      ctx.lineTo(6, -40);
+      ctx.lineTo(0, -32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(4.5, -31.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
 
-    // Tall classic Sous-Chef toque
-    ctx.save();
-    ctx.translate(0, -20);
-    ChefAvatarRenderer.drawHat(ctx, 'toque', '#ffffff');
-    ctx.restore();
+      // Tall classic Sous-Chef toque
+      ctx.save();
+      ctx.translate(0, -20);
+      ChefAvatarRenderer.drawHat(ctx, 'toque', '#ffffff');
+      ctx.restore();
+    }
 
     if (sousChef.carryingBatch) {
       this.drawCarriedTray(ctx, 14, -36, sousChef.carryingBatch.recipeId);

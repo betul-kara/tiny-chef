@@ -31,6 +31,7 @@ export class IsoTileRenderer {
   private readonly cafeStatus: ICafeStatusService;
   private readonly spriteLoader: ISpriteLoader;
   private readonly i18n: ILocalizationService;
+  private readonly patternCache = new Map<string, { source: CanvasImageSource; pattern: CanvasPattern }>();
 
   constructor(
     gridMap: IGridMap,
@@ -126,7 +127,7 @@ export class IsoTileRenderer {
     ctx.restore();
 
     const floorTheme = this.themeService.getActiveFloor();
-    const thickness = Math.max(9, 15 * scale);
+    const thickness = Math.max(10, 17 * scale);
     ctx.fillStyle = floorTheme.trimColor;
     ctx.beginPath();
     ctx.moveTo(left.x, left.y);
@@ -135,6 +136,9 @@ export class IsoTileRenderer {
     ctx.lineTo(left.x, left.y + thickness);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = 'rgba(74, 46, 27, 0.35)';
+    ctx.lineWidth = Math.max(1, 1.4 * scale);
+    ctx.stroke();
 
     ctx.fillStyle = '#5c3c24';
     ctx.beginPath();
@@ -144,15 +148,48 @@ export class IsoTileRenderer {
     ctx.lineTo(bottom.x, bottom.y + thickness);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
+    // Subtle sunlit top-edge bevel highlight & corner edge line on 3D floor slab
+    ctx.strokeStyle = 'rgba(255, 245, 225, 0.45)';
+    ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+    ctx.beginPath();
+    ctx.moveTo(left.x, left.y + 1);
+    ctx.lineTo(bottom.x, bottom.y + 1);
+    ctx.lineTo(right.x, right.y + 1);
+    ctx.moveTo(bottom.x, bottom.y);
+    ctx.lineTo(bottom.x, bottom.y + thickness);
+    ctx.stroke();
   }
 
   private drawBackWalls(ctx: CanvasRenderingContext2D, scale: number, wallHeight: number): void {
     const { cols, rows } = this.gridMap;
+    const wallThick = 0.24;
     const corner = this.projector.gridToScreen(0, 0);
     const leftEnd = this.projector.gridToScreen(0, rows);
     const rightEnd = this.projector.gridToScreen(cols, 0);
 
+    const outCorner = this.projector.gridToScreen(-wallThick, -wallThick);
+    const outLeftEnd = this.projector.gridToScreen(-wallThick, rows);
+    const outRightEnd = this.projector.gridToScreen(cols, -wallThick);
+
     const wallTheme = this.themeService.getActiveWall();
+
+    // 1. Draw solid 3D wall thickness cutaway end-caps & beveled top coping cap
+    this.drawWallEndCapAndCoping(
+      ctx,
+      corner,
+      leftEnd,
+      rightEnd,
+      outCorner,
+      outLeftEnd,
+      outRightEnd,
+      wallHeight,
+      scale,
+      wallTheme.trimColor,
+    );
+
+    // 2. Inner textured walls with wainscoting
     this.drawWallQuad(ctx, corner, leftEnd, wallTheme.primaryColor, wallTheme.trimColor, wallHeight, scale, wallTheme.id);
     this.drawWallQuad(ctx, corner, rightEnd, wallTheme.secondaryColor, wallTheme.trimColor, wallHeight, scale, wallTheme.id);
 
@@ -164,7 +201,7 @@ export class IsoTileRenderer {
     ctx.lineTo(corner.x, corner.y - wallHeight);
     ctx.stroke();
 
-    // Right wall sunlit windows & kitchen-adjacent chalkboard menu
+    // Right wall sunlit 3D recessed windows & kitchen-adjacent chalkboard menu
     this.drawWindowOnRightWall(ctx, 1.05, scale);
     this.drawWindowOnRightWall(ctx, 2.72, scale);
     if (cols >= 8) {
@@ -172,10 +209,72 @@ export class IsoTileRenderer {
     }
     this.drawWallMenuBoard(ctx, 4.15, scale);
 
-    // Upper-left wall cozy window & main sunlit Entrance Doorway with overhead signboard
+    // Upper-left wall cozy 3D window & main sunlit Entrance Doorway
     this.drawWindowOnLeftWall(ctx, 0.9, scale);
     this.drawLeftWallEntranceDoor(ctx, scale);
     this.drawWallDecorSlots(ctx, scale);
+  }
+
+  private drawWallEndCapAndCoping(
+    ctx: CanvasRenderingContext2D,
+    corner: ScreenPoint,
+    leftEnd: ScreenPoint,
+    rightEnd: ScreenPoint,
+    outCorner: ScreenPoint,
+    outLeftEnd: ScreenPoint,
+    outRightEnd: ScreenPoint,
+    wallHeight: number,
+    scale: number,
+    trimColor: string,
+  ): void {
+    ctx.save();
+    ctx.strokeStyle = '#6b4d38';
+    ctx.lineWidth = Math.max(1.2, 1.7 * scale);
+
+    // Left cutaway end-face (visible stone/wood wall depth)
+    ctx.fillStyle = '#d8c3ab';
+    ctx.beginPath();
+    ctx.moveTo(outLeftEnd.x, outLeftEnd.y);
+    ctx.lineTo(leftEnd.x, leftEnd.y);
+    ctx.lineTo(leftEnd.x, leftEnd.y - wallHeight);
+    ctx.lineTo(outLeftEnd.x, outLeftEnd.y - wallHeight);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Right cutaway end-face
+    ctx.fillStyle = '#c4ab91';
+    ctx.beginPath();
+    ctx.moveTo(rightEnd.x, rightEnd.y);
+    ctx.lineTo(outRightEnd.x, outRightEnd.y);
+    ctx.lineTo(outRightEnd.x, outRightEnd.y - wallHeight);
+    ctx.lineTo(rightEnd.x, rightEnd.y - wallHeight);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Top 3D ivory/oak wall coping cap connecting both wall thickness ledges
+    ctx.fillStyle = '#f3e7d8';
+    ctx.beginPath();
+    ctx.moveTo(outLeftEnd.x, outLeftEnd.y - wallHeight);
+    ctx.lineTo(outCorner.x, outCorner.y - wallHeight);
+    ctx.lineTo(outRightEnd.x, outRightEnd.y - wallHeight);
+    ctx.lineTo(rightEnd.x, rightEnd.y - wallHeight);
+    ctx.lineTo(corner.x, corner.y - wallHeight);
+    ctx.lineTo(leftEnd.x, leftEnd.y - wallHeight);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle colored trim bevel along outer ledge top
+    ctx.strokeStyle = trimColor;
+    ctx.lineWidth = Math.max(1.2, 2 * scale);
+    ctx.beginPath();
+    ctx.moveTo(outLeftEnd.x, outLeftEnd.y - wallHeight + 1.5 * scale);
+    ctx.lineTo(outCorner.x, outCorner.y - wallHeight + 1.5 * scale);
+    ctx.lineTo(outRightEnd.x, outRightEnd.y - wallHeight + 1.5 * scale);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawWallQuad(
@@ -220,6 +319,22 @@ export class IsoTileRenderer {
     ctx.lineTo(start.x, start.y - wallHeight);
     ctx.closePath();
     ctx.clip();
+
+    // Overlay hand-painted Venetian plaster/wallpaper texture matching ref_style.png
+    const plasterPattern = this.getCachedPattern(ctx, 'tex_plaster_wall');
+    if (plasterPattern) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = plasterPattern;
+      ctx.fillRect(
+        Math.min(start.x, end.x) - 10,
+        Math.min(start.y, end.y) - wallHeight - 10,
+        Math.abs(end.x - start.x) + 20,
+        Math.abs(end.y - start.y) + wallHeight + 20,
+      );
+      ctx.restore();
+    }
 
     const baseH = 30 * scale;
     const dx = end.x - start.x;
@@ -320,8 +435,18 @@ export class IsoTileRenderer {
     const bottomOffset = 36 * scale;
     const topOffset = 78 * scale;
 
+    // 3D recessed window casing & deep inner sill jamb
+    ctx.fillStyle = '#dfd0bd';
+    ctx.beginPath();
+    ctx.moveTo(a.x - 3 * scale, a.y - bottomOffset + 3 * scale);
+    ctx.lineTo(b.x + 3 * scale, b.y - bottomOffset + 3 * scale);
+    ctx.lineTo(b.x + 3 * scale, b.y - topOffset - 3 * scale);
+    ctx.lineTo(a.x - 3 * scale, a.y - topOffset - 3 * scale);
+    ctx.closePath();
+    ctx.fill();
+
     const skyGrad = ctx.createLinearGradient(a.x, a.y - topOffset, a.x, a.y - bottomOffset);
-    skyGrad.addColorStop(0, '#c7ecff');
+    skyGrad.addColorStop(0, '#bfe8ff');
     skyGrad.addColorStop(1, '#fff8e7');
 
     ctx.beginPath();
@@ -335,6 +460,16 @@ export class IsoTileRenderer {
     ctx.strokeStyle = '#fffaf0';
     ctx.lineWidth = Math.max(2, 3.4 * scale);
     ctx.stroke();
+
+    // Soft sheer ivory café curtains at upper window corners
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.56)';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - topOffset);
+    ctx.lineTo(b.x, b.y - topOffset);
+    ctx.lineTo(b.x, b.y - topOffset + 10 * scale);
+    ctx.quadraticCurveTo((a.x + b.x) * 0.5, (a.y + b.y) * 0.5 - topOffset + 3 * scale, a.x, a.y - topOffset + 10 * scale);
+    ctx.closePath();
+    ctx.fill();
 
     const midX = (a.x + b.x) * 0.5;
     const midY = (a.y + b.y) * 0.5;
@@ -355,19 +490,19 @@ export class IsoTileRenderer {
     ctx.lineTo(a.x + 19 * scale, a.y - topOffset + 10 * scale);
     ctx.stroke();
 
-    // Warm oak windowsill + soft shadow underneath
-    ctx.strokeStyle = 'rgba(74, 46, 27, 0.25)';
-    ctx.lineWidth = Math.max(2, 3 * scale);
+    // Protruding warm oak windowsill + cast shadow
+    ctx.strokeStyle = 'rgba(74, 46, 27, 0.28)';
+    ctx.lineWidth = Math.max(2.2, 3.4 * scale);
     ctx.beginPath();
-    ctx.moveTo(a.x - 2 * scale, a.y - bottomOffset + 5 * scale);
-    ctx.lineTo(b.x + 2 * scale, b.y - bottomOffset + 5 * scale);
+    ctx.moveTo(a.x - 3 * scale, a.y - bottomOffset + 5.5 * scale);
+    ctx.lineTo(b.x + 3 * scale, b.y - bottomOffset + 5.5 * scale);
     ctx.stroke();
 
     ctx.strokeStyle = '#b07d4f';
-    ctx.lineWidth = Math.max(2.4, 4 * scale);
+    ctx.lineWidth = Math.max(2.8, 4.4 * scale);
     ctx.beginPath();
-    ctx.moveTo(a.x - 2 * scale, a.y - bottomOffset + 2 * scale);
-    ctx.lineTo(b.x + 2 * scale, b.y - bottomOffset + 2 * scale);
+    ctx.moveTo(a.x - 3 * scale, a.y - bottomOffset + 2 * scale);
+    ctx.lineTo(b.x + 3 * scale, b.y - bottomOffset + 2 * scale);
     ctx.stroke();
   }
 
@@ -377,8 +512,17 @@ export class IsoTileRenderer {
     const bottomOffset = 36 * scale;
     const topOffset = 76 * scale;
 
+    ctx.fillStyle = '#dfd0bd';
+    ctx.beginPath();
+    ctx.moveTo(a.x - 3 * scale, a.y - bottomOffset + 3 * scale);
+    ctx.lineTo(b.x + 3 * scale, b.y - bottomOffset + 3 * scale);
+    ctx.lineTo(b.x + 3 * scale, b.y - topOffset - 3 * scale);
+    ctx.lineTo(a.x - 3 * scale, a.y - topOffset - 3 * scale);
+    ctx.closePath();
+    ctx.fill();
+
     const skyGrad = ctx.createLinearGradient(a.x, a.y - topOffset, a.x, a.y - bottomOffset);
-    skyGrad.addColorStop(0, '#c7ecff');
+    skyGrad.addColorStop(0, '#bfe8ff');
     skyGrad.addColorStop(1, '#fff8e7');
 
     ctx.beginPath();
@@ -393,6 +537,15 @@ export class IsoTileRenderer {
     ctx.lineWidth = Math.max(2, 3.2 * scale);
     ctx.stroke();
 
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.56)';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - topOffset);
+    ctx.lineTo(b.x, b.y - topOffset);
+    ctx.lineTo(b.x, b.y - topOffset + 9 * scale);
+    ctx.quadraticCurveTo((a.x + b.x) * 0.5, (a.y + b.y) * 0.5 - topOffset + 3 * scale, a.x, a.y - topOffset + 9 * scale);
+    ctx.closePath();
+    ctx.fill();
+
     const midX = (a.x + b.x) * 0.5;
     const midY = (a.y + b.y) * 0.5;
     const hMid = (bottomOffset + topOffset) * 0.5;
@@ -405,11 +558,18 @@ export class IsoTileRenderer {
     ctx.lineTo(b.x, b.y - hMid);
     ctx.stroke();
 
-    ctx.strokeStyle = '#b07d4f';
-    ctx.lineWidth = Math.max(2.2, 3.8 * scale);
+    ctx.strokeStyle = 'rgba(74, 46, 27, 0.25)';
+    ctx.lineWidth = Math.max(2, 3 * scale);
     ctx.beginPath();
-    ctx.moveTo(a.x - 2 * scale, a.y - bottomOffset + 2 * scale);
-    ctx.lineTo(b.x + 2 * scale, b.y - bottomOffset + 2 * scale);
+    ctx.moveTo(a.x - 2.5 * scale, a.y - bottomOffset + 5 * scale);
+    ctx.lineTo(b.x + 2.5 * scale, b.y - bottomOffset + 5 * scale);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#b07d4f';
+    ctx.lineWidth = Math.max(2.6, 4.2 * scale);
+    ctx.beginPath();
+    ctx.moveTo(a.x - 2.5 * scale, a.y - bottomOffset + 2 * scale);
+    ctx.lineTo(b.x + 2.5 * scale, b.y - bottomOffset + 2 * scale);
     ctx.stroke();
   }
 
@@ -820,19 +980,37 @@ export class IsoTileRenderer {
     const yBot = 36 * scale;
     const yTop = 76 * scale;
 
+    // Subtle cast wall shadow behind 3D chalkboard frame
+    ctx.fillStyle = 'rgba(74, 46, 27, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(a.x - 1 * scale, a.y - yBot + 4 * scale);
+    ctx.lineTo(b.x + 2 * scale, b.y - yBot + 4 * scale);
+    ctx.lineTo(b.x + 2 * scale, b.y - yTop + 3 * scale);
+    ctx.lineTo(a.x - 1 * scale, a.y - yTop + 3 * scale);
+    ctx.closePath();
+    ctx.fill();
+
     ctx.beginPath();
     ctx.moveTo(a.x, a.y - yBot);
     ctx.lineTo(b.x, b.y - yBot);
     ctx.lineTo(b.x, b.y - yTop);
     ctx.lineTo(a.x, a.y - yTop);
     ctx.closePath();
-    ctx.fillStyle = '#2f353b';
+    ctx.fillStyle = '#333b3f';
     ctx.fill();
-    ctx.strokeStyle = '#b07d4f';
-    ctx.lineWidth = Math.max(2, 3.2 * scale);
+    ctx.strokeStyle = '#9c6c42';
+    ctx.lineWidth = Math.max(2.4, 3.8 * scale);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(248, 250, 252, 0.58)';
+    // Protruding oak chalk ledge along bottom
+    ctx.strokeStyle = '#c49363';
+    ctx.lineWidth = Math.max(2, 3 * scale);
+    ctx.beginPath();
+    ctx.moveTo(a.x - 2 * scale, a.y - yBot + 1.5 * scale);
+    ctx.lineTo(b.x + 2 * scale, b.y - yBot + 1.5 * scale);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.62)';
     ctx.lineWidth = Math.max(1, 1.5 * scale);
     for (let i = 0; i < 3; i += 1) {
       const yOff = (65 - i * 8.5) * scale;
@@ -849,7 +1027,7 @@ export class IsoTileRenderer {
     const floorTheme = this.themeService.getActiveFloor();
 
     if (!buildMode && floorTheme.id !== 'floor_retro_checker') {
-      this.drawSmoothFloor(ctx, cols, rows, floorTheme.primaryColor, floorTheme.secondaryColor);
+      this.drawSmoothFloor(ctx, cols, rows, floorTheme.id, floorTheme.primaryColor, floorTheme.secondaryColor);
       if (hoveredTile) {
         const center = this.projector.gridToScreen(hoveredTile.col + 0.5, hoveredTile.row + 0.5);
         this.drawTileHoverOverlay(ctx, center, hoveredTile);
@@ -878,12 +1056,18 @@ export class IsoTileRenderer {
         }
       }
     }
+
+    // Subtle glazed ceramic surface finish even on retro checkerboard & build tiles
+    if (floorTheme.id === 'floor_retro_checker') {
+      this.overlayIsoFloorTexture(ctx, cols, rows, 'tex_ceramic_floor', 0.34);
+    }
   }
 
   private drawSmoothFloor(
     ctx: CanvasRenderingContext2D,
     cols: number,
     rows: number,
+    themeId: string,
     primary: string,
     secondary: string,
   ): void {
@@ -905,19 +1089,65 @@ export class IsoTileRenderer {
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Subtle warm wood-plank lines without square grid clutter
-    ctx.save();
-    ctx.strokeStyle = 'rgba(120, 78, 46, 0.10)';
-    ctx.lineWidth = 1;
-    for (let r = 0.5; r < rows; r += 0.5) {
-      const p1 = this.projector.gridToScreen(0, r);
-      const p2 = this.projector.gridToScreen(cols, r);
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.stroke();
+    if (themeId === 'floor_honey_wood') {
+      this.overlayIsoFloorTexture(ctx, cols, rows, 'tex_wood_floor', 0.82);
+    } else {
+      this.overlayIsoFloorTexture(ctx, cols, rows, 'tex_ceramic_floor', 0.56);
     }
+  }
+
+  private overlayIsoFloorTexture(
+    ctx: CanvasRenderingContext2D,
+    cols: number,
+    rows: number,
+    textureId: string,
+    alpha: number,
+  ): void {
+    const pattern = this.getCachedPattern(ctx, textureId);
+    if (!pattern) return;
+
+    const top = this.projector.gridToScreen(0, 0);
+    const right = this.projector.gridToScreen(cols, 0);
+    const bottom = this.projector.gridToScreen(cols, rows);
+    const left = this.projector.gridToScreen(0, rows);
+    const u = this.projector.gridToScreen(1, 0);
+    const v = this.projector.gridToScreen(0, 1);
+
+    const ux = (u.x - top.x) / 110;
+    const uy = (u.y - top.y) / 110;
+    const vx = (v.x - top.x) / 110;
+    const vy = (v.y - top.y) / 110;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.lineTo(bottom.x, bottom.y);
+    ctx.lineTo(left.x, left.y);
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.translate(top.x, top.y);
+    ctx.transform(ux, uy, vx, vy, 0, 0);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, cols * 110, rows * 110);
     ctx.restore();
+  }
+
+  private getCachedPattern(ctx: CanvasRenderingContext2D, textureId: string): CanvasPattern | null {
+    const tex = this.spriteLoader.getMaterialTexture(textureId);
+    if (!tex) return null;
+    const existing = this.patternCache.get(textureId);
+    if (existing && existing.source === tex) {
+      return existing.pattern;
+    }
+    const pattern = ctx.createPattern(tex, 'repeat');
+    if (pattern) {
+      this.patternCache.set(textureId, { source: tex, pattern });
+    }
+    return pattern;
   }
 
   private drawWallAmbientShadows(ctx: CanvasRenderingContext2D): void {

@@ -56,6 +56,41 @@ const EXTERIOR_SPRITE_IDS: readonly string[] = [
   'ext_plaza_fountain',
 ];
 
+const CHARACTER_SPRITE_IDS: readonly string[] = [
+  'char_chef_female',
+  'char_chef_male',
+  'char_waiter',
+  'char_sous_chef',
+  'char_guest_maya',
+  'char_guest_chloe',
+  'char_guest_leo',
+  'char_guest_mert',
+  'char_vip',
+  'char_guest_maya_back',
+  'char_guest_chloe_back',
+  'char_guest_male_back',
+];
+
+const DISH_SPRITE_IDS: readonly string[] = [
+  'espresso',
+  'croissant',
+  'cupcake',
+  'burger',
+  'pasta',
+  'pizza',
+  'matcha',
+  'sushi',
+  'souffle',
+  'steak',
+];
+
+const MATERIAL_TEXTURE_IDS: readonly string[] = [
+  'tex_wood_floor',
+  'tex_ceramic_floor',
+  'tex_plaster_wall',
+  'tex_meadow_grass',
+];
+
 interface HueTintRule {
   readonly defaultVariantId: string;
   readonly sourceFilter: (hue: number, sat: number, lum: number) => boolean;
@@ -119,6 +154,9 @@ export class SpriteAssetLoader implements ISpriteLoader {
   private readonly itemImages = new Map<string, HTMLImageElement>();
   private readonly wallImages = new Map<string, HTMLImageElement>();
   private readonly exteriorImages = new Map<string, HTMLImageElement>();
+  private readonly characterImages = new Map<string, HTMLImageElement>();
+  private readonly dishImages = new Map<string, HTMLImageElement>();
+  private readonly materialImages = new Map<string, HTMLImageElement>();
   private readonly tintCache = new Map<string, HTMLCanvasElement>();
   private readonly eventBus?: IEventBus;
 
@@ -135,6 +173,15 @@ export class SpriteAssetLoader implements ISpriteLoader {
     for (const id of EXTERIOR_SPRITE_IDS) {
       this.preload(this.exteriorImages, id, `/assets/exterior/${id}.webp`);
     }
+    for (const id of CHARACTER_SPRITE_IDS) {
+      this.preload(this.characterImages, id, `/assets/characters/${id}.webp`);
+    }
+    for (const id of DISH_SPRITE_IDS) {
+      this.preload(this.dishImages, id, `/assets/dishes/dish_${id}.webp`);
+    }
+    for (const id of MATERIAL_TEXTURE_IDS) {
+      this.preload(this.materialImages, id, `/assets/textures/${id}.webp`);
+    }
   }
 
   public getSprite(definitionId: string): SpriteAsset | null {
@@ -143,6 +190,18 @@ export class SpriteAssetLoader implements ISpriteLoader {
 
   public getWallDecorSprite(decorId: string): SpriteAsset | null {
     return this.getReadyImage(this.wallImages.get(decorId));
+  }
+
+  public getCharacterSprite(characterId: string): SpriteAsset | null {
+    return this.getReadyImage(this.characterImages.get(characterId));
+  }
+
+  public getDishSprite(recipeId: string): SpriteAsset | null {
+    return this.getReadyImage(this.dishImages.get(recipeId));
+  }
+
+  public getMaterialTexture(materialId: string): SpriteAsset | null {
+    return this.getReadyImage(this.materialImages.get(materialId));
   }
 
   public getExteriorSprite(exteriorId: string, colorVariantId?: string): SpriteAsset | null {

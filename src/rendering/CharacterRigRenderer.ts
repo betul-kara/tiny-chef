@@ -1,3 +1,4 @@
+import { ISpriteLoader, SpriteAsset } from '../core/interfaces/ISpriteLoader';
 import { CharacterAppearance } from '../entities/CustomerEntity';
 import { ScreenPoint } from '../core/types/GridPoint';
 
@@ -13,6 +14,20 @@ export interface RigAnimationState {
 }
 
 const OUTLINE = '#5a3b26';
+const SPRITE_TARGET_HEIGHT = 68;
+
+function resolveGuestSpriteId(presetId: string | undefined, isBackView: boolean): string {
+  if (presetId === 'vip') return 'char_vip';
+  if (isBackView) {
+    if (presetId === 'maya') return 'char_guest_maya_back';
+    if (presetId === 'chloe') return 'char_guest_chloe_back';
+    return 'char_guest_male_back';
+  }
+  if (presetId === 'chloe') return 'char_guest_chloe';
+  if (presetId === 'leo') return 'char_guest_leo';
+  if (presetId === 'mert') return 'char_guest_mert';
+  return 'char_guest_maya';
+}
 
 function shadeVertical(
   ctx: CanvasRenderingContext2D,
@@ -45,17 +60,94 @@ function drawPainterlyHighlight(ctx: CanvasRenderingContext2D, drawShape: () => 
 }
 
 /**
- * Shared articulated 2D character rig (~66px tall at scale=1) with moving legs,
- * true seated lap/knee pose, eating animation, painterly shading,
- * and 4+ distinct front/back customer styles.
+ * Shared articulated 2D character rig (~68px tall at scale=1) combining hand-painted
+ * 2.5D storybook sprites (matching ref_style.png) with lively walk/seat/eat motion
+ * and graceful procedural fallback.
  */
 export class CharacterRigRenderer {
+  private static spriteLoader: ISpriteLoader | null = null;
+
+  public static setSpriteLoader(loader: ISpriteLoader): void {
+    this.spriteLoader = loader;
+  }
+
+  public static drawSpriteCharacter(
+    ctx: CanvasRenderingContext2D,
+    sprite: SpriteAsset,
+    options: {
+      isMoving: boolean;
+      isSeated?: boolean;
+      isEating?: boolean;
+      walkPhase: number;
+      flipX?: boolean;
+      drawShadow?: boolean;
+      targetHeight?: number;
+    },
+  ): void {
+    const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+    const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+    if (sw <= 0 || sh <= 0) return;
+
+    const targetH = options.targetHeight ?? SPRITE_TARGET_HEIGHT;
+    const dw = targetH * (sw / sh);
+    const dh = targetH;
+
+    if (options.drawShadow) {
+      ctx.fillStyle = 'rgba(58, 36, 18, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 13.5, 6.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    if (options.isSeated) {
+      const breathY = Math.sin(options.walkPhase * 0.28) * 0.65;
+      ctx.translate(0, 7 + breathY);
+      if (options.isEating) {
+        ctx.rotate(Math.sin(options.walkPhase * 1.15) * 0.055);
+      }
+      // Clip lowest foot soles softly so seated characters nestle naturally behind the table/chair
+      ctx.beginPath();
+      ctx.rect(-dw * 0.75, -dh - 8, dw * 1.5, dh - 4);
+      ctx.clip();
+    } else if (options.isMoving) {
+      const waddle = Math.sin(options.walkPhase) * 0.055;
+      const squashX = 1 + Math.sin(options.walkPhase * 2) * 0.025;
+      const squashY = 1 - Math.sin(options.walkPhase * 2) * 0.025;
+      ctx.rotate(waddle);
+      ctx.scale(squashX, squashY);
+    }
+
+    if (options.flipX) {
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(sprite, -dw * 0.5, -dh + 2, dw, dh);
+    ctx.restore();
+  }
+
   public static drawCharacter(
     ctx: CanvasRenderingContext2D,
     base: ScreenPoint,
     look: CharacterAppearance,
     anim: RigAnimationState,
   ): void {
+    const spriteId = resolveGuestSpriteId(look.presetId, anim.isSeated && anim.isBackView);
+    const sprite = this.spriteLoader?.getCharacterSprite(spriteId);
+    if (sprite) {
+      ctx.save();
+      ctx.translate(base.x, base.y);
+      this.drawSpriteCharacter(ctx, sprite, {
+        isMoving: anim.isMoving,
+        isSeated: anim.isSeated,
+        isEating: anim.isEating,
+        walkPhase: anim.walkPhase,
+        flipX: anim.isBackView ? anim.peekDir === -1 : false,
+        drawShadow: anim.drawShadow,
+      });
+      ctx.restore();
+      return;
+    }
+
     const breathY = anim.isSeated ? 4.2 + Math.sin(anim.walkPhase * 0.24) * 0.55 : 0;
     ctx.save();
     ctx.translate(base.x, base.y + breathY);
