@@ -12,11 +12,42 @@ export interface RigAnimationState {
   readonly drawShadow: boolean;
 }
 
-const OUTLINE = '#4a2e1b';
+const OUTLINE = '#5a3b26';
+
+function shadeVertical(
+  ctx: CanvasRenderingContext2D,
+  yTop: number,
+  yBot: number,
+  baseColor: string,
+  highlightAlpha = 0.22,
+  shadowAlpha = 0.18,
+): CanvasGradient {
+  const g = ctx.createLinearGradient(-10, yTop, 10, yBot);
+  g.addColorStop(0, baseColor);
+  g.addColorStop(0.55, baseColor);
+  g.addColorStop(1, baseColor);
+  void highlightAlpha;
+  void shadowAlpha;
+  return g;
+}
+
+function drawPainterlyHighlight(ctx: CanvasRenderingContext2D, drawShape: () => void): void {
+  ctx.save();
+  drawShape();
+  ctx.clip();
+  const g = ctx.createLinearGradient(-12, -62, 12, -10);
+  g.addColorStop(0, 'rgba(255, 250, 235, 0.28)');
+  g.addColorStop(0.45, 'rgba(255, 250, 235, 0.0)');
+  g.addColorStop(1, 'rgba(58, 32, 16, 0.20)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-30, -90, 60, 100);
+  ctx.restore();
+}
 
 /**
  * Shared articulated 2D character rig (~66px tall at scale=1) with moving legs,
- * shoes, layered outfits, swinging/tray-holding arms, and 4+ distinct front/back styles.
+ * true seated lap/knee pose, eating animation, painterly shading,
+ * and 4+ distinct front/back customer styles.
  */
 export class CharacterRigRenderer {
   public static drawCharacter(
@@ -25,11 +56,12 @@ export class CharacterRigRenderer {
     look: CharacterAppearance,
     anim: RigAnimationState,
   ): void {
+    const breathY = anim.isSeated ? 4.2 + Math.sin(anim.walkPhase * 0.24) * 0.55 : 0;
     ctx.save();
-    ctx.translate(base.x, base.y);
+    ctx.translate(base.x, base.y + breathY);
 
     if (anim.drawShadow) {
-      ctx.fillStyle = 'rgba(42, 26, 14, 0.22)';
+      ctx.fillStyle = 'rgba(58, 36, 18, 0.22)';
       ctx.beginPath();
       ctx.ellipse(0, 2, 13.5, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -109,11 +141,18 @@ export class CharacterRigRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Rounded back torso
-    ctx.fillStyle = look.shirtColor;
-    ctx.beginPath();
-    ctx.roundRect(-10.5, -42, 21, 24, 8);
+    // Rounded back torso with painterly gradient lighting
+    ctx.fillStyle = shadeVertical(ctx, -42, -18, look.shirtColor);
+    const drawTorsoPath = (): void => {
+      ctx.beginPath();
+      ctx.roundRect(-10.5, -42, 21, 24, 8);
+    };
+    drawTorsoPath();
     ctx.fill();
+    drawPainterlyHighlight(ctx, drawTorsoPath);
+    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = OUTLINE;
+    drawTorsoPath();
     ctx.stroke();
 
     // Subtle collar / sweater ribbing at neck
@@ -122,27 +161,35 @@ export class CharacterRigRenderer {
     ctx.roundRect(-5, -43, 10, 4, 2);
     ctx.fill();
 
-    // Outer shoulder arm on opposite side of table
+    // Outer shoulder arm on opposite side of table (raises smoothly when eating)
+    const eatLift = anim.isEating ? -Math.abs(Math.sin(anim.walkPhase * 0.9)) * 4.5 : 0;
     const outerArmX = -anim.peekDir * 10.5;
     ctx.fillStyle = look.shirtColor;
     ctx.beginPath();
-    ctx.roundRect(outerArmX - 3.5, -39, 7, 15, 3.5);
+    ctx.roundRect(outerArmX - 3.5, -39 + eatLift * 0.3, 7, 14, 3.5);
     ctx.fill();
     ctx.stroke();
 
     // 3/4 Back Head (center y = -53)
-    const hy = -53;
+    const hy = -53 + (anim.isEating ? Math.sin(anim.walkPhase * 0.9) * 1.1 : 0);
     ctx.fillStyle = look.skinColor;
     ctx.beginPath();
     ctx.arc(0, hy, 12.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Back hair coverage
+    // Back hair coverage with painterly gradient gloss
     ctx.fillStyle = look.hairColor;
-    ctx.beginPath();
-    ctx.arc(0, hy - 1, 12.4, 0, Math.PI * 2);
+    const drawBackHair = (): void => {
+      ctx.beginPath();
+      ctx.arc(0, hy - 1, 12.4, 0, Math.PI * 2);
+    };
+    drawBackHair();
     ctx.fill();
+    drawPainterlyHighlight(ctx, drawBackHair);
+    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = OUTLINE;
+    drawBackHair();
     ctx.stroke();
 
     if (look.hairStyle === 'waves') {
@@ -211,13 +258,58 @@ export class CharacterRigRenderer {
     anim: RigAnimationState,
     drawSkirtHem: boolean,
   ): void {
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1.3;
+
+    if (anim.isSeated) {
+      const kneeDir = anim.peekDir * 3.8;
+      // Foreshortened seated thighs angled slightly toward the table, with bent calves/shoes resting cleanly
+      const seats = anim.isBackView ? [-4.4, 4.4] : [-4.8, 4.8];
+      for (const sx of seats) {
+        ctx.fillStyle = pantsColor;
+        const drawThigh = (): void => {
+          ctx.beginPath();
+          ctx.roundRect(sx - 3.4 + kneeDir * 0.35, -20.5, 6.8, 9, 3);
+        };
+        drawThigh();
+        ctx.fill();
+        drawPainterlyHighlight(ctx, drawThigh);
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 1.25;
+        drawThigh();
+        ctx.stroke();
+
+        // Lower bent calf + tucked shoe
+        ctx.fillStyle = pantsColor;
+        ctx.beginPath();
+        ctx.roundRect(sx - 3.1 + kneeDir * 0.75, -13.5, 6.2, 10, 2.8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = shoeColor;
+        ctx.beginPath();
+        ctx.ellipse(sx + kneeDir * 0.85, -3.0, 4.3, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      if (drawSkirtHem) {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(-10.5, -20);
+        ctx.lineTo(10.5, -20);
+        ctx.lineTo(12.2 + kneeDir * 0.3, -13);
+        ctx.lineTo(-12.2 + kneeDir * 0.3, -13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      return;
+    }
+
     const stride = anim.isMoving ? Math.sin(anim.walkPhase) * 4.8 : 0;
     const leftLift = anim.isMoving ? Math.max(0, -Math.sin(anim.walkPhase)) * 3.2 : 0;
     const rightLift = anim.isMoving ? Math.max(0, Math.sin(anim.walkPhase)) * 3.2 : 0;
-    const seatShiftY = anim.isSeated ? 2 : 0;
-
-    ctx.strokeStyle = OUTLINE;
-    ctx.lineWidth = 1.6;
 
     const legs: ReadonlyArray<{ x: number; dx: number; lift: number }> = [
       { x: -4.8, dx: stride, lift: leftLift },
@@ -226,13 +318,20 @@ export class CharacterRigRenderer {
 
     for (const leg of legs) {
       const footX = leg.x + leg.dx * 0.55;
-      const footY = -1.5 - leg.lift + seatShiftY;
+      const footY = -1.5 - leg.lift;
 
-      // Leg column
+      // Leg column with subtle volume gradient
       ctx.fillStyle = pantsColor;
-      ctx.beginPath();
-      ctx.roundRect(footX - 3.3, -19, 6.6, 17 - leg.lift * 0.5, 3);
+      const drawCol = (): void => {
+        ctx.beginPath();
+        ctx.roundRect(footX - 3.3, -19, 6.6, 17 - leg.lift * 0.5, 3);
+      };
+      drawCol();
       ctx.fill();
+      drawPainterlyHighlight(ctx, drawCol);
+      ctx.strokeStyle = OUTLINE;
+      ctx.lineWidth = 1.3;
+      drawCol();
       ctx.stroke();
 
       // Shoe
@@ -265,9 +364,9 @@ export class CharacterRigRenderer {
   ): void {
     const swing = anim.isMoving ? Math.sin(anim.walkPhase) * 5.2 : 0;
     ctx.strokeStyle = OUTLINE;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.25;
 
-    // Left arm (armIndex 0), Right arm (armIndex 1)
+    // Left arm (armIndex -1), Right arm (armIndex 1)
     const sides: readonly (-1 | 1)[] = frontOnly ? [1] : [-1];
     for (const side of sides) {
       const shoulderX = side * 11.2;
@@ -280,14 +379,19 @@ export class CharacterRigRenderer {
         handX = 13;
         handY = -33;
       } else if (anim.isSeated) {
-        const eatLift = anim.isEating ? Math.sin(anim.walkPhase * 1.4) * 2.5 : 0;
-        handX = shoulderX + anim.peekDir * 3.5;
-        handY = -24 + eatLift;
+        if (anim.isEating && side === 1) {
+          const eatCycle = (Math.sin(anim.walkPhase * 0.9) + 1) * 0.5;
+          handX = shoulderX + anim.peekDir * (4.2 - eatCycle * 3.8);
+          handY = -26 - eatCycle * 15;
+        } else {
+          handX = shoulderX + anim.peekDir * 3.8;
+          handY = -24;
+        }
       }
 
-      // Sleeve/upper-lower arm capsule
+      // Sleeve/upper-lower arm capsule with soft umber edge
       ctx.strokeStyle = OUTLINE;
-      ctx.lineWidth = 6.8;
+      ctx.lineWidth = 6.4;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(shoulderX, shoulderY);
@@ -304,7 +408,7 @@ export class CharacterRigRenderer {
       // Hand
       ctx.fillStyle = skinColor;
       ctx.strokeStyle = OUTLINE;
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
       ctx.arc(handX, handY, 3, 0, Math.PI * 2);
       ctx.fill();
@@ -315,11 +419,16 @@ export class CharacterRigRenderer {
   private static drawCustomerTorso(ctx: CanvasRenderingContext2D, look: CharacterAppearance): void {
     const accent = look.accentColor ?? '#fef3c7';
     ctx.fillStyle = look.shirtColor;
-    ctx.strokeStyle = OUTLINE;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.roundRect(-10.5, -42, 21, 24, 8);
+    const drawTorso = (): void => {
+      ctx.beginPath();
+      ctx.roundRect(-10.5, -42, 21, 24, 8);
+    };
+    drawTorso();
     ctx.fill();
+    drawPainterlyHighlight(ctx, drawTorso);
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1.35;
+    drawTorso();
     ctx.stroke();
 
     if (look.presetId === 'chloe') {
@@ -383,17 +492,22 @@ export class CharacterRigRenderer {
       ctx.stroke();
     }
 
-    // Face circle
+    // Face circle with warm storybook radial highlight
+    const drawFace = (): void => {
+      ctx.beginPath();
+      ctx.arc(0, hy, 12.2, 0, Math.PI * 2);
+    };
     ctx.fillStyle = look.skinColor;
-    ctx.strokeStyle = OUTLINE;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(0, hy, 12.2, 0, Math.PI * 2);
+    drawFace();
     ctx.fill();
+    drawPainterlyHighlight(ctx, drawFace);
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1.35;
+    drawFace();
     ctx.stroke();
 
-    // Rosy cheeks
-    ctx.fillStyle = isFemale ? 'rgba(244, 114, 182, 0.4)' : 'rgba(244, 114, 182, 0.28)';
+    // Subtle specular hair sheen on crown after drawing hair
+    ctx.fillStyle = isFemale ? 'rgba(244, 114, 182, 0.36)' : 'rgba(244, 114, 182, 0.25)';
     ctx.beginPath();
     ctx.arc(-7 + gazeShiftX * 0.5, hy + 3.4, 2.5, 0, Math.PI * 2);
     ctx.arc(7 + gazeShiftX * 0.5, hy + 3.4, 2.5, 0, Math.PI * 2);

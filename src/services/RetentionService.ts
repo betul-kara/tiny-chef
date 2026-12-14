@@ -9,14 +9,15 @@ import { IAudioService, IEconomyService, ILocalizationService } from '../core/in
 import { IStaffService } from '../core/interfaces/ISimulationServices';
 import { OfflineEarningsPayload } from '../core/types/DomainModels';
 
+// diamonds_primary 7-day rewards per EconomyConfig
 const DAILY_REWARDS: readonly DailyRewardTier[] = [
-  { day: 1, cash: 40, gems: 2 },
-  { day: 2, cash: 75, gems: 3 },
-  { day: 3, cash: 110, gems: 4 },
-  { day: 4, cash: 160, gems: 5 },
-  { day: 5, cash: 220, gems: 6 },
-  { day: 6, cash: 300, gems: 8 },
-  { day: 7, cash: 450, gems: 15 },
+  { day: 1, cash: 0, gems: 2 },
+  { day: 2, cash: 0, gems: 3 },
+  { day: 3, cash: 0, gems: 4 },
+  { day: 4, cash: 0, gems: 5 },
+  { day: 5, cash: 0, gems: 7 },
+  { day: 6, cash: 0, gems: 10 },
+  { day: 7, cash: 0, gems: 18 },
 ];
 
 const MIN_OFFLINE_MINUTES = 2;
@@ -81,7 +82,10 @@ export class RetentionService implements IRetentionService {
     this.platform.happytime();
 
     this.eventBus.emit('ui:toast', {
-      message: this.i18n.t('toast.dailyClaimed', { cash: reward.cash, gems: reward.gems }),
+      message:
+        reward.cash > 0
+          ? this.i18n.t('toast.dailyClaimed', { cash: reward.cash, gems: reward.gems })
+          : this.i18n.t('toast.dailyClaimedGems', { gems: reward.gems }),
       tone: 'success',
     });
     this.eventBus.emit('retention:dailyUpdated', undefined);

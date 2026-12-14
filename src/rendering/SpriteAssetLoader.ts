@@ -48,6 +48,8 @@ const EXTERIOR_SPRITE_IDS: readonly string[] = [
   'ext_flower_bush',
   'ext_car_pink',
   'ext_car_blue',
+  'ext_car_pink_back',
+  'ext_car_blue_back',
   'ext_shop_bakery',
   'ext_shop_florist',
   'ext_shop_bookshop',
@@ -94,6 +96,13 @@ const TINT_RULES: Readonly<Record<string, HueTintRule>> = {
   table_chair: BISTRO_CRIMSON_TINT_RULE,
   table_chair_back: BISTRO_CRIMSON_TINT_RULE,
   ext_car_blue: {
+    defaultVariantId: 'sky_blue',
+    sourceFilter: (h, s, l) => h >= 175 && h <= 235 && s > 0.16 && l > 0.25 && l < 0.85,
+    targets: {
+      butter_yellow: { targetHue: 45, satScale: 1.25, lumShift: 0.08 },
+    },
+  },
+  ext_car_blue_back: {
     defaultVariantId: 'sky_blue',
     sourceFilter: (h, s, l) => h >= 175 && h <= 235 && s > 0.16 && l > 0.25 && l < 0.85,
     targets: {

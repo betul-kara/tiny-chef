@@ -39,6 +39,7 @@ export interface ICafeReputationService extends IUpdatable {
   getStarTipBonusPct(): number;
   getPatienceBonusSeconds(): number;
   getAmbianceTipBonusPct(): number;
+  getComboBonus(): number;
   getTotalTipMultiplier(): number;
   getCustomerPatienceSeconds(): number;
   getSpawnIntervalSeconds(): number;

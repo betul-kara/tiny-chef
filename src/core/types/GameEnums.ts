@@ -50,6 +50,8 @@ export enum MissionMetric {
   MenuVariety = 'menu_variety',
   SousChefHired = 'sous_chef_hired',
   BranchesUnlocked = 'branches_unlocked',
+  RoomExpansionTier = 'room_expansion_tier',
+  StarRating = 'star_rating',
 }
 
 export type LocaleCode = 'en' | 'tr';

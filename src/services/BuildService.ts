@@ -1,10 +1,11 @@
+import { computeDynamicFurnitureCost } from '../data/EconomyConfig';
 import { CounterLayoutHelper } from '../rendering/CounterLayoutHelper';
 import { MAX_CHAIRS_PER_TABLE, TableSeatLayout } from '../rendering/TableSeatLayout';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IPathfinder } from '../core/interfaces/IPathfinder';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
-import { IAudioService, IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
+import { IAudioService, IBuildService, IEconomyService, ILocalizationService, MovingGroupPreviewItem } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
 import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
@@ -15,6 +16,7 @@ export class BuildService implements IBuildService {
   private _selectedCatalogId: string | null = null;
   private readonly colorVariantByDef = new Map<string, string>();
   private _movingInstanceId: string | null = null;
+  private movingAttachedChairs: Array<{ chair: PlacedFurniture; dc: number; dr: number }> = [];
   private _previewFacing: FacingDirection = FacingDirection.West;
   private manualRotationLocked = false;
   private instanceSeq = 100;
@@ -79,6 +81,14 @@ export class BuildService implements IBuildService {
     return this.inventory.get(definitionId) ?? 0;
   }
 
+  public getDynamicPurchaseCost(definitionId: string): number {
+    const def = this.furnitureRepo.getById(definitionId);
+    if (!def) return 0;
+    const placedCount = this.gridMap.getAllFurniture().filter((f) => f.definitionId === definitionId).length;
+    const ownedCount = placedCount + this.getInventoryCount(definitionId);
+    return computeDynamicFurnitureCost(definitionId, def.cost, ownedCount);
+  }
+
   public getSellRefund(instanceId: string): { cash: number; gems: number } {
     const item = this.gridMap.getFurnitureById(instanceId);
     const def = item ? this.furnitureRepo.getById(item.definitionId) : undefined;
@@ -86,7 +96,13 @@ export class BuildService implements IBuildService {
     if (def.gemCost && def.gemCost > 0) {
       return { cash: 0, gems: Math.max(1, Math.floor(def.gemCost * 0.5)) };
     }
-    return { cash: Math.max(5, Math.floor(def.cost * 0.5)), gems: 0 };
+    const placedCount = this.gridMap.getAllFurniture().filter((f) => f.definitionId === def.id).length;
+    const tierPrice = computeDynamicFurnitureCost(
+      def.id,
+      def.cost,
+      Math.max(0, placedCount + this.getInventoryCount(def.id) - 1),
+    );
+    return { cash: Math.max(5, Math.floor(tierPrice * 0.5)), gems: 0 };
   }
 
   public toggleBuildMode(): void {
@@ -108,6 +124,7 @@ export class BuildService implements IBuildService {
   public selectCatalogItem(definitionId: string): void {
     this._selectedCatalogId = definitionId;
     this._movingInstanceId = null;
+    this.movingAttachedChairs = [];
     this._previewFacing = FacingDirection.West;
     this.manualRotationLocked = false;
     this.audio.playClick();
@@ -127,6 +144,7 @@ export class BuildService implements IBuildService {
     }
     this._selectedCatalogId = definitionId;
     this._movingInstanceId = null;
+    this.movingAttachedChairs = [];
     this.audio.playClick();
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
@@ -135,6 +153,15 @@ export class BuildService implements IBuildService {
     const existing = this.gridMap.getFurnitureById(instanceId);
     if (!existing) return;
     this._movingInstanceId = instanceId;
+    this.movingAttachedChairs = [];
+    if (existing.definitionId === 'table') {
+      const linked = TableSeatLayout.findLinkedChairsForTable(this.gridMap, existing.position);
+      this.movingAttachedChairs = linked.map((slot) => ({
+        chair: slot.chair,
+        dc: slot.dc,
+        dr: slot.dr,
+      }));
+    }
     this._selectedCatalogId = null;
     this._previewFacing = existing.facing;
     this.manualRotationLocked =
@@ -143,9 +170,39 @@ export class BuildService implements IBuildService {
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
 
+  public isPartOfMovingGroup(instanceId: string): boolean {
+    if (this._movingInstanceId === instanceId) return true;
+    return this.movingAttachedChairs.some((c) => c.chair.instanceId === instanceId);
+  }
+
+  public getMovingGroupPreview(targetTile: GridPoint): readonly MovingGroupPreviewItem[] {
+    if (!this._movingInstanceId) return [];
+    const primary = this.gridMap.getFurnitureById(this._movingInstanceId);
+    if (!primary) return [];
+
+    const out: MovingGroupPreviewItem[] = [
+      { item: primary, position: targetTile, facing: this._previewFacing },
+    ];
+    for (const attached of this.movingAttachedChairs) {
+      out.push({
+        item: attached.chair,
+        position: targetTile.offset(attached.dc, attached.dr),
+        facing: TableSeatLayout.getChairFacingFromOffset(attached.dc, attached.dr),
+      });
+    }
+    return out;
+  }
+
   public rotatePreview(): void {
     this.manualRotationLocked = true;
     this._previewFacing = ((this._previewFacing + 1) % 4) as FacingDirection;
+    if (this.movingAttachedChairs.length > 0) {
+      this.movingAttachedChairs = this.movingAttachedChairs.map((entry) => ({
+        chair: entry.chair,
+        dc: -entry.dr,
+        dr: entry.dc,
+      }));
+    }
     this.audio.playClick();
   }
 
@@ -160,6 +217,7 @@ export class BuildService implements IBuildService {
   public cancelSelection(): void {
     this._selectedCatalogId = null;
     this._movingInstanceId = null;
+    this.movingAttachedChairs = [];
     this.manualRotationLocked = false;
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
@@ -217,6 +275,7 @@ export class BuildService implements IBuildService {
 
     this.inventory.set(removed.definitionId, this.getInventoryCount(removed.definitionId) + 1);
     this._movingInstanceId = null;
+    this.movingAttachedChairs = [];
     this.audio.playClick();
     this.eventBus.emit('build:inventoryChanged', undefined);
     this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.itemStored'), tone: 'info' });
@@ -241,6 +300,7 @@ export class BuildService implements IBuildService {
     if (refund.gems > 0) this.economy.addGems(refund.gems);
 
     this._movingInstanceId = null;
+    this.movingAttachedChairs = [];
     this.audio.playCash();
     this.eventBus.emit('build:inventoryChanged', undefined);
     const amountLabel = refund.gems > 0 ? `${refund.gems} 💎` : `$${refund.cash}`;
@@ -263,12 +323,33 @@ export class BuildService implements IBuildService {
       return { valid: false, reasonKey: 'toast.pathBlocked' };
     }
 
-    if (
-      (!def.walkable || isChair) &&
-      (this.gridMap.isTileOccupiedByBlockingFurniture(tile, this._movingInstanceId ?? undefined) ||
-        Boolean(TableSeatLayout.findChairAt(this.gridMap, tile, this._movingInstanceId ?? undefined)))
-    ) {
+    const isIgnored = (id: string): boolean => this.isPartOfMovingGroup(id);
+    const hasBlockingAt = (pos: GridPoint): boolean => {
+      const existing = this.gridMap.getFurnitureAt(pos);
+      if (existing && !isIgnored(existing.instanceId)) {
+        const existingDef = this.furnitureRepo.getById(existing.definitionId);
+        if (existingDef && !existingDef.walkable) return true;
+      }
+      for (const item of this.gridMap.getAllFurniture()) {
+        if (isIgnored(item.instanceId)) continue;
+        if (item.definitionId === 'dining_chair' && item.position.equals(pos)) return true;
+      }
+      return false;
+    };
+
+    if ((!def.walkable || isChair) && hasBlockingAt(tile)) {
       return { valid: false, reasonKey: 'toast.tileOccupied' };
+    }
+
+    for (const attached of this.movingAttachedChairs) {
+      const chairTarget = tile.offset(attached.dc, attached.dr);
+      if (!this.gridMap.isInsideBounds(chairTarget)) return { valid: false };
+      if (chairTarget.equals(this.gridMap.entranceTile)) {
+        return { valid: false, reasonKey: 'toast.pathBlocked' };
+      }
+      if (chairTarget.equals(tile) || hasBlockingAt(chairTarget)) {
+        return { valid: false, reasonKey: 'toast.tileOccupied' };
+      }
     }
 
     if (isChair) {
@@ -345,10 +426,19 @@ export class BuildService implements IBuildService {
       : this.resolveAutoFacingForTile(item.definitionId, tile);
     this.gridMap.moveFurniture(item.instanceId, tile);
     item.facing = facing;
-    if (item.definitionId === 'table') {
+
+    if (this.movingAttachedChairs.length > 0) {
+      for (const attached of this.movingAttachedChairs) {
+        const targetPos = tile.offset(attached.dc, attached.dr);
+        this.gridMap.moveFurniture(attached.chair.instanceId, targetPos);
+        attached.chair.facing = TableSeatLayout.getChairFacingFromOffset(attached.dc, attached.dr);
+      }
+    } else if (item.definitionId === 'table') {
       this.snapAdjacentFreeChairsToTable(tile);
     }
+
     this._movingInstanceId = null;
+    this.movingAttachedChairs = [];
     this.audio.playClick();
     this.eventBus.emit('build:itemPlaced', { definitionId: item.definitionId, isNewPurchase: false });
     this.eventBus.emit('build:inventoryChanged', undefined);
@@ -361,11 +451,12 @@ export class BuildService implements IBuildService {
 
     const stored = this.getInventoryCount(definitionId);
     let isNewPurchase = true;
+    const purchaseCost = this.getDynamicPurchaseCost(definitionId);
 
     if (stored > 0) {
       this.inventory.set(definitionId, stored - 1);
       isNewPurchase = false;
-    } else if (!this.economy.spend(def.cost, def.gemCost ?? 0)) {
+    } else if (!this.economy.spend(purchaseCost, def.gemCost ?? 0)) {
       this.audio.playError();
       this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCurrency'), tone: 'warning' });
       return false;
@@ -459,9 +550,18 @@ export class BuildService implements IBuildService {
     const tempId = this._movingInstanceId ?? '__preview_probe__';
     const previous = this._movingInstanceId ? this.gridMap.getFurnitureById(this._movingInstanceId) : undefined;
     const oldPos = previous?.position;
+    const oldAttached = this.movingAttachedChairs.map((entry) => ({
+      chair: entry.chair,
+      pos: entry.chair.position,
+      dc: entry.dc,
+      dr: entry.dr,
+    }));
 
     if (previous) {
       this.gridMap.moveFurniture(previous.instanceId, candidateTile);
+      for (const entry of oldAttached) {
+        this.gridMap.moveFurniture(entry.chair.instanceId, candidateTile.offset(entry.dc, entry.dr));
+      }
     } else {
       this.gridMap.placeFurniture({
         instanceId: tempId,
@@ -476,6 +576,9 @@ export class BuildService implements IBuildService {
 
     if (previous && oldPos) {
       this.gridMap.moveFurniture(previous.instanceId, oldPos);
+      for (const entry of oldAttached) {
+        this.gridMap.moveFurniture(entry.chair.instanceId, entry.pos);
+      }
     } else {
       this.gridMap.removeFurniture(tempId);
     }

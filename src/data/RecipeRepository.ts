@@ -1,7 +1,8 @@
+import { ECONOMY_CONFIG, computeBatchCookCost } from './EconomyConfig';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { BranchId, CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 
-const RECIPES: readonly RecipeDefinition[] = [
+const RAW_RECIPES: readonly RecipeDefinition[] = [
   // Shop 1: Corner Bistro
   {
     id: 'espresso',
@@ -27,7 +28,7 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 8,
     portions: 4,
     cookCost: 10,
-    sellPrice: 18,
+    sellPrice: 16,
     xpReward: 9,
     unlockLevel: 1,
   },
@@ -41,7 +42,7 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 10,
     portions: 3,
     cookCost: 12,
-    sellPrice: 25,
+    sellPrice: 22,
     xpReward: 12,
     unlockLevel: 2,
   },
@@ -55,7 +56,7 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 12,
     portions: 3,
     cookCost: 18,
-    sellPrice: 36,
+    sellPrice: 30,
     xpReward: 16,
     unlockLevel: 3,
   },
@@ -71,7 +72,7 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 11,
     portions: 4,
     cookCost: 22,
-    sellPrice: 44,
+    sellPrice: 38,
     xpReward: 19,
     unlockLevel: 4,
   },
@@ -85,7 +86,7 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 13,
     portions: 3,
     cookCost: 28,
-    sellPrice: 58,
+    sellPrice: 48,
     xpReward: 23,
     unlockLevel: 5,
   },
@@ -99,7 +100,7 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 9,
     portions: 4,
     cookCost: 30,
-    sellPrice: 64,
+    sellPrice: 58,
     xpReward: 25,
     unlockLevel: 6,
   },
@@ -113,7 +114,7 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 14,
     portions: 3,
     cookCost: 42,
-    sellPrice: 88,
+    sellPrice: 72,
     xpReward: 30,
     unlockLevel: 7,
   },
@@ -127,7 +128,7 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 16,
     portions: 3,
     cookCost: 52,
-    sellPrice: 110,
+    sellPrice: 88,
     xpReward: 36,
     unlockLevel: 8,
   },
@@ -141,11 +142,20 @@ const RECIPES: readonly RecipeDefinition[] = [
     cookSeconds: 18,
     portions: 3,
     cookCost: 66,
-    sellPrice: 138,
+    sellPrice: 105,
     xpReward: 42,
     unlockLevel: 9,
   },
 ];
+
+const RECIPES: readonly RecipeDefinition[] = RAW_RECIPES.map((recipe) => {
+  const sellPrice = ECONOMY_CONFIG.dishPrices[recipe.id] ?? recipe.sellPrice;
+  return {
+    ...recipe,
+    sellPrice,
+    cookCost: computeBatchCookCost(sellPrice, recipe.portions),
+  };
+});
 
 export class RecipeRepository implements IRecipeRepository {
   public getAll(): readonly RecipeDefinition[] {

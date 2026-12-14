@@ -86,44 +86,70 @@ export class StaffModalPresenter {
   }
 
   private buildRowSpecs(): UpgradeRowSpec[] {
+    const lvl = this.economy.level;
+
     const speedMax = this.staff.chefSpeedLevel >= this.staff.maxChefSpeedLevel;
     const speedCost = this.staff.getChefSpeedUpgradeCost();
+    const speedReq = this.staff.getChefSpeedReqLevel();
+    const speedLocked = !speedMax && lvl < speedReq;
 
     const trayMax = this.staff.chefTrayLevel >= this.staff.maxChefTrayLevel;
     const trayCost = this.staff.getChefTrayUpgradeCost();
+    const trayReq = this.staff.getChefTrayReqLevel();
+    const trayLocked = !trayMax && lvl < trayReq;
 
     const waiterMax = !this.staff.canHireMore('waiter');
     const hireCost = this.staff.getHireCost('waiter');
+    const hireReq = this.staff.getHireReqLevel('waiter');
+    const hireLocked = !waiterMax && lvl < hireReq;
     const waiterCount = this.staff.getCount('waiter');
 
     const waiterSpdMax = this.staff.waiterLevel >= this.staff.maxWaiterLevel;
     const waiterSpdCost = this.staff.getUpgradeCost();
-    const sousChefHired = this.staff.hasSousChef;
-    const sousChefCost = this.staff.getSousChefCost();
+    const waiterSpdReq = this.staff.getWaiterSpeedReqLevel();
+    const waiterSpdLocked = !waiterSpdMax && waiterCount > 0 && lvl < waiterSpdReq;
+
+    const sousLvl = this.staff.sousChefLevel;
+    const sousMax = sousLvl >= this.staff.maxSousChefLevel;
+    const sousCost = this.staff.getSousChefCost();
+    const sousReq = this.staff.getSousChefReqLevel();
+    const sousLocked = !sousMax && lvl < sousReq;
 
     return [
       {
         icon: '👟',
         title: `${this.i18n.t('staff.chefSpeedTitle')} (Lv.${this.staff.chefSpeedLevel}/${this.staff.maxChefSpeedLevel})`,
         desc: this.i18n.t('staff.chefSpeedDesc'),
-        btnText: speedMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.upgradeBtn', { cost: speedCost }),
-        disabled: speedMax || !this.economy.canAfford(speedCost),
+        btnText: speedMax
+          ? this.i18n.t('staff.maxed')
+          : speedLocked
+            ? `🔒 Lv.${speedReq} · $${speedCost}`
+            : this.i18n.t('staff.upgradeBtn', { cost: speedCost }),
+        disabled: speedMax || speedLocked || !this.economy.canAfford(speedCost),
         onClick: () => this.staff.upgradeChefSpeed(),
       },
       {
         icon: '🍽️',
         title: `${this.i18n.t('staff.chefTrayTitle')} (${this.staff.chefTrayLevel}/${this.staff.maxChefTrayLevel})`,
         desc: this.i18n.t('staff.chefTrayDesc'),
-        btnText: trayMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.upgradeBtn', { cost: trayCost }),
-        disabled: trayMax || !this.economy.canAfford(trayCost),
+        btnText: trayMax
+          ? this.i18n.t('staff.maxed')
+          : trayLocked
+            ? `🔒 Lv.${trayReq} · $${trayCost}`
+            : this.i18n.t('staff.upgradeBtn', { cost: trayCost }),
+        disabled: trayMax || trayLocked || !this.economy.canAfford(trayCost),
         onClick: () => this.staff.upgradeChefTray(),
       },
       {
         icon: '🤵',
         title: `${this.i18n.t('staff.waiterTitle')} (${waiterCount}/3)`,
         desc: this.i18n.t('staff.waiterDesc'),
-        btnText: waiterMax ? this.i18n.t('staff.maxed') : this.i18n.t('staff.hire', { cost: hireCost }),
-        disabled: waiterMax || !this.economy.canAfford(hireCost),
+        btnText: waiterMax
+          ? this.i18n.t('staff.maxed')
+          : hireLocked
+            ? `🔒 Lv.${hireReq} · $${hireCost}`
+            : this.i18n.t('staff.hire', { cost: hireCost }),
+        disabled: waiterMax || hireLocked || !this.economy.canAfford(hireCost),
         onClick: () => this.staff.hireStaff('waiter'),
       },
       {
@@ -134,19 +160,25 @@ export class StaffModalPresenter {
           ? this.i18n.t('staff.maxed')
           : waiterCount === 0
             ? this.i18n.t('staff.hireWaiterFirst')
-            : this.i18n.t('staff.upgradeBtn', { cost: waiterSpdCost }),
-        disabled: waiterSpdMax || waiterCount === 0 || !this.economy.canAfford(waiterSpdCost),
+            : waiterSpdLocked
+              ? `🔒 Lv.${waiterSpdReq} · $${waiterSpdCost}`
+              : this.i18n.t('staff.upgradeBtn', { cost: waiterSpdCost }),
+        disabled: waiterSpdMax || waiterCount === 0 || waiterSpdLocked || !this.economy.canAfford(waiterSpdCost),
         onClick: () => this.staff.upgradeStaff(),
       },
       {
         icon: '👨‍🍳',
-        title: `${this.i18n.t('staff.sousChefTitle')} (${sousChefHired ? '1/1' : '0/1'})`,
+        title: `${this.i18n.t('staff.sousChefTitle')} (Lv.${sousLvl}/${this.staff.maxSousChefLevel})`,
         desc: this.i18n.t('staff.sousChefDesc'),
-        btnText: sousChefHired
-          ? `✅ ${this.i18n.t('staff.sousChefActive')}`
-          : this.i18n.t('staff.hire', { cost: sousChefCost }),
-        disabled: sousChefHired || !this.economy.canAfford(sousChefCost),
-        onClick: () => this.staff.hireSousChef(),
+        btnText: sousMax
+          ? `✅ ${this.i18n.t('staff.maxed')}`
+          : sousLocked
+            ? `🔒 Lv.${sousReq} · $${sousCost}`
+            : sousLvl === 0
+              ? this.i18n.t('staff.hire', { cost: sousCost })
+              : this.i18n.t('staff.upgradeBtn', { cost: sousCost }),
+        disabled: sousMax || sousLocked || !this.economy.canAfford(sousCost),
+        onClick: () => (sousLvl === 0 ? this.staff.hireSousChef() : this.staff.upgradeSousChef()),
       },
     ];
   }

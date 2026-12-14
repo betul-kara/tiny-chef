@@ -261,7 +261,7 @@ export class BuildBarPresenter {
       return;
     }
 
-    const sizeLabel = `${next.size}x${next.size}`;
+    const sizeLabel = next.isPatio ? `${next.size}x${next.size} ${this.i18n.t('hud.patioTag')}` : `${next.size}x${next.size}`;
     if (this.economy.level < next.requiredLevel) {
       this.expandBtn.textContent = `🔒 ${this.i18n.t('hud.expandLocked', {
         size: sizeLabel,
@@ -325,7 +325,8 @@ export class BuildBarPresenter {
 
     const storedCount = this.buildService.getInventoryCount(def.id);
     const gemCost = def.gemCost ?? 0;
-    const canAfford = storedCount > 0 || this.economy.canAfford(def.cost, gemCost);
+    const dynamicCost = this.buildService.getDynamicPurchaseCost(def.id);
+    const canAfford = storedCount > 0 || this.economy.canAfford(dynamicCost, gemCost);
     btn.disabled = !canAfford;
 
     const priceText =
@@ -333,7 +334,7 @@ export class BuildBarPresenter {
         ? `📦 x${storedCount}`
         : gemCost > 0
           ? `💎 ${gemCost}`
-          : `$${def.cost}`;
+          : `$${dynamicCost}`;
     const priceClass =
       storedCount > 0
         ? 'catalog-price is-stored'

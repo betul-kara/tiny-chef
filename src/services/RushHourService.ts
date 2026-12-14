@@ -1,3 +1,4 @@
+import { ECONOMY_CONFIG } from '../data/EconomyConfig';
 import { IFeatureUnlockService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRushHourService } from '../core/interfaces/IFeatureServices';
@@ -51,7 +52,7 @@ export class RushHourService implements IRushHourService {
   }
 
   public getCashMultiplier(): number {
-    return this.isActive ? 1.5 : 1;
+    return this.isActive ? 1 + ECONOMY_CONFIG.economyRules.rushHourBonus : 1;
   }
 
   public getSpawnSpeedMultiplier(): number {

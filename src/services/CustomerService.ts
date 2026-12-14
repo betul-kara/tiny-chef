@@ -1,3 +1,4 @@
+import { ECONOMY_CONFIG, computeAdditiveServeRevenue } from '../data/EconomyConfig';
 import { ICafeReputationService, ICafeStatusService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import {
@@ -15,7 +16,7 @@ import { CharacterAppearance, CustomerEntity } from '../entities/CustomerEntity'
 import { TableEntity } from '../entities/TableEntity';
 import { LinkedChairSlot, TableSeatLayout } from '../rendering/TableSeatLayout';
 
-const FRESH_TIP_MULTIPLIER = 1.25;
+const FRESH_BONUS_RATE = 0.25;
 const GUEST_NAMES: readonly string[] = [
   'Maya', 'Chloe', 'Leo', 'Mert', 'Maya', 'Selin', 'Can', 'Sam',
 ];
@@ -246,13 +247,20 @@ export class CustomerService implements ICustomerService {
     const recipe = this.recipeRepo.getById(recipeId);
     if (!table || !customer || !recipe) return false;
 
-    const masteryPrice = recipe.sellPrice * this.mastery.getSellPriceMultiplier(recipe.id);
+    const masteryBonus = Math.max(0, this.mastery.getSellPriceMultiplier(recipe.id) - 1);
     const patienceBonus = customer.patienceRatio > 0.55 ? 2 : 0;
-    const freshFactor = isFresh ? FRESH_TIP_MULTIPLIER : 1;
-    const vipFactor = customer.isVip ? 2.5 : 1;
-    const tipFactor = this.reputation.getTotalTipMultiplier();
-    const globalMultiplier = this.rushHour.getCashMultiplier() * this.boosters.getCashMultiplier();
-    const revenue = Math.round((masteryPrice + patienceBonus) * freshFactor * vipFactor * tipFactor * globalMultiplier);
+    const revenue = computeAdditiveServeRevenue({
+      basePrice: recipe.sellPrice,
+      masteryBonus,
+      freshBonus: isFresh ? FRESH_BONUS_RATE : 0,
+      ambianceBonus: this.reputation.getAmbianceTipBonusPct() / 100,
+      starBonus: this.reputation.getStarTipBonusPct() / 100,
+      comboBonus: this.reputation.getComboBonus(),
+      rushHourActive: this.rushHour.isActive,
+      isVip: customer.isVip,
+      adCashMultiplier: this.boosters.getCashMultiplier(),
+      patienceBonus,
+    });
 
     table.serveSeat(customer.seatIndex, recipe.id);
     customer.startEating();
@@ -262,7 +270,7 @@ export class CustomerService implements ICustomerService {
     this.economy.addCash(revenue, true);
     this.economy.addXp(customer.isVip ? recipe.xpReward * 2 : recipe.xpReward);
     if (customer.isVip) {
-      this.economy.addGems(1);
+      this.economy.addGems(ECONOMY_CONFIG.economyRules.vipDiamondReward);
       this.eventBus.emit('ui:toast', {
         message: this.i18n.t('toast.vipServed', { cash: revenue }),
         tone: 'success',

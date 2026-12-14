@@ -562,7 +562,7 @@ export class HudPresenter implements IUpdatable {
     this.rushLabelEl.textContent = active
       ? `🔥 ${this.i18n.t('hud.rushActiveTitle', { sec: Math.ceil(this.rushHour.remainingSeconds) })}`
       : `🔥 ${this.i18n.t('hud.rushCharging')}`;
-    this.rushBadgeEl.textContent = active ? `⚡ x1.5 💵` : `x1.5 💵`;
+    this.rushBadgeEl.textContent = active ? `⚡ x1.4 💵` : `x1.4 💵`;
     this.rushFillEl.style.width = `${Math.round(this.rushHour.chargeRatio * 100)}%`;
     this.rushCountEl.textContent = active
       ? `${Math.ceil(this.rushHour.remainingSeconds)}s`

@@ -153,20 +153,24 @@ export class IsoTileRenderer {
     const rightEnd = this.projector.gridToScreen(cols, 0);
 
     const wallTheme = this.themeService.getActiveWall();
-    this.drawWallQuad(ctx, corner, leftEnd, wallTheme.primaryColor, wallTheme.trimColor, wallHeight, scale);
-    this.drawWallQuad(ctx, corner, rightEnd, wallTheme.secondaryColor, wallTheme.trimColor, wallHeight, scale);
+    this.drawWallQuad(ctx, corner, leftEnd, wallTheme.primaryColor, wallTheme.trimColor, wallHeight, scale, wallTheme.id);
+    this.drawWallQuad(ctx, corner, rightEnd, wallTheme.secondaryColor, wallTheme.trimColor, wallHeight, scale, wallTheme.id);
 
-    ctx.strokeStyle = 'rgba(30, 50, 68, 0.30)';
-    ctx.lineWidth = Math.max(2, 3.5 * scale);
+    // Warm oak vertical corner beam softening hard corner intersection
+    ctx.strokeStyle = 'rgba(92, 58, 33, 0.34)';
+    ctx.lineWidth = Math.max(2.2, 4 * scale);
     ctx.beginPath();
     ctx.moveTo(corner.x, corner.y);
     ctx.lineTo(corner.x, corner.y - wallHeight);
     ctx.stroke();
 
-    // Right wall sunlit windows & chalkboard menu (spaced cleanly with 3 wall decor slots)
+    // Right wall sunlit windows & kitchen-adjacent chalkboard menu
     this.drawWindowOnRightWall(ctx, 1.05, scale);
-    this.drawWindowOnRightWall(ctx, 2.85, scale);
-    this.drawWallMenuBoard(ctx, Math.max(4.78, cols - 1.22), scale);
+    this.drawWindowOnRightWall(ctx, 2.72, scale);
+    if (cols >= 8) {
+      this.drawWindowOnRightWall(ctx, Math.min(cols - 1.85, 6.2), scale);
+    }
+    this.drawWallMenuBoard(ctx, 4.15, scale);
 
     // Upper-left wall cozy window & main sunlit Entrance Doorway with overhead signboard
     this.drawWindowOnLeftWall(ctx, 0.9, scale);
@@ -182,7 +186,13 @@ export class IsoTileRenderer {
     trimColor: string,
     wallHeight: number,
     scale: number,
+    themeId: string,
   ): void {
+    const midY = (start.y + end.y) * 0.5;
+    const grad = ctx.createLinearGradient(start.x, midY - wallHeight, start.x, midY);
+    grad.addColorStop(0, wallColor);
+    grad.addColorStop(1, trimColor);
+
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
     ctx.lineTo(end.x, end.y);
@@ -191,20 +201,106 @@ export class IsoTileRenderer {
     ctx.closePath();
     ctx.fillStyle = wallColor;
     ctx.fill();
-    ctx.strokeStyle = '#3d5a6c';
-    ctx.lineWidth = Math.max(1.2, 2 * scale);
+    ctx.save();
+    ctx.globalAlpha = 0.24;
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = '#6b4d38';
+    ctx.lineWidth = Math.max(1.2, 1.8 * scale);
     ctx.stroke();
 
-    // Cream wainscot baseboard
-    const baseH = 18 * scale;
+    // Subtle painted wallpaper pinstripes or brick courses clipped inside wall quad
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.lineTo(end.x, end.y - wallHeight);
+    ctx.lineTo(start.x, start.y - wallHeight);
+    ctx.closePath();
+    ctx.clip();
+
+    const baseH = 30 * scale;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const len = Math.hypot(dx, dy);
+    const step = Math.max(12, 18 * scale);
+    const count = Math.max(4, Math.floor(len / step));
+    ctx.strokeStyle = themeId === 'wall_warm_brick' ? 'rgba(92, 42, 28, 0.14)' : 'rgba(255, 250, 240, 0.11)';
+    ctx.lineWidth = Math.max(1, 1.4 * scale);
+    for (let i = 1; i < count; i += 1) {
+      const t = i / count;
+      const px = start.x + dx * t;
+      const py = start.y + dy * t;
+      ctx.beginPath();
+      ctx.moveTo(px, py - baseH);
+      ctx.lineTo(px, py - wallHeight + 7 * scale);
+      ctx.stroke();
+    }
+    if (themeId === 'wall_warm_brick') {
+      for (const hFrac of [0.46, 0.62, 0.78]) {
+        const off = hFrac * wallHeight;
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y - off);
+        ctx.lineTo(end.x, end.y - off);
+        ctx.stroke();
+      }
+    }
+
+    // Warm cream & honey-oak wooden wainscoting (lambri + pervaz)
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
     ctx.lineTo(end.x, end.y);
     ctx.lineTo(end.x, end.y - baseH);
     ctx.lineTo(start.x, start.y - baseH);
     ctx.closePath();
-    ctx.fillStyle = '#f5ebe0';
+    const woodGrad = ctx.createLinearGradient(start.x, midY - baseH, start.x, midY);
+    woodGrad.addColorStop(0, '#efe1cf');
+    woodGrad.addColorStop(1, '#dec5a8');
+    ctx.fillStyle = woodGrad;
     ctx.fill();
+
+    // Vertical wainscoting beadboard paneling seams
+    const panelStep = Math.max(10, 14 * scale);
+    const panelCount = Math.max(4, Math.floor(len / panelStep));
+    ctx.strokeStyle = 'rgba(139, 94, 60, 0.22)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < panelCount; i += 1) {
+      const t = i / panelCount;
+      const px = start.x + dx * t;
+      const py = start.y + dy * t;
+      ctx.beginPath();
+      ctx.moveTo(px, py - 6 * scale);
+      ctx.lineTo(px, py - baseH + 2 * scale);
+      ctx.stroke();
+    }
+
+    // Raised oak chair-rail molding at top of wainscoting
+    const railH = 4 * scale;
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y - baseH);
+    ctx.lineTo(end.x, end.y - baseH);
+    ctx.lineTo(end.x, end.y - baseH - railH);
+    ctx.lineTo(start.x, start.y - baseH - railH);
+    ctx.closePath();
+    ctx.fillStyle = '#c49363';
+    ctx.fill();
+    ctx.strokeStyle = '#7c4d2b';
+    ctx.lineWidth = Math.max(0.8, 1.1 * scale);
+    ctx.stroke();
+
+    // Grounded oak baseboard skirt
+    const skirtH = 6 * scale;
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.lineTo(end.x, end.y - skirtH);
+    ctx.lineTo(start.x, start.y - skirtH);
+    ctx.closePath();
+    ctx.fillStyle = '#a47144';
+    ctx.fill();
+    ctx.restore();
 
     // Crown trim along top
     const crownH = 7 * scale;
@@ -221,8 +317,12 @@ export class IsoTileRenderer {
   private drawWindowOnRightWall(ctx: CanvasRenderingContext2D, colStart: number, scale: number): void {
     const a = this.projector.gridToScreen(colStart, 0);
     const b = this.projector.gridToScreen(colStart + 1.12, 0);
-    const bottomOffset = 34 * scale;
+    const bottomOffset = 36 * scale;
     const topOffset = 78 * scale;
+
+    const skyGrad = ctx.createLinearGradient(a.x, a.y - topOffset, a.x, a.y - bottomOffset);
+    skyGrad.addColorStop(0, '#c7ecff');
+    skyGrad.addColorStop(1, '#fff8e7');
 
     ctx.beginPath();
     ctx.moveTo(a.x, a.y - bottomOffset);
@@ -230,17 +330,22 @@ export class IsoTileRenderer {
     ctx.lineTo(b.x, b.y - topOffset);
     ctx.lineTo(a.x, a.y - topOffset);
     ctx.closePath();
-    ctx.fillStyle = '#e0f5ff';
+    ctx.fillStyle = skyGrad;
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(2, 3.2 * scale);
+    ctx.strokeStyle = '#fffaf0';
+    ctx.lineWidth = Math.max(2, 3.4 * scale);
     ctx.stroke();
 
     const midX = (a.x + b.x) * 0.5;
     const midY = (a.y + b.y) * 0.5;
+    const hMid = (bottomOffset + topOffset) * 0.5;
+    ctx.strokeStyle = '#fffaf0';
+    ctx.lineWidth = Math.max(1.5, 2.2 * scale);
     ctx.beginPath();
     ctx.moveTo(midX, midY - bottomOffset);
     ctx.lineTo(midX, midY - topOffset);
+    ctx.moveTo(a.x, a.y - hMid);
+    ctx.lineTo(b.x, b.y - hMid);
     ctx.stroke();
 
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
@@ -250,8 +355,16 @@ export class IsoTileRenderer {
     ctx.lineTo(a.x + 19 * scale, a.y - topOffset + 10 * scale);
     ctx.stroke();
 
-    ctx.strokeStyle = '#d4a373';
-    ctx.lineWidth = Math.max(2, 3.8 * scale);
+    // Warm oak windowsill + soft shadow underneath
+    ctx.strokeStyle = 'rgba(74, 46, 27, 0.25)';
+    ctx.lineWidth = Math.max(2, 3 * scale);
+    ctx.beginPath();
+    ctx.moveTo(a.x - 2 * scale, a.y - bottomOffset + 5 * scale);
+    ctx.lineTo(b.x + 2 * scale, b.y - bottomOffset + 5 * scale);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#b07d4f';
+    ctx.lineWidth = Math.max(2.4, 4 * scale);
     ctx.beginPath();
     ctx.moveTo(a.x - 2 * scale, a.y - bottomOffset + 2 * scale);
     ctx.lineTo(b.x + 2 * scale, b.y - bottomOffset + 2 * scale);
@@ -261,8 +374,12 @@ export class IsoTileRenderer {
   private drawWindowOnLeftWall(ctx: CanvasRenderingContext2D, rowStart: number, scale: number): void {
     const a = this.projector.gridToScreen(0, rowStart + 1.05);
     const b = this.projector.gridToScreen(0, rowStart);
-    const bottomOffset = 34 * scale;
+    const bottomOffset = 36 * scale;
     const topOffset = 76 * scale;
+
+    const skyGrad = ctx.createLinearGradient(a.x, a.y - topOffset, a.x, a.y - bottomOffset);
+    skyGrad.addColorStop(0, '#c7ecff');
+    skyGrad.addColorStop(1, '#fff8e7');
 
     ctx.beginPath();
     ctx.moveTo(a.x, a.y - bottomOffset);
@@ -270,21 +387,26 @@ export class IsoTileRenderer {
     ctx.lineTo(b.x, b.y - topOffset);
     ctx.lineTo(a.x, a.y - topOffset);
     ctx.closePath();
-    ctx.fillStyle = '#e0f5ff';
+    ctx.fillStyle = skyGrad;
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(2, 3 * scale);
+    ctx.strokeStyle = '#fffaf0';
+    ctx.lineWidth = Math.max(2, 3.2 * scale);
     ctx.stroke();
 
     const midX = (a.x + b.x) * 0.5;
     const midY = (a.y + b.y) * 0.5;
+    const hMid = (bottomOffset + topOffset) * 0.5;
+    ctx.strokeStyle = '#fffaf0';
+    ctx.lineWidth = Math.max(1.4, 2 * scale);
     ctx.beginPath();
     ctx.moveTo(midX, midY - bottomOffset);
     ctx.lineTo(midX, midY - topOffset);
+    ctx.moveTo(a.x, a.y - hMid);
+    ctx.lineTo(b.x, b.y - hMid);
     ctx.stroke();
 
-    ctx.strokeStyle = '#d4a373';
-    ctx.lineWidth = Math.max(2, 3.6 * scale);
+    ctx.strokeStyle = '#b07d4f';
+    ctx.lineWidth = Math.max(2.2, 3.8 * scale);
     ctx.beginPath();
     ctx.moveTo(a.x - 2 * scale, a.y - bottomOffset + 2 * scale);
     ctx.lineTo(b.x + 2 * scale, b.y - bottomOffset + 2 * scale);
@@ -446,7 +568,7 @@ export class IsoTileRenderer {
   }
 
   private getWallSlots(scale: number): readonly WallSlotQuad[] {
-    const { cols, rows } = this.gridMap;
+    const { rows } = this.gridMap;
     const doorRow = this.gridMap.entranceTile.row;
     const l2Start = Math.min(rows - 0.14, doorRow + 2.48);
     const l2End = Math.min(rows - 0.72, doorRow + 1.84);
@@ -457,11 +579,11 @@ export class IsoTileRenderer {
       { id: 'L1', a: this.projector.gridToScreen(0, 0.76), b: this.projector.gridToScreen(0, 0.18), yBot, yTop },
       { id: 'L2', a: this.projector.gridToScreen(0, l2Start), b: this.projector.gridToScreen(0, l2End), yBot, yTop },
       { id: 'R1', a: this.projector.gridToScreen(0.24, 0), b: this.projector.gridToScreen(0.84, 0), yBot, yTop },
-      { id: 'R2', a: this.projector.gridToScreen(2.24, 0), b: this.projector.gridToScreen(2.78, 0), yBot, yTop },
+      { id: 'R2', a: this.projector.gridToScreen(2.24, 0), b: this.projector.gridToScreen(2.68, 0), yBot, yTop },
       {
         id: 'R3',
-        a: this.projector.gridToScreen(Math.min(cols - 1.9, 4.06), 0),
-        b: this.projector.gridToScreen(Math.min(cols - 1.32, 4.66), 0),
+        a: this.projector.gridToScreen(5.40, 0),
+        b: this.projector.gridToScreen(5.96, 0),
         yBot,
         yTop,
       },

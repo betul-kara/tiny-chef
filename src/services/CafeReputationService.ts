@@ -1,3 +1,4 @@
+import { ECONOMY_CONFIG } from '../data/EconomyConfig';
 import { CafeReputationSaveData, ICafeReputationService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IGridMap } from '../core/interfaces/IGridMap';
@@ -87,10 +88,14 @@ export class CafeReputationService implements ICafeReputationService {
     return Math.min(MAX_TIP_BONUS_PCT, total);
   }
 
+  public getComboBonus(): number {
+    const stepBonus = Math.max(0, (this._comboCount - 1) * 0.04);
+    return Math.min(ECONOMY_CONFIG.economyRules.maxComboBonus, stepBonus);
+  }
+
   public getTotalTipMultiplier(): number {
     const ambianceAndStars = (this.getAmbianceTipBonusPct() + this.getStarTipBonusPct()) / 100;
-    const comboSteps = Math.max(0, Math.min(5, this._comboCount - 1));
-    return 1 + ambianceAndStars + comboSteps * 0.04;
+    return 1 + ambianceAndStars + this.getComboBonus();
   }
 
   public getCustomerPatienceSeconds(): number {

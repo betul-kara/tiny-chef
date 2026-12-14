@@ -1,6 +1,7 @@
 import { IAchievementRepository } from '../core/interfaces/IPhase4Services';
 import { AchievementDefinition } from '../core/types/DomainModels';
 
+// diamonds_primary reward structure per EconomyConfig (prevents runaway mid-game cash inflation)
 const ACHIEVEMENTS: readonly AchievementDefinition[] = [
   {
     id: 'ach_first_brew',
@@ -8,8 +9,8 @@ const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     descKey: 'ach.firstBrewDesc',
     icon: '☕',
     target: 1,
-    cashReward: 25,
-    gemReward: 1,
+    cashReward: 0,
+    gemReward: 2,
   },
   {
     id: 'ach_guests_10',
@@ -17,8 +18,8 @@ const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     descKey: 'ach.guests10Desc',
     icon: '🍽️',
     target: 10,
-    cashReward: 60,
-    gemReward: 2,
+    cashReward: 0,
+    gemReward: 4,
   },
   {
     id: 'ach_guests_50',
@@ -26,8 +27,8 @@ const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     descKey: 'ach.guests50Desc',
     icon: '🌟',
     target: 50,
-    cashReward: 200,
-    gemReward: 5,
+    cashReward: 0,
+    gemReward: 10,
   },
   {
     id: 'ach_vip_3',
@@ -35,8 +36,8 @@ const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     descKey: 'ach.vip3Desc',
     icon: '👑',
     target: 3,
-    cashReward: 180,
-    gemReward: 6,
+    cashReward: 0,
+    gemReward: 12,
   },
   {
     id: 'ach_master_3star',
@@ -44,8 +45,8 @@ const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     descKey: 'ach.master3Desc',
     icon: '👨‍🍳',
     target: 1,
-    cashReward: 150,
-    gemReward: 5,
+    cashReward: 0,
+    gemReward: 8,
   },
   {
     id: 'ach_full_kitchen',
@@ -53,8 +54,8 @@ const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     descKey: 'ach.fullKitchenDesc',
     icon: '🍳',
     target: 3,
-    cashReward: 120,
-    gemReward: 4,
+    cashReward: 0,
+    gemReward: 7,
   },
   {
     id: 'ach_decorator',
@@ -62,8 +63,8 @@ const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     descKey: 'ach.decoratorDesc',
     icon: '🪴',
     target: 8,
-    cashReward: 100,
-    gemReward: 3,
+    cashReward: 0,
+    gemReward: 6,
   },
   {
     id: 'ach_expand',
@@ -71,8 +72,8 @@ const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     descKey: 'ach.expandDesc',
     icon: '📐',
     target: 1,
-    cashReward: 160,
-    gemReward: 5,
+    cashReward: 0,
+    gemReward: 10,
   },
 ];
 

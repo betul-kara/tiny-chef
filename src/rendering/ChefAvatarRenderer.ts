@@ -155,12 +155,26 @@ export class ChefAvatarRenderer {
   }
 
   private static drawOutfitBody(ctx: CanvasRenderingContext2D, color: string, style: string): void {
+    const drawTorso = (): void => {
+      ctx.beginPath();
+      ctx.roundRect(-10.5, -42, 21, 24, 8);
+    };
     ctx.fillStyle = color;
-    ctx.strokeStyle = '#4a2e1b';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.roundRect(-10.5, -42, 21, 24, 8);
+    drawTorso();
     ctx.fill();
+    ctx.save();
+    drawTorso();
+    ctx.clip();
+    const g = ctx.createLinearGradient(-11, -42, 11, -18);
+    g.addColorStop(0, 'rgba(255, 252, 240, 0.26)');
+    g.addColorStop(0.55, 'rgba(255, 252, 240, 0)');
+    g.addColorStop(1, 'rgba(74, 46, 27, 0.16)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-12, -43, 24, 26);
+    ctx.restore();
+    ctx.strokeStyle = '#5a3b26';
+    ctx.lineWidth = 1.35;
+    drawTorso();
     ctx.stroke();
 
     if (style === 'bistro') {
@@ -197,12 +211,26 @@ export class ChefAvatarRenderer {
 
   private static drawHeadAndFace(ctx: CanvasRenderingContext2D, skinColor: string, gender: ChefGender): void {
     const hy = -53;
+    const drawFace = (): void => {
+      ctx.beginPath();
+      ctx.arc(0, hy, 12.2, 0, Math.PI * 2);
+    };
     ctx.fillStyle = skinColor;
-    ctx.strokeStyle = '#4a2e1b';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(0, hy, 12.2, 0, Math.PI * 2);
+    drawFace();
     ctx.fill();
+    ctx.save();
+    drawFace();
+    ctx.clip();
+    const faceShade = ctx.createLinearGradient(-12, hy - 12, 12, hy + 12);
+    faceShade.addColorStop(0, 'rgba(255, 252, 240, 0.24)');
+    faceShade.addColorStop(0.55, 'rgba(255, 252, 240, 0)');
+    faceShade.addColorStop(1, 'rgba(74, 46, 27, 0.14)');
+    ctx.fillStyle = faceShade;
+    ctx.fillRect(-13, hy - 13, 26, 26);
+    ctx.restore();
+    ctx.strokeStyle = '#5a3b26';
+    ctx.lineWidth = 1.35;
+    drawFace();
     ctx.stroke();
 
     ctx.fillStyle = gender === 'female' ? 'rgba(244, 114, 182, 0.42)' : 'rgba(244, 114, 182, 0.28)';
@@ -316,8 +344,8 @@ export class ChefAvatarRenderer {
   public static drawHat(ctx: CanvasRenderingContext2D, style: string, color: string): void {
     if (style === 'none') return;
 
-    ctx.strokeStyle = '#4a2e1b';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#5a3b26';
+    ctx.lineWidth = 1.35;
     ctx.fillStyle = color;
 
     if (style === 'beret') {

@@ -1,3 +1,4 @@
+import { ECONOMY_CONFIG } from '../data/EconomyConfig';
 import { IBranchRepository, BranchStaffSaveData } from '../core/interfaces/IBranchServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IBoosterService } from '../core/interfaces/IFeatureServices';
@@ -17,14 +18,12 @@ import { SousChefState, StoveState, WaiterState } from '../core/types/GameEnums'
 import { SousChefEntity } from '../entities/SousChefEntity';
 import { WaiterEntity } from '../entities/WaiterEntity';
 
-const MAX_WAITERS = 3;
-const MAX_CHEF_SPEED_LEVEL = 5;
-const MAX_CHEF_TRAY_LEVEL = 3;
-const MAX_WAITER_LEVEL = 5;
+const MAX_WAITERS = ECONOMY_CONFIG.teamUpgrades.waiter.length;
+const MAX_CHEF_SPEED_LEVEL = ECONOMY_CONFIG.teamUpgrades.chefSpeed.length + 1;
+const MAX_CHEF_TRAY_LEVEL = ECONOMY_CONFIG.teamUpgrades.multiPlateTray.length + 1;
+const MAX_WAITER_LEVEL = ECONOMY_CONFIG.teamUpgrades.waiterSpeed.length + 1;
+const MAX_SOUS_CHEF_LEVEL = ECONOMY_CONFIG.teamUpgrades.sousChef.length;
 
-const BASE_WAITER_COST = 120;
-const WAITER_COST_STEP = 150;
-const BASE_WAITER_UPGRADE_COST = 140;
 const BASE_WAITER_WALK_SPEED = 2.45;
 const BASE_CHEF_WALK_SPEED = 3.3;
 const BASE_SOUS_CHEF_WALK_SPEED = 2.7;
@@ -32,7 +31,8 @@ const SOUS_CHEF_STOCK_CAP = 8;
 
 /**
  * Manages Waiters (who auto-serve stocked dishes & clean dirty tables),
- * automated Sous-Chef kitchen helpers, and Tiny Chef physical upgrades.
+ * automated Sous-Chef kitchen helpers (Lv 1 & Lv 2), and Tiny Chef physical upgrades
+ * governed strictly by EconomyConfig costs and level gates.
  */
 export class StaffService implements IStaffService {
   private readonly waiters: WaiterEntity[] = [];
@@ -41,6 +41,7 @@ export class StaffService implements IStaffService {
   private _waiterLevel = 1;
   private _chefSpeedLevel = 1;
   private _chefTrayLevel = 1;
+  private _sousChefLevel = 0;
 
   private readonly gridMap: IGridMap;
   private readonly pathfinder: IPathfinder;
@@ -106,6 +107,10 @@ export class StaffService implements IStaffService {
     return this._waiterLevel;
   }
 
+  public get sousChefLevel(): number {
+    return this._sousChefLevel;
+  }
+
   public get chefSpeedLevel(): number {
     return this._chefSpeedLevel;
   }
@@ -126,6 +131,10 @@ export class StaffService implements IStaffService {
     return MAX_WAITER_LEVEL;
   }
 
+  public get maxSousChefLevel(): number {
+    return MAX_SOUS_CHEF_LEVEL;
+  }
+
   public get hasSousChef(): boolean {
     return this.sousChef !== undefined;
   }
@@ -139,7 +148,13 @@ export class StaffService implements IStaffService {
   }
 
   public getSousChefCost(): number {
-    return this.branchRepo.getById(this.activeBranchId)?.sousChefCost ?? 480;
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.sousChef.length - 1, this._sousChefLevel);
+    return ECONOMY_CONFIG.teamUpgrades.sousChef[idx]?.cost ?? this.branchRepo.getById(this.activeBranchId)?.sousChefCost ?? 1600;
+  }
+
+  public getSousChefReqLevel(): number {
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.sousChef.length - 1, this._sousChefLevel);
+    return ECONOMY_CONFIG.teamUpgrades.sousChef[idx]?.reqLevel ?? 7;
   }
 
   public getCount(_type: StaffType): number {
@@ -147,27 +162,51 @@ export class StaffService implements IStaffService {
   }
 
   public getHireCost(_type: StaffType): number {
-    return BASE_WAITER_COST + this.waiters.length * WAITER_COST_STEP;
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.waiter.length - 1, this.waiters.length);
+    return ECONOMY_CONFIG.teamUpgrades.waiter[idx]?.cost ?? 1800;
+  }
+
+  public getHireReqLevel(_type: StaffType): number {
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.waiter.length - 1, this.waiters.length);
+    return ECONOMY_CONFIG.teamUpgrades.waiter[idx]?.reqLevel ?? 8;
   }
 
   public getUpgradeCost(): number {
-    return Math.round(BASE_WAITER_UPGRADE_COST * Math.pow(1.7, this._waiterLevel - 1));
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.waiterSpeed.length - 1, Math.max(0, this._waiterLevel - 1));
+    return ECONOMY_CONFIG.teamUpgrades.waiterSpeed[idx]?.cost ?? 2500;
+  }
+
+  public getWaiterSpeedReqLevel(): number {
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.waiterSpeed.length - 1, Math.max(0, this._waiterLevel - 1));
+    return ECONOMY_CONFIG.teamUpgrades.waiterSpeed[idx]?.reqLevel ?? 9;
   }
 
   public getChefSpeedUpgradeCost(): number {
-    return Math.round(75 * Math.pow(1.75, this._chefSpeedLevel - 1));
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.chefSpeed.length - 1, Math.max(0, this._chefSpeedLevel - 1));
+    return ECONOMY_CONFIG.teamUpgrades.chefSpeed[idx]?.cost ?? 1600;
+  }
+
+  public getChefSpeedReqLevel(): number {
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.chefSpeed.length - 1, Math.max(0, this._chefSpeedLevel - 1));
+    return ECONOMY_CONFIG.teamUpgrades.chefSpeed[idx]?.reqLevel ?? 8;
   }
 
   public getChefTrayUpgradeCost(): number {
-    return this._chefTrayLevel === 1 ? 110 : 240;
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.multiPlateTray.length - 1, Math.max(0, this._chefTrayLevel - 1));
+    return ECONOMY_CONFIG.teamUpgrades.multiPlateTray[idx]?.cost ?? 1200;
+  }
+
+  public getChefTrayReqLevel(): number {
+    const idx = Math.min(ECONOMY_CONFIG.teamUpgrades.multiPlateTray.length - 1, Math.max(0, this._chefTrayLevel - 1));
+    return ECONOMY_CONFIG.teamUpgrades.multiPlateTray[idx]?.reqLevel ?? 7;
   }
 
   public getChefWalkSpeed(): number {
-    return (BASE_CHEF_WALK_SPEED + (this._chefSpeedLevel - 1) * 0.55) * this.boosters.getSpeedMultiplier();
+    return (BASE_CHEF_WALK_SPEED + (this._chefSpeedLevel - 1) * 0.45) * this.boosters.getSpeedMultiplier();
   }
 
   public getChefCleanDuration(): number {
-    return Math.max(0.24, (0.62 - (this._chefSpeedLevel - 1) * 0.08) / this.boosters.getSpeedMultiplier());
+    return Math.max(0.22, (0.62 - (this._chefSpeedLevel - 1) * 0.07) / this.boosters.getSpeedMultiplier());
   }
 
   public getChefTrayCapacity(): number {
@@ -179,31 +218,58 @@ export class StaffService implements IStaffService {
   }
 
   public canAffordFirstWaiter(): boolean {
-    return this.waiters.length === 0 && this.economy.canAfford(this.getHireCost('waiter'));
+    return (
+      this.waiters.length === 0 &&
+      this.economy.level >= this.getHireReqLevel('waiter') &&
+      this.economy.canAfford(this.getHireCost('waiter'))
+    );
   }
 
   public hasAffordableUpgradeOrHire(): boolean {
-    if (this.canHireMore('waiter') && this.economy.canAfford(this.getHireCost('waiter'))) {
+    if (
+      this.canHireMore('waiter') &&
+      this.economy.level >= this.getHireReqLevel('waiter') &&
+      this.economy.canAfford(this.getHireCost('waiter'))
+    ) {
       return true;
     }
-    if (this._chefSpeedLevel < MAX_CHEF_SPEED_LEVEL && this.economy.canAfford(this.getChefSpeedUpgradeCost())) {
+    if (
+      this._chefSpeedLevel < MAX_CHEF_SPEED_LEVEL &&
+      this.economy.level >= this.getChefSpeedReqLevel() &&
+      this.economy.canAfford(this.getChefSpeedUpgradeCost())
+    ) {
       return true;
     }
-    if (this._chefTrayLevel < MAX_CHEF_TRAY_LEVEL && this.economy.canAfford(this.getChefTrayUpgradeCost())) {
+    if (
+      this._chefTrayLevel < MAX_CHEF_TRAY_LEVEL &&
+      this.economy.level >= this.getChefTrayReqLevel() &&
+      this.economy.canAfford(this.getChefTrayUpgradeCost())
+    ) {
       return true;
     }
-    if (!this.sousChef && this.economy.canAfford(this.getSousChefCost())) {
+    if (
+      this._sousChefLevel < MAX_SOUS_CHEF_LEVEL &&
+      this.economy.level >= this.getSousChefReqLevel() &&
+      this.economy.canAfford(this.getSousChefCost())
+    ) {
       return true;
     }
     return (
       this.waiters.length > 0 &&
       this._waiterLevel < MAX_WAITER_LEVEL &&
+      this.economy.level >= this.getWaiterSpeedReqLevel() &&
       this.economy.canAfford(this.getUpgradeCost())
     );
   }
 
   public hireSousChef(): boolean {
-    if (this.sousChef) return false;
+    if (this._sousChefLevel >= 1) return this.upgradeSousChef();
+    const req = this.getSousChefReqLevel();
+    if (this.economy.level < req) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.upgradeLevelReq', { level: req }), tone: 'warning' });
+      return false;
+    }
     const cost = this.getSousChefCost();
     if (!this.economy.spend(cost)) {
       this.audio.playError();
@@ -211,6 +277,7 @@ export class StaffService implements IStaffService {
       return false;
     }
 
+    this._sousChefLevel = 1;
     this.spawnSousChef();
     this.audio.playMissionComplete();
     this.eventBus.emit('staff:sousChefHired', { branchId: this.activeBranchId });
@@ -219,8 +286,39 @@ export class StaffService implements IStaffService {
     return true;
   }
 
+  public upgradeSousChef(): boolean {
+    if (this._sousChefLevel === 0) return this.hireSousChef();
+    if (this._sousChefLevel >= MAX_SOUS_CHEF_LEVEL) return false;
+    const req = this.getSousChefReqLevel();
+    if (this.economy.level < req) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.upgradeLevelReq', { level: req }), tone: 'warning' });
+      return false;
+    }
+    if (!this.economy.spend(this.getSousChefCost())) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
+      return false;
+    }
+
+    this._sousChefLevel += 1;
+    this.audio.playMissionComplete();
+    this.eventBus.emit('staff:changed', undefined);
+    this.eventBus.emit('ui:toast', {
+      message: this.i18n.t('toast.sousChefUpgraded', { level: this._sousChefLevel }),
+      tone: 'success',
+    });
+    return true;
+  }
+
   public hireStaff(type: StaffType): boolean {
     if (!this.canHireMore(type)) return false;
+    const req = this.getHireReqLevel(type);
+    if (this.economy.level < req) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.upgradeLevelReq', { level: req }), tone: 'warning' });
+      return false;
+    }
     if (!this.economy.spend(this.getHireCost(type))) {
       this.audio.playError();
       this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
@@ -237,6 +335,12 @@ export class StaffService implements IStaffService {
 
   public upgradeStaff(): boolean {
     if (this.waiters.length === 0 || this._waiterLevel >= MAX_WAITER_LEVEL) return false;
+    const req = this.getWaiterSpeedReqLevel();
+    if (this.economy.level < req) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.upgradeLevelReq', { level: req }), tone: 'warning' });
+      return false;
+    }
     if (!this.economy.spend(this.getUpgradeCost())) {
       this.audio.playError();
       this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
@@ -256,6 +360,12 @@ export class StaffService implements IStaffService {
 
   public upgradeChefSpeed(): boolean {
     if (this._chefSpeedLevel >= MAX_CHEF_SPEED_LEVEL) return false;
+    const req = this.getChefSpeedReqLevel();
+    if (this.economy.level < req) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.upgradeLevelReq', { level: req }), tone: 'warning' });
+      return false;
+    }
     if (!this.economy.spend(this.getChefSpeedUpgradeCost())) {
       this.audio.playError();
       this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
@@ -275,6 +385,12 @@ export class StaffService implements IStaffService {
 
   public upgradeChefTray(): boolean {
     if (this._chefTrayLevel >= MAX_CHEF_TRAY_LEVEL) return false;
+    const req = this.getChefTrayReqLevel();
+    if (this.economy.level < req) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.upgradeLevelReq', { level: req }), tone: 'warning' });
+      return false;
+    }
     if (!this.economy.spend(this.getChefTrayUpgradeCost())) {
       this.audio.playError();
       this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCash'), tone: 'warning' });
@@ -293,12 +409,13 @@ export class StaffService implements IStaffService {
   }
 
   public update(deltaSeconds: number): void {
-    const speed = (BASE_WAITER_WALK_SPEED + (this._waiterLevel - 1) * 0.65) * this.boosters.getSpeedMultiplier();
+    const speed = (BASE_WAITER_WALK_SPEED + (this._waiterLevel - 1) * 0.55) * this.boosters.getSpeedMultiplier();
     for (const waiter of this.waiters) {
       this.updateWaiter(waiter, deltaSeconds, speed);
     }
     if (this.sousChef) {
-      const sousSpeed = (BASE_SOUS_CHEF_WALK_SPEED + (this._waiterLevel - 1) * 0.35) * this.boosters.getSpeedMultiplier();
+      const tierBoost = this._sousChefLevel >= 2 ? 1.35 : 1;
+      const sousSpeed = (BASE_SOUS_CHEF_WALK_SPEED + (this._waiterLevel - 1) * 0.3) * tierBoost * this.boosters.getSpeedMultiplier();
       this.updateSousChef(this.sousChef, deltaSeconds, sousSpeed);
     }
   }
@@ -310,6 +427,7 @@ export class StaffService implements IStaffService {
       chefSpeedLevel: this._chefSpeedLevel,
       chefTrayLevel: this._chefTrayLevel,
       sousChefCount: this.sousChef ? 1 : 0,
+      sousChefLevel: this._sousChefLevel,
     };
   }
 
@@ -319,10 +437,14 @@ export class StaffService implements IStaffService {
     this._waiterLevel = Math.max(1, Math.min(MAX_WAITER_LEVEL, data.waiterLevel ?? 1));
     this._chefSpeedLevel = Math.max(1, Math.min(MAX_CHEF_SPEED_LEVEL, data.chefSpeedLevel ?? 1));
     this._chefTrayLevel = Math.max(1, Math.min(MAX_CHEF_TRAY_LEVEL, data.chefTrayLevel ?? 1));
+    this._sousChefLevel = Math.max(
+      0,
+      Math.min(MAX_SOUS_CHEF_LEVEL, data.sousChefLevel ?? ((data.sousChefCount ?? 0) > 0 ? 1 : 0)),
+    );
     for (let i = 0; i < Math.min(MAX_WAITERS, data.waiterCount ?? 0); i += 1) {
       this.spawnWaiter();
     }
-    if ((data.sousChefCount ?? 0) > 0) {
+    if (this._sousChefLevel > 0) {
       this.spawnSousChef();
     }
     this.eventBus.emit('staff:changed', undefined);
@@ -363,7 +485,7 @@ export class StaffService implements IStaffService {
     if (sous.state === SousChefState.Idle) {
       sous.scanCooldown -= deltaSeconds;
       if (sous.scanCooldown <= 0) {
-        sous.scanCooldown = 0.45;
+        sous.scanCooldown = this._sousChefLevel >= 2 ? 0.22 : 0.45;
         this.tryAssignSousChefTask(sous);
       }
       return;

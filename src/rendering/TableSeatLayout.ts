@@ -173,10 +173,10 @@ export class TableSeatLayout {
 
   public static getBubbleOffsetX(facing: FacingDirection, seatIndex: 0 | 1, slot?: LinkedChairSlot): number {
     if (slot) {
-      return (slot.isBackView ? 12 : -12) * slot.peekDir;
+      return (slot.isBackView ? 15 : -15) * slot.peekDir;
     }
     const flipX = this.getFlipX(facing);
-    return (seatIndex === 0 ? -13 : 13) * flipX;
+    return (seatIndex === 0 ? -15 : 15) * flipX;
   }
 
   /**

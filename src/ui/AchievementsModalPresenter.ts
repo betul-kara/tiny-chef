@@ -100,6 +100,10 @@ export class AchievementsModalPresenter {
       </div>
     `;
 
+    const rewardLabel =
+      definition.cashReward > 0
+        ? `+$${definition.cashReward} +${definition.gemReward}💎`
+        : `+${definition.gemReward} 💎`;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ach-claim-btn';
@@ -107,10 +111,10 @@ export class AchievementsModalPresenter {
       btn.textContent = `✅ ${this.i18n.t('ach.claimed')}`;
       btn.disabled = true;
     } else if (isCompleted) {
-      btn.textContent = `${this.i18n.t('hud.claim')} +$${definition.cashReward} +${definition.gemReward}💎`;
+      btn.textContent = `${this.i18n.t('hud.claim')} ${rewardLabel}`;
       btn.addEventListener('click', () => this.achievements.claim(definition.id));
     } else {
-      btn.textContent = `+$${definition.cashReward} +${definition.gemReward}💎`;
+      btn.textContent = rewardLabel;
       btn.disabled = true;
     }
 

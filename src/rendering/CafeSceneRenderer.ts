@@ -165,7 +165,8 @@ export class CafeSceneRenderer {
     const cx = anchor.x;
     const cy = anchor.y - 18 * scale + bob;
 
-    const label = `📐 ${next.size}x${next.size} · $${next.cashCost}`;
+    const sizeLabel = next.isPatio ? `${next.size}x${next.size} ${this.i18n.t('hud.patioTag')}` : `${next.size}x${next.size}`;
+    const label = `📐 ${sizeLabel} · $${next.cashCost}`;
     this.ctx.save();
     const fontPx = Math.max(11, Math.round(12 * scale));
     this.ctx.font = `800 ${fontPx}px system-ui, sans-serif`;
@@ -397,7 +398,7 @@ export class CafeSceneRenderer {
     for (const item of this.gridMap.getAllFurniture()) {
       const def = this.furnitureRepo.getById(item.definitionId);
       if (def?.walkable && item.category !== FurnitureCategory.Chair) continue;
-      if (item.instanceId === this.buildService.movingInstanceId) continue;
+      if (this.buildService.isPartOfMovingGroup(item.instanceId)) continue;
 
       const baseDepth = item.position.col + item.position.row;
       queue.push({
@@ -471,10 +472,24 @@ export class CafeSceneRenderer {
     if (!this.buildService.isBuildMode || !this.hoveredTile) return;
     if (!this.gridMap.isInsideBounds(this.hoveredTile)) return;
 
-    const movingItem = this.buildService.movingInstanceId
-      ? this.gridMap.getFurnitureById(this.buildService.movingInstanceId)
-      : undefined;
-    const defId = this.buildService.selectedCatalogId ?? movingItem?.definitionId;
+    if (this.buildService.movingInstanceId) {
+      const group = [...this.buildService.getMovingGroupPreview(this.hoveredTile)];
+      group.sort((a, b) => a.position.col + a.position.row - (b.position.col + b.position.row));
+      for (const entry of group) {
+        const ghostEntry: PlacedFurniture = {
+          instanceId: '__ghost__',
+          definitionId: entry.item.definitionId,
+          category: entry.item.category,
+          position: entry.position,
+          facing: entry.facing,
+          colorVariant: entry.item.colorVariant,
+        };
+        this.furnitureRenderer.renderFurniture(this.ctx, ghostEntry, this.elapsedSec, true);
+      }
+      return;
+    }
+
+    const defId = this.buildService.selectedCatalogId;
     if (!defId) return;
 
     const def = this.furnitureRepo.getById(defId);
@@ -486,7 +501,7 @@ export class CafeSceneRenderer {
       category: def.category,
       position: this.hoveredTile,
       facing: this.buildService.previewFacing,
-      colorVariant: this.buildService.selectedColorVariant ?? movingItem?.colorVariant,
+      colorVariant: this.buildService.selectedColorVariant ?? undefined,
     };
     this.furnitureRenderer.renderFurniture(this.ctx, ghostItem, this.elapsedSec, true);
   }

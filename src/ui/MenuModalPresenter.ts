@@ -3,7 +3,7 @@ import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRecipeMasteryService } from '../core/interfaces/IFeatureServices';
 import { IFurnitureRepository, IRecipeRepository } from '../core/interfaces/IRepositories';
-import { IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
+import { IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 import { DishIconRenderer } from '../rendering/DishIconRenderer';
@@ -41,6 +41,7 @@ export class MenuModalPresenter {
   private readonly mastery: IRecipeMasteryService;
   private readonly economy: IEconomyService;
   private readonly chefActor: IChefActorService;
+  private readonly buildService: IBuildService;
   private readonly platform: IPlatformService;
   private readonly i18n: ILocalizationService;
   private readonly eventBus: IEventBus;
@@ -53,6 +54,7 @@ export class MenuModalPresenter {
     mastery: IRecipeMasteryService,
     economy: IEconomyService,
     chefActor: IChefActorService,
+    buildService: IBuildService,
     platform: IPlatformService,
     i18n: ILocalizationService,
     eventBus: IEventBus,
@@ -64,6 +66,7 @@ export class MenuModalPresenter {
     this.mastery = mastery;
     this.economy = economy;
     this.chefActor = chefActor;
+    this.buildService = buildService;
     this.platform = platform;
     this.i18n = i18n;
     this.eventBus = eventBus;
@@ -182,7 +185,7 @@ export class MenuModalPresenter {
     cta.className = 'menu-cta-btn';
 
     if (!hasStation) {
-      const cost = stationDef?.cost ?? 65;
+      const cost = this.buildService.getDynamicPurchaseCost(recipe.station) || (stationDef?.cost ?? 65);
       cta.classList.add('is-buy');
       cta.textContent = `🛠️ ${this.i18n.t('menu.buyStation', {
         station: this.i18n.t(STATION_NAME_KEYS[recipe.station]),
@@ -193,7 +196,7 @@ export class MenuModalPresenter {
         this.eventBus.emit('ui:openBuildCategory', { tab: 'kitchen', preselectId: recipe.station });
       });
     } else if (!canCounterAccept && stock === 0) {
-      const ctrCost = this.furnitureRepo.getById('counter')?.cost ?? 45;
+      const ctrCost = this.buildService.getDynamicPurchaseCost('counter') || (this.furnitureRepo.getById('counter')?.cost ?? 45);
       cta.classList.add('is-buy');
       cta.textContent = `🍽️ ${this.i18n.t('menu.buyCounter', { cost: ctrCost })}`;
       cta.addEventListener('click', () => {

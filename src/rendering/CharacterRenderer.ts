@@ -10,7 +10,6 @@ import { WaiterEntity } from '../entities/WaiterEntity';
 import { CharacterRigRenderer } from './CharacterRigRenderer';
 import { ChefAvatarRenderer } from './ChefAvatarRenderer';
 import { DishIconRenderer } from './DishIconRenderer';
-import { IsoDrawHelpers } from './IsoDrawHelpers';
 
 /**
  * Renders proportioned articulated 2D cartoon characters (~66px tall):
@@ -125,7 +124,8 @@ export class CharacterRenderer {
     }
 
     if (customer.state === CustomerState.WaitingForFood) {
-      this.drawOrderBubble(ctx, bubbleOffsetX, customer.isVip ? -92 : -84, customer);
+      const baseBubbleY = customer.isVip ? -90 : seatFacing?.isBackView ? -88 : -80;
+      this.drawOrderBubble(ctx, bubbleOffsetX, baseBubbleY, customer);
     } else if (isEating) {
       const heartBob = Math.sin(timeSec * 6) * 3;
       ctx.font = '15px system-ui, sans-serif';
@@ -289,26 +289,42 @@ export class CharacterRenderer {
 
   private drawOrderBubble(ctx: CanvasRenderingContext2D, x: number, y: number, customer: CustomerEntity): void {
     const hasMatchInHand = this.chefActor.hasCarriedRecipe(customer.desiredRecipeId);
+
+    // Soft ambient shadow matching storybook props
+    ctx.save();
+    ctx.fillStyle = 'rgba(74, 46, 27, 0.16)';
+    ctx.beginPath();
+    ctx.roundRect(x - 23, y - 15.5, 46, 36, 13);
+    ctx.fill();
+    ctx.restore();
+
     if (hasMatchInHand) {
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(x - 25, y - 20, 50, 40, 15);
-      ctx.strokeStyle = 'rgba(34, 197, 94, 0.38)';
-      ctx.lineWidth = 4;
+      ctx.roundRect(x - 25.5, y - 20.5, 51, 41, 15);
+      ctx.strokeStyle = 'rgba(34, 197, 94, 0.42)';
+      ctx.lineWidth = 3.5;
       ctx.stroke();
       ctx.restore();
     }
 
-    IsoDrawHelpers.drawRoundedPill(
-      ctx,
-      x,
-      y,
-      46,
-      36,
-      13,
-      hasMatchInHand ? '#f0fdf4' : '#ffffff',
-      hasMatchInHand ? '#16a34a' : '#3a2a22',
-    );
+    ctx.save();
+    ctx.fillStyle = hasMatchInHand ? '#f0fdf4' : '#fffaf0';
+    ctx.strokeStyle = hasMatchInHand ? '#16a34a' : '#c49a6c';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(x - 23, y - 18, 46, 36, 13);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle warm top inner gloss
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x - 21, y - 16.5, 42, 33, 11.5);
+    ctx.stroke();
+    ctx.restore();
+
     DishIconRenderer.drawDish(ctx, customer.desiredRecipeId, x, y - 4, 0.9);
 
     if (customer.isTutorialGuest) {
@@ -321,12 +337,16 @@ export class CharacterRenderer {
 
     const barW = 28;
     const barX = x - barW * 0.5;
-    const barY = y + 10;
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(barX, barY, barW, 4);
+    const barY = y + 9.5;
+    ctx.fillStyle = '#ede0ce';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, 4.2, 2.1);
+    ctx.fill();
 
     const ratio = customer.patienceRatio;
     ctx.fillStyle = ratio > 0.5 ? '#22c55e' : ratio > 0.25 ? '#f59e0b' : '#ef4444';
-    ctx.fillRect(barX, barY, barW * ratio, 4);
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(3, barW * ratio), 4.2, 2.1);
+    ctx.fill();
   }
 }

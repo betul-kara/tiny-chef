@@ -110,9 +110,10 @@ export class RetentionModalPresenter {
       if (idx < activeIndex) card.classList.add('is-done');
       if (idx === activeIndex && this.retention.canClaimDaily()) card.classList.add('is-today');
 
+      const cashLine = tier.cash > 0 ? `<span>💵 $${tier.cash}</span>` : '';
       card.innerHTML = `
         <strong>${this.i18n.t('daily.day', { day: tier.day })}</strong>
-        <span>💵 $${tier.cash}</span>
+        ${cashLine}
         <span>💎 ${tier.gems}</span>
       `;
       this.dailyGridEl.appendChild(card);

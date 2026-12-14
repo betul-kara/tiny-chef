@@ -135,7 +135,7 @@ export class GameBootstrap {
       i18n,
     );
     const reputation = new CafeReputationService(gridMap, furnitureRepo, cooking, wallDecor, eventBus);
-    const missions = new MissionService(missionRepo, economy, cooking, eventBus, audio, i18n);
+    const missions = new MissionService(missionRepo, economy, cooking, reputation, expansion, eventBus, audio, i18n);
     const customers = new CustomerService(
       gridMap,
       pathfinder,
@@ -366,6 +366,7 @@ export class GameBootstrap {
       mastery,
       economy,
       chefActor,
+      buildService,
       platform,
       i18n,
       eventBus,

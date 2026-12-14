@@ -105,9 +105,11 @@ export interface AvatarLoadout {
 
 export interface RoomExpansionTier {
   readonly tier: number;
+  readonly id?: string;
   readonly size: number;
   readonly cashCost: number;
   readonly requiredLevel: number;
+  readonly isPatio?: boolean;
 }
 
 export interface PlacedFurniture {

@@ -105,23 +105,31 @@ export interface IChefUpgradeProvider {
 
 export interface IStaffService extends IUpdatable, IChefUpgradeProvider {
   readonly waiterLevel: number;
+  readonly sousChefLevel: number;
   readonly maxChefSpeedLevel: number;
   readonly maxChefTrayLevel: number;
   readonly maxWaiterLevel: number;
+  readonly maxSousChefLevel: number;
   readonly hasSousChef: boolean;
   getWaiters(): readonly WaiterEntity[];
   getSousChef(): SousChefEntity | undefined;
   getCount(type: StaffType): number;
   getHireCost(type: StaffType): number;
+  getHireReqLevel(type: StaffType): number;
   getSousChefCost(): number;
+  getSousChefReqLevel(): number;
   getUpgradeCost(): number;
+  getWaiterSpeedReqLevel(): number;
   getChefSpeedUpgradeCost(): number;
+  getChefSpeedReqLevel(): number;
   getChefTrayUpgradeCost(): number;
+  getChefTrayReqLevel(): number;
   canHireMore(type: StaffType): boolean;
   canAffordFirstWaiter(): boolean;
   hasAffordableUpgradeOrHire(): boolean;
   hireStaff(type: StaffType): boolean;
   hireSousChef(): boolean;
+  upgradeSousChef(): boolean;
   upgradeStaff(): boolean;
   upgradeChefSpeed(): boolean;
   upgradeChefTray(): boolean;
@@ -137,6 +145,7 @@ export interface StaffSaveData {
   chefSpeedLevel?: number;
   chefTrayLevel?: number;
   sousChefCount?: number;
+  sousChefLevel?: number;
 }
 
 export interface GameSaveSnapshot {

@@ -67,10 +67,15 @@ export class AchievementService implements IAchievementService {
     this.platform.happytime();
 
     this.eventBus.emit('ui:toast', {
-      message: this.i18n.t('toast.achievementClaimed', {
-        cash: snap.definition.cashReward,
-        gems: snap.definition.gemReward,
-      }),
+      message:
+        snap.definition.cashReward > 0
+          ? this.i18n.t('toast.achievementClaimed', {
+              cash: snap.definition.cashReward,
+              gems: snap.definition.gemReward,
+            })
+          : this.i18n.t('toast.achievementClaimedGems', {
+              gems: snap.definition.gemReward,
+            }),
       tone: 'success',
     });
     this.eventBus.emit('achievements:updated', undefined);

@@ -1,4 +1,6 @@
+import { ICafeReputationService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
+import { IExpansionService } from '../core/interfaces/IFeatureServices';
 import { IMissionRepository } from '../core/interfaces/IRepositories';
 import {
   IAudioService,
@@ -18,6 +20,8 @@ export class MissionService implements IMissionService {
   private readonly missionRepo: IMissionRepository;
   private readonly economy: IEconomyService;
   private readonly cooking: ICookingService;
+  private readonly reputation: ICafeReputationService;
+  private readonly expansion: IExpansionService;
   private readonly eventBus: IEventBus;
   private readonly audio: IAudioService;
   private readonly i18n: ILocalizationService;
@@ -26,6 +30,8 @@ export class MissionService implements IMissionService {
     missionRepo: IMissionRepository,
     economy: IEconomyService,
     cooking: ICookingService,
+    reputation: ICafeReputationService,
+    expansion: IExpansionService,
     eventBus: IEventBus,
     audio: IAudioService,
     i18n: ILocalizationService,
@@ -33,10 +39,14 @@ export class MissionService implements IMissionService {
     this.missionRepo = missionRepo;
     this.economy = economy;
     this.cooking = cooking;
+    this.reputation = reputation;
+    this.expansion = expansion;
     this.eventBus = eventBus;
     this.audio = audio;
     this.i18n = i18n;
     this.counters.set(MissionMetric.BranchesUnlocked, 1);
+    this.counters.set(MissionMetric.RoomExpansionTier, this.expansion.currentTier);
+    this.counters.set(MissionMetric.StarRating, this.reputation.starTier);
     this.subscribeToGameEvents();
   }
 
@@ -96,6 +106,14 @@ export class MissionService implements IMissionService {
       MissionMetric.BranchesUnlocked,
       Math.max(1, this.getMetricValue(MissionMetric.BranchesUnlocked)),
     );
+    this.counters.set(
+      MissionMetric.RoomExpansionTier,
+      Math.max(this.expansion.currentTier, this.getMetricValue(MissionMetric.RoomExpansionTier)),
+    );
+    this.counters.set(
+      MissionMetric.StarRating,
+      Math.max(this.reputation.starTier, this.getMetricValue(MissionMetric.StarRating)),
+    );
     this.eventBus.emit('mission:updated', undefined);
   }
 
@@ -108,29 +126,32 @@ export class MissionService implements IMissionService {
     this.eventBus.on('build:itemPlaced', ({ isNewPurchase }) => {
       if (isNewPurchase) this.increment(MissionMetric.ItemsPlaced, 1);
     });
-    this.eventBus.on('staff:hired', () => this.increment(MissionMetric.WaitersHired, 1));
-    this.eventBus.on('staff:sousChefHired', () => this.increment(MissionMetric.SousChefHired, 1));
+    this.eventBus.on('staff:hired', ({ count }) => {
+      this.raiseHighWaterMark(MissionMetric.WaitersHired, count);
+    });
+    this.eventBus.on('staff:sousChefHired', () => this.raiseHighWaterMark(MissionMetric.SousChefHired, 1));
+    this.eventBus.on('room:expanded', ({ tier }) => {
+      this.raiseHighWaterMark(MissionMetric.RoomExpansionTier, tier);
+    });
+    this.eventBus.on('reputation:changed', () => {
+      this.raiseHighWaterMark(MissionMetric.StarRating, this.reputation.starTier);
+    });
     this.eventBus.on('branch:unlocked', ({ unlockedCount }) => {
-      if (unlockedCount > this.getMetricValue(MissionMetric.BranchesUnlocked)) {
-        const wasDone = this.getActiveMission()?.isCompleted ?? false;
-        this.counters.set(MissionMetric.BranchesUnlocked, unlockedCount);
-        this.eventBus.emit('mission:updated', undefined);
-        if (!wasDone && this.getActiveMission()?.isCompleted) {
-          this.notifyMissionReady();
-        }
-      }
+      this.raiseHighWaterMark(MissionMetric.BranchesUnlocked, unlockedCount);
     });
     this.eventBus.on('counter:assigned', () => {
-      const variety = this.cooking.getAssignedRecipeIds().length;
-      if (variety > this.getMetricValue(MissionMetric.MenuVariety)) {
-        const wasDone = this.getActiveMission()?.isCompleted ?? false;
-        this.counters.set(MissionMetric.MenuVariety, variety);
-        this.eventBus.emit('mission:updated', undefined);
-        if (!wasDone && this.getActiveMission()?.isCompleted) {
-          this.notifyMissionReady();
-        }
-      }
+      this.raiseHighWaterMark(MissionMetric.MenuVariety, this.cooking.getAssignedRecipeIds().length);
     });
+  }
+
+  private raiseHighWaterMark(metric: MissionMetric, candidateValue: number): void {
+    if (candidateValue <= this.getMetricValue(metric)) return;
+    const wasDone = this.getActiveMission()?.isCompleted ?? false;
+    this.counters.set(metric, candidateValue);
+    this.eventBus.emit('mission:updated', undefined);
+    if (!wasDone && this.getActiveMission()?.isCompleted) {
+      this.notifyMissionReady();
+    }
   }
 
   private increment(metric: MissionMetric, delta: number): void {

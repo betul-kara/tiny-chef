@@ -1,6 +1,6 @@
 import { FacingDirection, LocaleCode } from '../types/GameEnums';
 import { GridPoint, ScreenPoint } from '../types/GridPoint';
-import { MissionSnapshot } from '../types/DomainModels';
+import { MissionSnapshot, PlacedFurniture } from '../types/DomainModels';
 
 export interface IUpdatable {
   update(deltaSeconds: number): void;
@@ -69,6 +69,12 @@ export interface MissionSaveData {
   counters: Record<string, number>;
 }
 
+export interface MovingGroupPreviewItem {
+  readonly item: PlacedFurniture;
+  readonly position: GridPoint;
+  readonly facing: FacingDirection;
+}
+
 export interface IBuildService {
   readonly isBuildMode: boolean;
   readonly selectedCatalogId: string | null;
@@ -81,12 +87,15 @@ export interface IBuildService {
   selectCatalogItem(definitionId: string): void;
   selectColorVariant(definitionId: string, variantId: string): void;
   startMovingItem(instanceId: string): void;
+  isPartOfMovingGroup(instanceId: string): boolean;
+  getMovingGroupPreview(targetTile: GridPoint): readonly MovingGroupPreviewItem[];
   rotatePreview(): void;
   updateHoverTile(tile: GridPoint | null): void;
   cancelSelection(): void;
   canPlaceAt(tile: GridPoint): { valid: boolean; reasonKey?: string };
   tryPlaceAt(tile: GridPoint): boolean;
   getInventoryCount(definitionId: string): number;
+  getDynamicPurchaseCost(definitionId: string): number;
   getSellRefund(instanceId: string): { cash: number; gems: number };
   canRemoveMovingItem(): { allowed: boolean; reasonKey?: string };
   storeMovingItem(): boolean;
