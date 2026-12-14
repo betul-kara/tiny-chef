@@ -37,10 +37,11 @@ export const ECONOMY_CONFIG = {
     dailyRewardType: 'diamonds_primary' as const,
   },
   dynamicPricing: {
-    servingCounter: { base: 45, step: 35, maxCost: 480 },
-    diningTable: { base: 40, step: 25, maxCost: 420 },
+    servingCounter: { base: 35, step: 10, maxCost: 115 },
+    diningTable: { base: 40, step: 15, maxCost: 220 },
     kitchenMachine: { growth: 1.5, maxMultiplier: 6 },
   },
+  levelXpThresholds: [0, 100, 180, 300, 440, 620, 840, 1100, 1400, 1750, 2150] as readonly number[],
   dishPrices: {
     espresso: 12,
     croissant: 16,
@@ -91,6 +92,12 @@ export const ECONOMY_CONFIG = {
     { tier: 4, id: 'patio', size: 14, cost: 6000, reqLevel: 10, isPatio: true },
   ] as readonly ExpansionConfigEntry[],
 } as const;
+
+export function computeXpForNextLevel(level: number): number {
+  const thresholds = ECONOMY_CONFIG.levelXpThresholds;
+  if (level < thresholds.length) return thresholds[level];
+  return Math.round(thresholds[thresholds.length - 1] + (level - (thresholds.length - 1)) * 450);
+}
 
 export function computeBatchCookCost(sellPrice: number, portions: number): number {
   return Math.max(1, Math.round(sellPrice * portions * ECONOMY_CONFIG.economyRules.batchCookCostRatio));

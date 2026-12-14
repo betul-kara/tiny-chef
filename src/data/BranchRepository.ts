@@ -17,7 +17,6 @@ const BRANCHES: readonly BranchDefinition[] = [
     defaultDoorId: 'door_classic_walnut',
     starterFurniture: [
       { instanceId: 'espresso_1', definitionId: 'espresso_machine', category: FurnitureCategory.Stove, col: 1, row: 0, facing: FacingDirection.West },
-      { instanceId: 'oven_1', definitionId: 'bakery_oven', category: FurnitureCategory.Stove, col: 2, row: 0, facing: FacingDirection.West },
       { instanceId: 'counter_1', definitionId: 'counter', category: FurnitureCategory.Counter, col: 3, row: 0, facing: FacingDirection.West },
       { instanceId: 'table_1', definitionId: 'table', category: FurnitureCategory.Table, col: 2, row: 3, facing: FacingDirection.West },
       { instanceId: 'chair_1', definitionId: 'dining_chair', category: FurnitureCategory.Chair, col: 2, row: 2, facing: FacingDirection.West },

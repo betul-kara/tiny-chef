@@ -30,7 +30,7 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 10,
     sellPrice: 16,
     xpReward: 9,
-    unlockLevel: 1,
+    unlockLevel: 2,
   },
   {
     id: 'cupcake',
@@ -44,7 +44,7 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 12,
     sellPrice: 22,
     xpReward: 12,
-    unlockLevel: 2,
+    unlockLevel: 3,
   },
   {
     id: 'burger',
@@ -58,10 +58,10 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 18,
     sellPrice: 30,
     xpReward: 16,
-    unlockLevel: 3,
+    unlockLevel: 4,
   },
 
-  // Single-Cafe 10-Recipe Progressive Menu (Levels 1 -> 9)
+  // Single-Cafe 10-Recipe Progressive Menu (Levels 1 -> 10, 1 dish per level)
   {
     id: 'pasta',
     nameKey: 'recipe.pasta',
@@ -74,7 +74,7 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 22,
     sellPrice: 38,
     xpReward: 19,
-    unlockLevel: 4,
+    unlockLevel: 5,
   },
   {
     id: 'pizza',
@@ -88,7 +88,7 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 28,
     sellPrice: 48,
     xpReward: 23,
-    unlockLevel: 5,
+    unlockLevel: 6,
   },
   {
     id: 'matcha',
@@ -102,7 +102,7 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 30,
     sellPrice: 58,
     xpReward: 25,
-    unlockLevel: 6,
+    unlockLevel: 7,
   },
   {
     id: 'sushi',
@@ -116,7 +116,7 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 42,
     sellPrice: 72,
     xpReward: 30,
-    unlockLevel: 7,
+    unlockLevel: 8,
   },
   {
     id: 'souffle',
@@ -130,7 +130,7 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 52,
     sellPrice: 88,
     xpReward: 36,
-    unlockLevel: 8,
+    unlockLevel: 9,
   },
   {
     id: 'steak',
@@ -144,7 +144,7 @@ const RAW_RECIPES: readonly RecipeDefinition[] = [
     cookCost: 66,
     sellPrice: 105,
     xpReward: 42,
-    unlockLevel: 9,
+    unlockLevel: 10,
   },
 ];
 

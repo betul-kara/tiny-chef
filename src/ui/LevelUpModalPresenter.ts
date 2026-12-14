@@ -16,7 +16,6 @@ const LEVEL_FEATURE_UNLOCKS: Readonly<Record<number, readonly FeatureChipSpec[]>
   2: [
     { icon: '🛠️', labelKey: 'levelup.featBuild' },
     { icon: '🔥', labelKey: 'levelup.featRush' },
-    { icon: '🎩', labelKey: 'levelup.featStyle' },
     { icon: '🏆', labelKey: 'levelup.featTrophies' },
   ],
   3: [{ icon: '🎁', labelKey: 'levelup.featDaily' }],

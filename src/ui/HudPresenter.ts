@@ -356,7 +356,8 @@ export class HudPresenter implements IUpdatable {
     this.staffOpenBtn.hidden = !this.featureUnlocks.isUnlocked('staff');
     this.achievementsOpenBtn.hidden = !this.featureUnlocks.isUnlocked('achievements');
     this.rushCardEl.hidden = !this.featureUnlocks.isUnlocked('rushHour');
-    this.avatarOpenBtn.hidden = !this.featureUnlocks.isUnlocked('avatar');
+    // Temporarily parked until painterly Wardrobe assets are added
+    this.avatarOpenBtn.hidden = true;
     this.dailyOpenBtn.hidden = !this.featureUnlocks.isUnlocked('daily');
 
     const boostersUnlocked = this.featureUnlocks.isUnlocked('boosters');

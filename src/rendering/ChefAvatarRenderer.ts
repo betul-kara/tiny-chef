@@ -72,30 +72,8 @@ export class ChefAvatarRenderer {
         walkPhase: anim?.walkPhase ?? 0,
         flipX,
         drawShadow: showShadow,
-        targetHeight: 68,
+        targetHeight: 72,
       });
-
-      // Apply subtle apron color glaze over jacket torso if non-white outfit selected
-      if (
-        effectiveApronColor.toLowerCase() !== '#ffffff' &&
-        effectiveApronColor.toLowerCase() !== '#fffaf0'
-      ) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.globalAlpha = 0.42;
-        ctx.fillStyle = effectiveApronColor;
-        ctx.beginPath();
-        ctx.roundRect(-10, -40, 20, 21, 7);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // Draw chosen Wardrobe hat cleanly on bare-headed hand-painted Chef crown (mirrored with chef facing!)
-      ctx.save();
-      ctx.translate(0, -17.5);
-      ctx.scale(desiredScreenX === 1 ? -0.82 : 0.82, 0.82);
-      this.drawHat(ctx, hat?.style ?? 'toque', effectiveHatColor);
-      ctx.restore();
 
       ctx.restore();
       return;

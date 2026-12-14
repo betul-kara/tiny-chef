@@ -46,7 +46,7 @@ const FURNITURE_CATALOG: readonly FurnitureDefinition[] = [
     nameKey: 'furniture.counter',
     roleKey: 'furniture.roleCounter',
     category: FurnitureCategory.Counter,
-    cost: 45,
+    cost: 35,
     walkable: false,
     icon: '🍽️',
     accentColor: '#5fa8d3',

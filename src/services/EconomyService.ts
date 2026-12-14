@@ -1,8 +1,6 @@
+import { computeXpForNextLevel } from '../data/EconomyConfig';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { EconomySaveData, IEconomyService } from '../core/interfaces/IServices';
-
-const BASE_XP_PER_LEVEL = 90;
-const XP_GROWTH_FACTOR = 1.55;
 
 export class EconomyService implements IEconomyService {
   private _cash = 35;
@@ -38,7 +36,7 @@ export class EconomyService implements IEconomyService {
   }
 
   public get xpForNextLevel(): number {
-    return Math.round(BASE_XP_PER_LEVEL * Math.pow(XP_GROWTH_FACTOR, this._level - 1));
+    return computeXpForNextLevel(this._level);
   }
 
   public canAfford(cashAmount: number, gemAmount = 0): boolean {

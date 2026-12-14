@@ -11,7 +11,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 1,
     cashReward: 20,
     gemReward: 1,
-    xpReward: 18,
+    xpReward: 12,
   },
   {
     id: 'serve_three',
@@ -20,7 +20,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 3,
     cashReward: 30,
     gemReward: 1,
-    xpReward: 28,
+    xpReward: 18,
   },
   {
     id: 'earn_cash',
@@ -29,7 +29,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 95,
     cashReward: 40,
     gemReward: 1,
-    xpReward: 35,
+    xpReward: 20,
   },
   {
     id: 'decorate_cafe',
@@ -38,7 +38,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 1,
     cashReward: 45,
     gemReward: 1,
-    xpReward: 42,
+    xpReward: 25,
   },
   {
     id: 'menu_two',
@@ -47,7 +47,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 2,
     cashReward: 60,
     gemReward: 2,
-    xpReward: 52,
+    xpReward: 35,
   },
   {
     id: 'hire_waiter',
@@ -56,7 +56,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 1,
     cashReward: 85,
     gemReward: 2,
-    xpReward: 65,
+    xpReward: 45,
   },
   {
     id: 'serve_fifteen',
@@ -65,7 +65,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 15,
     cashReward: 110,
     gemReward: 2,
-    xpReward: 100,
+    xpReward: 55,
   },
   {
     id: 'expand_8x8',
@@ -74,7 +74,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 1,
     cashReward: 140,
     gemReward: 3,
-    xpReward: 130,
+    xpReward: 65,
   },
   {
     id: 'menu_four',
@@ -83,7 +83,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 4,
     cashReward: 170,
     gemReward: 3,
-    xpReward: 165,
+    xpReward: 80,
   },
   {
     id: 'serve_forty',
@@ -92,7 +92,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 40,
     cashReward: 220,
     gemReward: 4,
-    xpReward: 210,
+    xpReward: 95,
   },
 
   // Missions 11-20: Lv 5 -> Lv 10+ Master Restaurateur progression
@@ -103,7 +103,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 4,
     cashReward: 250,
     gemReward: 4,
-    xpReward: 250,
+    xpReward: 110,
   },
   {
     id: 'expand_10x10',
@@ -112,7 +112,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 2,
     cashReward: 320,
     gemReward: 5,
-    xpReward: 310,
+    xpReward: 130,
   },
   {
     id: 'hire_second_waiter',
@@ -121,7 +121,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 2,
     cashReward: 360,
     gemReward: 5,
-    xpReward: 360,
+    xpReward: 140,
   },
   {
     id: 'menu_six',
@@ -130,7 +130,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 6,
     cashReward: 420,
     gemReward: 6,
-    xpReward: 420,
+    xpReward: 170,
   },
   {
     id: 'serve_eighty',
@@ -139,7 +139,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 80,
     cashReward: 480,
     gemReward: 6,
-    xpReward: 480,
+    xpReward: 190,
   },
   {
     id: 'hire_sous_chef',
@@ -148,7 +148,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 1,
     cashReward: 550,
     gemReward: 8,
-    xpReward: 540,
+    xpReward: 240,
   },
   {
     id: 'expand_12x12',
@@ -157,7 +157,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 3,
     cashReward: 680,
     gemReward: 8,
-    xpReward: 620,
+    xpReward: 280,
   },
   {
     id: 'reach_star_5',
@@ -166,7 +166,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 5,
     cashReward: 780,
     gemReward: 10,
-    xpReward: 700,
+    xpReward: 300,
   },
   {
     id: 'menu_all_ten',
@@ -175,7 +175,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 10,
     cashReward: 950,
     gemReward: 12,
-    xpReward: 820,
+    xpReward: 400,
   },
   {
     id: 'serve_two_hundred',
@@ -184,7 +184,7 @@ const MISSIONS: readonly MissionDefinition[] = [
     target: 200,
     cashReward: 1200,
     gemReward: 15,
-    xpReward: 1000,
+    xpReward: 480,
   },
 ];
 

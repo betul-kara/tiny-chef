@@ -150,7 +150,6 @@ export class GameStateCoordinator {
   private seedStarterCafe(): void {
     const starterItems: PlacedFurniture[] = [
       this.createItem('espresso_1', 'espresso_machine', FurnitureCategory.Stove, 1, 0, FacingDirection.West),
-      this.createItem('oven_1', 'bakery_oven', FurnitureCategory.Stove, 2, 0, FacingDirection.West),
       this.createItem('counter_1', 'counter', FurnitureCategory.Counter, 3, 0, FacingDirection.West),
       this.createItem('table_1', 'table', FurnitureCategory.Table, 1, 4, FacingDirection.West),
       this.createItem('chair_1', 'dining_chair', FurnitureCategory.Chair, 1, 3, FacingDirection.West),

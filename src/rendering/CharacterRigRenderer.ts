@@ -15,7 +15,7 @@ export interface RigAnimationState {
 
 const OUTLINE = '#5a3b26';
 const SPRITE_TARGET_HEIGHT = 68;
-const SEATED_SPRITE_HEIGHT = 62;
+const SEATED_SPRITE_HEIGHT = 60;
 
 /**
  * Natural horizontal facing (+1 = angled right, -1 = angled left) verified directly
