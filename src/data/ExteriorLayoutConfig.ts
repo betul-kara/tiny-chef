@@ -102,126 +102,119 @@ function isOutsideRoadCorridors(col: number, row: number): boolean {
   return !onTopRightRoad && !onTopLeftRoad;
 }
 
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 export function buildExteriorLayout(cols: number, rows: number): ExteriorSceneLayout {
-  const trMidCol = Math.max(5.2, cols * 0.42);
-  const trRightCol = Math.max(8.8, cols + 0.4);
-  const tlBotRow = Math.max(5.2, rows * 0.42);
+  const trBookshopCol = round2(cols * 0.4375);
+  const tlFloristRow = round2(rows * 0.2333);
+  const tlBakeryRow = round2(rows + 0.75);
+  const rightBakeryCol = round2(cols + 1.75);
 
   const shops: ShopPlacement[] = [
-    // Upper-Right across-street block (yolun üst sağ karşısı — büyütülmüş gerçek ölçekli binalar)
-    {
-      id: 'across_bakery_tr',
-      spriteId: 'ext_shop_bakery',
-      col: 1.4,
-      row: -6.65,
-      width: 268,
-      side: 'topRight',
-      entryCol: 1.4,
-      entryRow: -5.25,
-      hasVisitor: true,
-    },
-    {
-      id: 'across_florist_tr',
-      spriteId: 'ext_shop_florist',
-      col: trMidCol,
-      row: -6.65,
-      width: 276,
-      side: 'topRight',
-      entryCol: trMidCol,
-      entryRow: -5.25,
-      hasVisitor: false,
-    },
     {
       id: 'across_bookshop_tr',
       spriteId: 'ext_shop_bookshop',
-      col: trRightCol,
-      row: -6.65,
-      width: 268,
+      col: trBookshopCol,
+      row: -5.5,
+      width: 328,
       side: 'topRight',
-      entryCol: trRightCol,
-      entryRow: -5.25,
+      entryCol: trBookshopCol,
+      entryRow: -4.1,
       hasVisitor: false,
     },
-    // Upper-Left across-street block (yolun üst sol karşısı — büyütülmüş gerçek ölçekli binalar)
     {
       id: 'across_florist_tl',
       spriteId: 'ext_shop_florist',
       col: -6.65,
-      row: 1.4,
-      width: 266,
+      row: tlFloristRow,
+      width: 360,
       side: 'topLeft',
       entryCol: -5.25,
-      entryRow: 1.4,
+      entryRow: tlFloristRow,
       hasVisitor: true,
     },
     {
       id: 'across_bakery_tl',
       spriteId: 'ext_shop_bakery',
-      col: -6.65,
-      row: tlBotRow,
-      width: 268,
+      col: -6.75,
+      row: tlBakeryRow,
+      width: 360,
       side: 'topLeft',
-      entryCol: -5.25,
-      entryRow: tlBotRow,
+      entryCol: -5.35,
+      entryRow: tlBakeryRow,
+      hasVisitor: false,
+    },
+    {
+      id: 'shop_39',
+      spriteId: 'ext_shop_bakery',
+      col: rightBakeryCol,
+      row: -5.5,
+      width: 328,
+      side: 'topLeft',
+      entryCol: round2(rightBakeryCol + 1.4),
+      entryRow: -5.5,
       hasVisitor: false,
     },
   ];
 
   const rawTrees: ExteriorPointProp[] = [
-    // Far upper intersection park corner (safely behind sidewalks, never on road)
     { id: 'tree_1', kind: 'tree', col: -5.65, row: -5.75, scale: 1 },
-    // Left lawn across upper-left road (fixes old tree that sat inside the road!)
-    { id: 'tree_2', kind: 'tree', col: -5.95, row: rows + 1.55, scale: 1 },
-    // Front cafe lawns (outside sidewalk & completely clear of roads)
-    { id: 'tree_3', kind: 'tree', col: -0.35, row: rows + 3.75, scale: 1 },
-    { id: 'tree_4', kind: 'tree', col: Math.max(2.3, cols * 0.42), row: rows + 4.35, scale: 1 },
-    { id: 'tree_5', kind: 'tree', col: cols + 4.45, row: Math.max(2.2, rows * 0.36), scale: 1 },
-    // Right across-street park tree
-    { id: 'tree_6', kind: 'tree', col: Math.max(5.55, cols - 0.1), row: -5.95, scale: 1 },
+    { id: 'tree_3', kind: 'tree', col: 0, row: round2(rows + 4.5), scale: 1 },
+    { id: 'tree_4', kind: 'tree', col: round2(cols * 0.42), row: round2(rows + 4.35), scale: 1 },
+    { id: 'tree_5', kind: 'tree', col: round2(cols + 4.45), row: round2(rows * 0.3667), scale: 1 },
+    { id: 'tree_29', kind: 'tree', col: -7.5, row: -7.5, scale: 1 },
+    { id: 'tree_30', kind: 'tree', col: -8.25, row: -5.75, scale: 1 },
+    { id: 'tree_31', kind: 'tree', col: -9.75, row: -5.75, scale: 1 },
+    { id: 'tree_32', kind: 'tree', col: -5.75, row: -7, scale: 1 },
+    { id: 'tree_33', kind: 'tree', col: -5.75, row: -8, scale: 1 },
+    { id: 'tree_34', kind: 'tree', col: -5.75, row: -9, scale: 1 },
+    { id: 'tree_35', kind: 'tree', col: -7, row: -6.75, scale: 1 },
+    { id: 'tree_36', kind: 'tree', col: -6.5, row: -7.5, scale: 1 },
+    { id: 'tree_37', kind: 'tree', col: -7.75, row: -6.5, scale: 1 },
+    { id: 'tree_38', kind: 'tree', col: -7, row: -5.75, scale: 1 },
   ];
 
   const rawBushes: ExteriorPointProp[] = [
-    { id: 'bush_1', kind: 'flower_bush', col: -5.3, row: -4.9, color: '#f472b6', scale: 1 },
-    { id: 'bush_2', kind: 'flower_bush', col: 1.95, row: -5.05, color: '#fbbf24', scale: 1 },
-    { id: 'bush_3', kind: 'flower_bush', col: cols + 2.35, row: -5.0, color: '#fb7185', scale: 1 },
-    { id: 'bush_4', kind: 'flower_bush', col: -5.2, row: 2.35, color: '#f472b6', scale: 1 },
-    { id: 'bush_5', kind: 'flower_bush', col: -5.2, row: rows - 0.35, color: '#a855f7', scale: 1 },
-    { id: 'bush_6', kind: 'flower_bush', col: 1.2, row: rows + 3.15, color: '#f472b6', scale: 1 },
-    { id: 'bush_7', kind: 'flower_bush', col: cols + 3.1, row: rows + 2.2, color: '#fbbf24', scale: 1 },
-    { id: 'bush_8', kind: 'flower_bush', col: cols + 3.4, row: 0.4, color: '#fb7185', scale: 1 },
+    { id: 'bush_6', kind: 'flower_bush', col: round2(cols * 0.0938), row: round2(rows + 3), color: '#f472b6', scale: 1 },
+    { id: 'bush_7', kind: 'flower_bush', col: round2(cols + 3), row: round2(rows + 1.5), color: '#fbbf24', scale: 1 },
+    { id: 'bush_8', kind: 'flower_bush', col: round2(cols + 3.4), row: round2(rows * 0.0667), color: '#fb7185', scale: 1 },
   ];
 
-  const fountainPos = { col: cols + 3.8, row: rows + 3.6 };
+  const fountainPos = { col: round2(cols + 3.75), row: round2(rows + 3.75) };
 
   return {
     shops,
     trees: rawTrees.filter((t) => isOutsideRoadCorridors(t.col, t.row)),
     planterTrees: [
-      { id: 'ptree_1', kind: 'planter_tree', col: -0.75, row: rows + 2.1, scale: 1 },
-      { id: 'ptree_2', kind: 'planter_tree', col: cols + 2.1, row: 0.55, scale: 1 },
+      { id: 'ptree_1', kind: 'planter_tree', col: -0.75, row: round2(rows + 0.25), scale: 1 },
+      { id: 'ptree_2', kind: 'planter_tree', col: round2(cols * 0.9688), row: -1, scale: 1 },
     ],
     lamps: [
-      { id: 'lamp_1', kind: 'lamp', col: -4.55, row: -0.4, scale: 1 },
-      { id: 'lamp_2', kind: 'lamp', col: 1.85, row: -4.55, scale: 1 },
-      { id: 'lamp_3', kind: 'lamp', col: 0.45, row: rows + 2.25, scale: 1 },
-      { id: 'lamp_4', kind: 'lamp', col: cols + 2.25, row: rows * 0.52, scale: 1 },
+      { id: 'lamp_1', kind: 'lamp', col: -4.5, row: -1, scale: 1.2 },
+      { id: 'lamp_2', kind: 'lamp', col: 0, row: -4.5, scale: 1 },
+      { id: 'lamp_3', kind: 'lamp', col: -1, row: round2(rows + 2.25), scale: 1.2 },
+      { id: 'lamp_4', kind: 'lamp', col: round2(cols + 2.25), row: round2(rows * 0.52), scale: 1.2 },
+      { id: 'lamp_24', kind: 'lamp', col: -4.5, row: round2(rows * 0.5417), scale: 1.2 },
+      { id: 'lamp_25', kind: 'lamp', col: -4.5, row: round2(rows + 2.25), scale: 1.2 },
+      { id: 'lamp_27', kind: 'lamp', col: round2(cols + 2.25), row: -1.25, scale: 1.2 },
+      { id: 'lamp_28', kind: 'lamp', col: round2(cols * 0.8125), row: round2(rows + 2.25), scale: 1.2, flipX: false },
     ],
     flowerBushes: rawBushes.filter((b) => isOutsideRoadCorridors(b.col, b.row)),
     benches: [
-      { id: 'bench_1', col: Math.max(1.2, cols * 0.24), row: rows + 0.68, orientation: 'frontLeft', scale: 1 },
-      { id: 'bench_2', col: Math.min(cols - 0.9, cols * 0.72), row: rows + 0.68, orientation: 'frontLeft', scale: 1 },
-      { id: 'bench_3', col: cols + 0.68, row: Math.min(rows - 0.9, rows * 0.72), orientation: 'frontRight', scale: 1 },
+      { id: 'bench_1', col: round2(cols * 0.24), row: round2(rows + 0.68), orientation: 'frontLeft', scale: 1 },
+      { id: 'bench_2', col: round2(cols * 0.72), row: round2(rows + 0.68), orientation: 'frontLeft', scale: 1 },
+      { id: 'bench_3', col: round2(cols + 0.5), row: round2(rows * 0.8125), orientation: 'frontRight', scale: 1 },
+      { id: 'bench_26', col: round2(cols + 0.75), row: round2(rows * 0.3438), orientation: 'frontRight', scale: 1 },
     ],
     flowerBoxes: [
-      { id: 'fbox_1', kind: 'flower_box', col: cols + 0.62, row: rows * 0.22, color: '#f472b6', scale: 1 },
-      { id: 'fbox_2', kind: 'flower_box', col: cols + 0.62, row: rows * 0.44, color: '#fbbf24', scale: 1 },
+      { id: 'fbox_1', kind: 'flower_box', col: round2(cols * 0.4688), row: round2(rows + 0.75), color: '#f472b6', scale: 1, flipX: true },
+      { id: 'fbox_2', kind: 'flower_box', col: round2(cols + 0.5), row: round2(rows * 0.6563), color: '#fbbf24', scale: 1 },
     ],
     fountainPos,
-    fountains: [{ id: 'fountain_1', kind: 'fountain', col: fountainPos.col, row: fountainPos.row, scale: 1 }],
+    fountains: [{ id: 'fountain_1', kind: 'fountain', col: fountainPos.col, row: fountainPos.row, scale: 2 }],
     walkways: [],
-    crosswalks: [
-      { id: 'crosswalk_tr_1', col: -1.5, row: -2.9, axis: 'topRightRoad', span: 1.9 },
-      { id: 'crosswalk_tl_1', col: -2.9, row: -1.5, axis: 'topLeftRoad', span: 1.9 },
-    ],
+    crosswalks: [],
   };
 }
