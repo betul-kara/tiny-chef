@@ -2,6 +2,11 @@ import { UnlockableFeatureId } from '../types/DomainModels';
 import { GridPoint, WorldPosition } from '../types/GridPoint';
 import { IUpdatable } from './IServices';
 
+export interface ChefActorFacing {
+  readonly screenX: 1 | -1;
+  readonly isBackView: boolean;
+}
+
 export interface ClickRippleState {
   readonly col: number;
   readonly row: number;
@@ -64,6 +69,7 @@ export interface CarriedPlate {
 
 export interface IChefActorService extends IUpdatable {
   readonly position: WorldPosition;
+  readonly facing: ChefActorFacing;
   readonly isMoving: boolean;
   readonly isCleaning: boolean;
   readonly cleaningProgress: number;

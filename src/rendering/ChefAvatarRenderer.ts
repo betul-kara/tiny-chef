@@ -7,6 +7,7 @@ export interface ChefAnimOptions {
   readonly isMoving?: boolean;
   readonly carryingTray?: boolean;
   readonly walkPhase?: number;
+  readonly facing?: { readonly screenX: 1 | -1; readonly isBackView: boolean };
 }
 
 const HEAD_SHIFT_Y = -20;
@@ -41,9 +42,27 @@ export class ChefAvatarRenderer {
     const effectiveHatColor = loadout.hatColor ?? hat?.color ?? '#ffffff';
     const effectiveApronColor = loadout.apronColor ?? apron?.color ?? '#ffffff';
 
-    const baseId = loadout.gender === 'female' ? 'char_chef_female' : 'char_chef_male';
-    const baseSprite = this.spriteLoader?.getCharacterSprite(baseId);
+    const isBack = Boolean(anim?.facing?.isBackView);
+    const desiredScreenX: 1 | -1 = anim?.facing?.screenX ?? -1;
+    const baseId =
+      loadout.gender === 'female'
+        ? isBack
+          ? 'char_chef_female_back'
+          : 'char_chef_female'
+        : isBack
+          ? 'char_chef_male_back'
+          : 'char_chef_male';
+    const baseSprite =
+      this.spriteLoader?.getCharacterSprite(baseId) ??
+      this.spriteLoader?.getCharacterSprite(loadout.gender === 'female' ? 'char_chef_female' : 'char_chef_male');
     if (baseSprite) {
+      const resolvedId = this.spriteLoader?.getCharacterSprite(baseId)
+        ? baseId
+        : loadout.gender === 'female'
+          ? 'char_chef_female'
+          : 'char_chef_male';
+      const flipX = CharacterRigRenderer.shouldFlipSprite(resolvedId, desiredScreenX);
+
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(scale, scale);
@@ -51,6 +70,7 @@ export class ChefAvatarRenderer {
       CharacterRigRenderer.drawSpriteCharacter(ctx, baseSprite, {
         isMoving: anim?.isMoving ?? false,
         walkPhase: anim?.walkPhase ?? 0,
+        flipX,
         drawShadow: showShadow,
         targetHeight: 68,
       });
@@ -70,10 +90,10 @@ export class ChefAvatarRenderer {
         ctx.restore();
       }
 
-      // Draw chosen Wardrobe hat cleanly on bare-headed hand-painted Chef crown
+      // Draw chosen Wardrobe hat cleanly on bare-headed hand-painted Chef crown (mirrored with chef facing!)
       ctx.save();
       ctx.translate(0, -17.5);
-      ctx.scale(0.82, 0.82);
+      ctx.scale(desiredScreenX === 1 ? -0.82 : 0.82, 0.82);
       this.drawHat(ctx, hat?.style ?? 'toque', effectiveHatColor);
       ctx.restore();
 

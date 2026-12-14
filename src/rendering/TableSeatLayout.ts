@@ -154,7 +154,7 @@ export class TableSeatLayout {
         const tuck = this.getChairTuckOffset(slot.inwardFacing);
         return {
           x: chairCenter.x + tuck.x * scale,
-          y: chairCenter.y + (tuck.y - 4) * scale,
+          y: chairCenter.y + (tuck.y + 1) * scale,
         };
       }
     }

@@ -61,6 +61,10 @@ const CHARACTER_SPRITE_IDS: readonly string[] = [
   'char_chef_male',
   'char_waiter',
   'char_sous_chef',
+  'char_chef_female_back',
+  'char_chef_male_back',
+  'char_waiter_back',
+  'char_sous_chef_back',
   'char_guest_maya',
   'char_guest_chloe',
   'char_guest_leo',
@@ -69,6 +73,16 @@ const CHARACTER_SPRITE_IDS: readonly string[] = [
   'char_guest_maya_back',
   'char_guest_chloe_back',
   'char_guest_male_back',
+  'char_guest_maya_sit_front',
+  'char_guest_chloe_sit_front',
+  'char_guest_leo_sit_front',
+  'char_guest_mert_sit_front',
+  'char_vip_sit_front',
+  'char_guest_maya_sit_back',
+  'char_guest_chloe_sit_back',
+  'char_guest_leo_sit_back',
+  'char_guest_mert_sit_back',
+  'char_vip_sit_back',
 ];
 
 const DISH_SPRITE_IDS: readonly string[] = [

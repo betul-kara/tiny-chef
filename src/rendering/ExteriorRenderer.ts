@@ -156,11 +156,11 @@ export class ExteriorRenderer {
 
     const colLoop = cols + 10;
     const p2Col = colLoop - ((timeSec * 0.5 + 3) % colLoop) - 4.2;
-    this.drawPedestrian(ctx, p2Col, -4.45, 2, timeSec + 1.2, scale);
+    this.drawPedestrian(ctx, p2Col, -4.45, 2, timeSec + 1.2, scale, -1, 0);
 
     const rowLoop = rows + 10;
     const p1Row = ((timeSec * 0.55) % rowLoop) - 4.2;
-    this.drawPedestrian(ctx, -4.45, p1Row, 0, timeSec, scale);
+    this.drawPedestrian(ctx, -4.45, p1Row, 0, timeSec, scale, 0, 1);
 
     this.drawAmbientShopVisitors(ctx, timeSec, scale, layout);
   }
@@ -177,14 +177,14 @@ export class ExteriorRenderer {
     const flLoop = cols + 5;
     const fl1 = ((timeSec * 0.62 + 1.2) % flLoop) - 1.8;
     const fl2 = flLoop - ((timeSec * 0.5 + 3.4) % flLoop) - 1.8;
-    this.drawPedestrian(ctx, fl1, rows + 1.56, 3, timeSec, scale);
-    this.drawPedestrian(ctx, fl2, rows + 1.74, 1, timeSec + 0.7, scale);
+    this.drawPedestrian(ctx, fl1, rows + 1.56, 3, timeSec, scale, 1, 0);
+    this.drawPedestrian(ctx, fl2, rows + 1.74, 1, timeSec + 0.7, scale, -1, 0);
 
     const frLoop = rows + 5;
     const fr1 = ((timeSec * 0.56 + 0.5) % frLoop) - 1.8;
     const fr2 = frLoop - ((timeSec * 0.48 + 2.8) % frLoop) - 1.8;
-    this.drawPedestrian(ctx, cols + 1.56, fr1, 0, timeSec + 1.1, scale);
-    this.drawPedestrian(ctx, cols + 1.74, fr2, 2, timeSec + 1.9, scale);
+    this.drawPedestrian(ctx, cols + 1.56, fr1, 0, timeSec + 1.1, scale, 0, 1);
+    this.drawPedestrian(ctx, cols + 1.74, fr2, 2, timeSec + 1.9, scale, 0, -1);
     for (const pt of layout.planterTrees) {
       this.drawPlanterTreeAt(ctx, pt.col, pt.row, timeSec, scale, branchId);
     }
@@ -985,21 +985,24 @@ export class ExteriorRenderer {
     lookIndex: number,
     timeSec: number,
     scale: number,
+    walkDCol = 0,
+    walkDRow = 1,
   ): void {
     const p = this.projector.gridToScreen(col, row);
     const look = PEDESTRIAN_LOOKS[lookIndex % PEDESTRIAN_LOOKS.length];
     const walkPhase = timeSec * 11 + lookIndex * 1.4;
-    const stepBob = Math.abs(Math.sin(walkPhase)) * -2.8;
+    const isBackView = walkDCol + walkDRow < -0.15;
+    const screenX: 1 | -1 = walkDCol - walkDRow >= 0 ? 1 : -1;
     ctx.save();
-    ctx.translate(p.x, p.y + stepBob);
+    ctx.translate(p.x, p.y);
     ctx.scale(scale * 0.80, scale * 0.80);
     CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, look, {
       isMoving: true,
       isSeated: false,
-      isBackView: false,
+      isBackView,
       isEating: false,
       walkPhase,
-      peekDir: 1,
+      peekDir: screenX,
       carryingTray: false,
       drawShadow: true,
     });
@@ -1094,26 +1097,36 @@ export class ExteriorRenderer {
       const cycle = ((timeSec + 2.0) % 14) / 14;
       let col = trShop.entryCol;
       let row = -4.55;
+      let dCol = 1;
+      let dRow = 0;
       let alpha = 1;
       if (cycle < 0.30) {
         col = trShop.entryCol - 2.6 + (cycle / 0.30) * 2.6;
+        dCol = 1;
+        dRow = 0;
       } else if (cycle < 0.42) {
         const k = (cycle - 0.30) / 0.12;
         row = -4.55 + k * (trShop.entryRow - -4.55);
+        dCol = 0;
+        dRow = -1;
         alpha = 1 - k * 0.9;
       } else if (cycle < 0.64) {
         alpha = 0;
       } else if (cycle < 0.76) {
         const k = (cycle - 0.64) / 0.12;
         row = trShop.entryRow + k * (-4.55 - trShop.entryRow);
+        dCol = 0;
+        dRow = 1;
         alpha = 0.1 + k * 0.9;
       } else {
         col = trShop.entryCol + ((cycle - 0.76) / 0.24) * 2.8;
+        dCol = 1;
+        dRow = 0;
       }
       if (alpha > 0.04) {
         ctx.save();
         ctx.globalAlpha = alpha;
-        this.drawPedestrian(ctx, col, row, 1, timeSec, scale);
+        this.drawPedestrian(ctx, col, row, 1, timeSec, scale, dCol, dRow);
         ctx.restore();
       }
     }
@@ -1123,26 +1136,36 @@ export class ExteriorRenderer {
       const cycle = ((timeSec + 7.5) % 16) / 16;
       let col = -4.55;
       let row = tlShop.entryRow;
+      let dCol = 0;
+      let dRow = -1;
       let alpha = 1;
       if (cycle < 0.30) {
         row = tlShop.entryRow + 2.4 - (cycle / 0.30) * 2.4;
+        dCol = 0;
+        dRow = -1;
       } else if (cycle < 0.42) {
         const k = (cycle - 0.30) / 0.12;
         col = -4.55 + k * (tlShop.entryCol - -4.55);
+        dCol = -1;
+        dRow = 0;
         alpha = 1 - k * 0.9;
       } else if (cycle < 0.64) {
         alpha = 0;
       } else if (cycle < 0.76) {
         const k = (cycle - 0.64) / 0.12;
         col = tlShop.entryCol + k * (-4.55 - tlShop.entryCol);
+        dCol = 1;
+        dRow = 0;
         alpha = 0.1 + k * 0.9;
       } else {
         row = tlShop.entryRow - ((cycle - 0.76) / 0.24) * 2.4;
+        dCol = 0;
+        dRow = -1;
       }
       if (alpha > 0.04) {
         ctx.save();
         ctx.globalAlpha = alpha;
-        this.drawPedestrian(ctx, col, row, 3, timeSec + 0.9, scale);
+        this.drawPedestrian(ctx, col, row, 3, timeSec + 0.9, scale, dCol, dRow);
         ctx.restore();
       }
     }
@@ -1181,33 +1204,17 @@ export class ExteriorRenderer {
     scale: number,
   ): void {
     const p = this.projector.gridToScreen(col, row);
-    const speedRatio = car.speed / Math.max(0.1, car.maxSpeed);
-    const roadBounce = Math.sin(timeSec * 16 + car.seed) * 0.55 * speedRatio;
-    const roadTilt = car.isBraking ? 0.025 * (car.flipX ? -1 : 1) : 0;
 
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
 
-    // 1. Isometric road-aligned underbody penumbra + tight tire contact shadows (grounds car on asphalt!)
-    ctx.save();
-    ctx.rotate(car.axis === 'col' ? 0.4636 : -0.4636);
-    ctx.fillStyle = 'rgba(15, 20, 28, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 34, 15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(10, 14, 20, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(0, 3, 27, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 2. Subtle moving exhaust puffs behind rear tailpipe
+    // Subtle moving exhaust puffs behind rear tailpipe
     if (car.speed > 0.25) {
       const backSignX = car.axis === 'col' ? -car.dir : car.dir;
       const backSignY = -car.dir * 0.5;
       for (let i = 0; i < 2; i += 1) {
-        const life = ((timeSec * 1.4 + car.seed + i * 0.5) % 1);
+        const life = (timeSec * 1.4 + car.seed + i * 0.5) % 1;
         const ex = backSignX * (26 + life * 16);
         const ey = -4 + backSignY * (10 + life * 8) - life * 5;
         ctx.fillStyle = `rgba(241, 245, 249, ${((1 - life) * 0.34).toFixed(2)})`;
@@ -1223,27 +1230,49 @@ export class ExteriorRenderer {
       const sh = carSprite instanceof HTMLImageElement ? carSprite.naturalHeight : carSprite.height;
       const dw = 84;
       const dh = dw * (sh / Math.max(1, sw));
+      const baseY = 8;
+
       ctx.save();
-      ctx.translate(0, roadBounce);
-      ctx.rotate(roadTilt);
       if (car.flipX) ctx.scale(-1, 1);
 
-      // Grounded snugly on road surface (baseline y = 8)
-      ctx.drawImage(carSprite, -dw * 0.5, 8 - dh, dw, dh);
+      // 1. Tight soft underbody ambient shadow tucked strictly under the car sills (no protruding gap)
+      ctx.fillStyle = 'rgba(12, 16, 22, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(-dw * 0.39, baseY - dh * 0.32);
+      ctx.lineTo(dw * 0.04, baseY - 3.5);
+      ctx.lineTo(dw * 0.42, baseY - dh * 0.22);
+      ctx.lineTo(-dw * 0.02, baseY - dh * 0.46);
+      ctx.closePath();
+      ctx.fill();
 
-      // Spinning chrome wheel spoke highlights aligned over lower tire rims
+      // 2. Crisp small tire-to-asphalt contact patches seated right under each visible tire tread
+      ctx.fillStyle = 'rgba(8, 10, 14, 0.62)';
+      for (const [tx, ty] of [
+        [-dw * 0.35, baseY - dh * 0.32],
+        [dw * 0.04, baseY - 3.6],
+        [dw * 0.40, baseY - dh * 0.21],
+      ]) {
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, 7.2, 3.0, 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. Car sprite planted firmly on asphalt with zero vertical lift
+      ctx.drawImage(carSprite, -dw * 0.5, baseY - dh, dw, dh);
+
+      // 4. Spinning wheel spoke highlights dead-center on measured tire rims
       const wheelPositions: readonly [number, number][] =
         car.dir === -1
-          ? [[-dw * 0.30, -dw * 0.14], [dw * 0.04, -dw * 0.05]] // rear-view wheel hubs
-          : [[dw * 0.02, -dw * 0.05], [-dw * 0.34, -dw * 0.15]]; // front-view wheel hubs
-      ctx.strokeStyle = 'rgba(92, 68, 48, 0.42)';
+          ? [[-dw * 0.395, baseY - dh * 0.42], [dw * 0.035, baseY - dh * 0.155]] // rear-view wheel hubs
+          : [[-dw * 0.385, baseY - dh * 0.40], [dw * 0.045, baseY - dh * 0.145]]; // front-view wheel hubs
+      ctx.strokeStyle = 'rgba(92, 68, 48, 0.48)';
       ctx.lineWidth = 1.4;
       for (const [wx, wy] of wheelPositions) {
         for (let s = 0; s < 2; s += 1) {
           const ang = car.wheelAngle * car.dir + s * (Math.PI * 0.5);
           ctx.beginPath();
-          ctx.moveTo(wx - Math.cos(ang) * 3.5, wy - Math.sin(ang) * 4.2);
-          ctx.lineTo(wx + Math.cos(ang) * 3.5, wy + Math.sin(ang) * 4.2);
+          ctx.moveTo(wx - Math.cos(ang) * 3.4, wy - Math.sin(ang) * 4.0);
+          ctx.lineTo(wx + Math.cos(ang) * 3.4, wy + Math.sin(ang) * 4.0);
           ctx.stroke();
         }
       }
@@ -1252,8 +1281,8 @@ export class ExteriorRenderer {
       if (car.isBraking && car.dir === -1) {
         ctx.fillStyle = 'rgba(239, 68, 68, 0.52)';
         ctx.beginPath();
-        ctx.arc(dw * 0.16, -dh * 0.32, 5.5, 0, Math.PI * 2);
-        ctx.arc(dw * 0.45, -dh * 0.44, 5, 0, Math.PI * 2);
+        ctx.arc(dw * 0.16, baseY - dh * 0.32, 5.5, 0, Math.PI * 2);
+        ctx.arc(dw * 0.45, baseY - dh * 0.44, 5, 0, Math.PI * 2);
         ctx.fill();
       }
 

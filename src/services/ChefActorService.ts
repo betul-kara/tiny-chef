@@ -1,5 +1,6 @@
 import {
   CarriedPlate,
+  ChefActorFacing,
   ChefTaskPreview,
   ClickRippleState,
   IChefActorService,
@@ -97,6 +98,10 @@ export class ChefActorService implements IChefActorService {
 
   public get position(): WorldPosition {
     return this.mover.position;
+  }
+
+  public get facing(): ChefActorFacing {
+    return this.mover.facing;
   }
 
   public get isMoving(): boolean {

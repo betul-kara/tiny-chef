@@ -15,8 +15,59 @@ export interface RigAnimationState {
 
 const OUTLINE = '#5a3b26';
 const SPRITE_TARGET_HEIGHT = 68;
+const SEATED_SPRITE_HEIGHT = 62;
 
-function resolveGuestSpriteId(presetId: string | undefined, isBackView: boolean): string {
+/**
+ * Natural horizontal facing (+1 = angled right, -1 = angled left) verified directly
+ * on each hand-painted character WebP so directional flips are always accurate.
+ */
+const SPRITE_NATURAL_DIR: Readonly<Record<string, 1 | -1>> = {
+  // Standing staff & guests (front)
+  char_chef_female: -1,
+  char_chef_male: -1,
+  char_waiter: -1,
+  char_sous_chef: -1,
+  char_guest_maya: 1,
+  char_guest_chloe: -1,
+  char_guest_leo: 1,
+  char_guest_mert: -1,
+  char_vip: -1,
+  // Standing back views
+  char_chef_female_back: 1,
+  char_chef_male_back: 1,
+  char_waiter_back: 1,
+  char_sous_chef_back: 1,
+  char_guest_maya_back: 1,
+  char_guest_chloe_back: 1,
+  char_guest_male_back: 1,
+  // Seated front-3/4 views
+  char_guest_maya_sit_front: 1,
+  char_guest_chloe_sit_front: 1,
+  char_guest_leo_sit_front: 1,
+  char_guest_mert_sit_front: 1,
+  char_vip_sit_front: 1,
+  // Seated back-3/4 views
+  char_guest_maya_sit_back: 1,
+  char_guest_chloe_sit_back: 1,
+  char_guest_leo_sit_back: 1,
+  char_guest_mert_sit_back: 1,
+  char_vip_sit_back: 1,
+};
+
+function resolveGuestSpriteId(presetId: string | undefined, isBackView: boolean, isSeated = false): string {
+  if (isSeated) {
+    if (presetId === 'vip') return isBackView ? 'char_vip_sit_back' : 'char_vip_sit_front';
+    const guestKey =
+      presetId === 'chloe'
+        ? 'chloe'
+        : presetId === 'leo'
+          ? 'leo'
+          : presetId === 'mert'
+            ? 'mert'
+            : 'maya';
+    return isBackView ? `char_guest_${guestKey}_sit_back` : `char_guest_${guestKey}_sit_front`;
+  }
+
   if (presetId === 'vip') return 'char_vip';
   if (isBackView) {
     if (presetId === 'maya') return 'char_guest_maya_back';
@@ -71,6 +122,11 @@ export class CharacterRigRenderer {
     this.spriteLoader = loader;
   }
 
+  public static shouldFlipSprite(spriteId: string, desiredScreenX: 1 | -1): boolean {
+    const naturalDir = SPRITE_NATURAL_DIR[spriteId] ?? 1;
+    return naturalDir !== desiredScreenX;
+  }
+
   public static drawSpriteCharacter(
     ctx: CanvasRenderingContext2D,
     sprite: SpriteAsset,
@@ -88,39 +144,96 @@ export class CharacterRigRenderer {
     const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
     if (sw <= 0 || sh <= 0) return;
 
-    const targetH = options.targetHeight ?? SPRITE_TARGET_HEIGHT;
+    const targetH = options.targetHeight ?? (options.isSeated ? SEATED_SPRITE_HEIGHT : SPRITE_TARGET_HEIGHT);
     const dw = targetH * (sw / sh);
     const dh = targetH;
 
+    // Stationary ground contact shadow drawn BEFORE leg/torso motion
     if (options.drawShadow) {
       ctx.fillStyle = 'rgba(58, 36, 18, 0.24)';
       ctx.beginPath();
-      ctx.ellipse(0, 2, 13.5, 6.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, 13.5, 6.2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.save();
     if (options.isSeated) {
-      const breathY = Math.sin(options.walkPhase * 0.28) * 0.65;
-      ctx.translate(0, 7 + breathY);
+      const breathY = Math.sin(options.walkPhase * 0.28) * 0.55;
+      ctx.translate(0, breathY);
       if (options.isEating) {
-        ctx.rotate(Math.sin(options.walkPhase * 1.15) * 0.055);
+        ctx.rotate(Math.sin(options.walkPhase * 1.1) * 0.04);
       }
-      // Clip lowest foot soles softly so seated characters nestle naturally behind the table/chair
-      ctx.beginPath();
-      ctx.rect(-dw * 0.75, -dh - 8, dw * 1.5, dh - 4);
-      ctx.clip();
-    } else if (options.isMoving) {
-      const waddle = Math.sin(options.walkPhase) * 0.055;
-      const squashX = 1 + Math.sin(options.walkPhase * 2) * 0.025;
-      const squashY = 1 - Math.sin(options.walkPhase * 2) * 0.025;
-      ctx.rotate(waddle);
-      ctx.scale(squashX, squashY);
+      if (options.flipX) {
+        ctx.scale(-1, 1);
+      }
+      // Draw full unclipped bent-leg seated sprite cleanly onto the chair cushion
+      ctx.drawImage(sprite, -dw * 0.5, -dh + 2, dw, dh);
+      ctx.restore();
+      return;
     }
 
     if (options.flipX) {
       ctx.scale(-1, 1);
     }
+
+    if (options.isMoving) {
+      // True alternating split-leg walk cycle (ZERO vertical rabbit-hopping)
+      const swing = Math.sin(options.walkPhase);
+      const halfW = Math.floor(sw * 0.5);
+      const legSrcY = Math.floor(sh * 0.64);
+      const legSrcH = Math.max(1, sh - legSrcY);
+      const legDstW = dw * 0.5;
+      const legDstH = dh * 0.36;
+      const hipPivotY = -dh * 0.34;
+      const hipOffsetY = -dh * 0.02 + 2;
+
+      const drawLegHalf = (
+        srcX: number,
+        pivotX: number,
+        dstOffsetX: number,
+        rot: number,
+        strideX: number,
+        liftY: number,
+      ): void => {
+        ctx.save();
+        ctx.translate(pivotX + strideX, hipPivotY + liftY);
+        ctx.rotate(rot);
+        ctx.drawImage(sprite, srcX, legSrcY, halfW, legSrcH, dstOffsetX, hipOffsetY, legDstW, legDstH);
+        ctx.restore();
+      };
+
+      // Draw back-swinging leg first, then forward-swinging leg
+      const leftRot = swing * 0.24;
+      const rightRot = -swing * 0.24;
+      const leftStride = swing * 2.2;
+      const rightStride = -swing * 2.2;
+      const leftLift = Math.max(0, -swing) * -1.8;
+      const rightLift = Math.max(0, swing) * -1.8;
+
+      if (swing <= 0) {
+        drawLegHalf(0, -dw * 0.1, -dw * 0.4, leftRot, leftStride, leftLift);
+        drawLegHalf(halfW, dw * 0.1, -dw * 0.1, rightRot, rightStride, rightLift);
+      } else {
+        drawLegHalf(halfW, dw * 0.1, -dw * 0.1, rightRot, rightStride, rightLift);
+        drawLegHalf(0, -dw * 0.1, -dw * 0.4, leftRot, leftStride, leftLift);
+      }
+
+      // Upper body with gentle weight-transfer settle and subtle counter-sway
+      const torsoSrcH = Math.min(sh, Math.ceil(sh * 0.68));
+      const settleY = Math.abs(Math.cos(options.walkPhase)) * 0.85;
+      const swayRot = Math.sin(options.walkPhase) * 0.022;
+      ctx.save();
+      ctx.translate(0, settleY);
+      ctx.rotate(swayRot);
+      ctx.drawImage(sprite, 0, 0, sw, torsoSrcH, -dw * 0.5, -dh + 2, dw, dh * 0.68);
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    // Idle gentle breathing
+    const idleScaleY = 1 + Math.sin(options.walkPhase * 0.3) * 0.012;
+    ctx.scale(1, idleScaleY);
     ctx.drawImage(sprite, -dw * 0.5, -dh + 2, dw, dh);
     ctx.restore();
   }
@@ -131,8 +244,13 @@ export class CharacterRigRenderer {
     look: CharacterAppearance,
     anim: RigAnimationState,
   ): void {
-    const spriteId = resolveGuestSpriteId(look.presetId, anim.isSeated && anim.isBackView);
-    const sprite = this.spriteLoader?.getCharacterSprite(spriteId);
+    const spriteId = resolveGuestSpriteId(look.presetId, anim.isBackView, anim.isSeated);
+    let sprite = this.spriteLoader?.getCharacterSprite(spriteId);
+    let resolvedId = spriteId;
+    if (!sprite && anim.isSeated) {
+      resolvedId = resolveGuestSpriteId(look.presetId, anim.isBackView, false);
+      sprite = this.spriteLoader?.getCharacterSprite(resolvedId);
+    }
     if (sprite) {
       ctx.save();
       ctx.translate(base.x, base.y);
@@ -141,7 +259,7 @@ export class CharacterRigRenderer {
         isSeated: anim.isSeated,
         isEating: anim.isEating,
         walkPhase: anim.walkPhase,
-        flipX: anim.isBackView ? anim.peekDir === -1 : false,
+        flipX: this.shouldFlipSprite(resolvedId, anim.peekDir),
         drawShadow: anim.drawShadow,
       });
       ctx.restore();

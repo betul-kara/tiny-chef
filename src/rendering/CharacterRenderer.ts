@@ -51,26 +51,30 @@ export class CharacterRenderer {
     const scale = this.projector.tileWidth / 96;
     const isBusy = this.cooking.hasActiveCooking();
     const isMoving = this.chefActor.isMoving;
-    const bobSpeed = isMoving ? 14 : this.rushHour.isActive ? 9 : isBusy ? 6.5 : 3.5;
-    const bobAmp = isMoving ? -3.5 : this.rushHour.isActive ? 2.6 : isBusy ? 2.0 : 1.3;
-    const bob = isMoving ? Math.abs(Math.sin(timeSec * bobSpeed)) * bobAmp : Math.sin(timeSec * bobSpeed) * bobAmp;
+    const facing = this.chefActor.facing;
     const tilt = isBusy && !isMoving ? Math.sin(timeSec * 7) * 0.045 : 0;
+    const walkFreq = this.rushHour.isActive ? 14 : 11;
     const loadout = this.avatarService.getLoadout();
     const carryingTray = this.chefActor.carriedItems.length > 0;
 
     ctx.save();
-    ctx.translate(pos.x, pos.y + bob);
+    ctx.translate(pos.x, pos.y);
     ctx.rotate(tilt);
     ctx.scale(scale, scale);
+
+    if (carryingTray && facing.isBackView) {
+      this.drawChefCarriedTray(ctx, this.chefActor.carriedItems, facing.screenX);
+    }
 
     ChefAvatarRenderer.drawChef(ctx, 0, 0, 1, loadout, this.avatarRepo, true, {
       isMoving,
       carryingTray,
-      walkPhase: timeSec * 12,
+      walkPhase: timeSec * walkFreq,
+      facing,
     });
 
-    if (carryingTray) {
-      this.drawChefCarriedTray(ctx, this.chefActor.carriedItems);
+    if (carryingTray && !facing.isBackView) {
+      this.drawChefCarriedTray(ctx, this.chefActor.carriedItems, facing.screenX);
     }
 
     if (this.chefActor.isCleaning) {
@@ -94,11 +98,13 @@ export class CharacterRenderer {
     const scale = this.projector.tileWidth / 96;
     const isSeated = Boolean(overrideScreenPos && customer.isSeated);
     const isMoving = customer.mover.isMoving;
-    const bob = isMoving ? Math.abs(Math.sin(timeSec * 12)) * -3.5 : 0;
     const isEating = customer.state === CustomerState.Eating;
+    const walkFacing = customer.mover.facing;
+    const isBackView = isSeated ? Boolean(seatFacing?.isBackView) : walkFacing.isBackView;
+    const peekDir = isSeated ? (seatFacing?.peekDir ?? 1) : walkFacing.screenX;
 
     ctx.save();
-    ctx.translate(pos.x, pos.y + bob);
+    ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
     if (customer.isVip && !isSeated) {
@@ -112,10 +118,10 @@ export class CharacterRenderer {
     CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, customer.appearance, {
       isMoving,
       isSeated,
-      isBackView: Boolean(seatFacing?.isBackView),
+      isBackView,
       isEating,
-      walkPhase: timeSec * 12 + (customer.id.length * 0.7),
-      peekDir: seatFacing?.peekDir ?? 1,
+      walkPhase: timeSec * 11 + customer.id.length * 0.7,
+      peekDir,
       carryingTray: false,
       drawShadow: !isSeated,
     });
@@ -128,13 +134,13 @@ export class CharacterRenderer {
     }
 
     if (customer.state === CustomerState.WaitingForFood) {
-      const baseBubbleY = customer.isVip ? -90 : seatFacing?.isBackView ? -88 : -80;
+      const baseBubbleY = customer.isVip ? -86 : isBackView ? -84 : -78;
       this.drawOrderBubble(ctx, bubbleOffsetX, baseBubbleY, customer);
     } else if (isEating) {
       const heartBob = Math.sin(timeSec * 6) * 3;
       ctx.font = '15px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(customer.isVip ? '👑' : '💛', bubbleOffsetX * 0.5, -72 + heartBob);
+      ctx.fillText(customer.isVip ? '👑' : '💛', bubbleOffsetX * 0.5, -70 + heartBob);
     } else if (customer.state === CustomerState.Leaving && customer.leftAngry) {
       ctx.font = '16px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -147,17 +153,25 @@ export class CharacterRenderer {
     const pos = this.projector.gridToScreen(waiter.mover.position.col + 0.5, waiter.mover.position.row + 0.5);
     const scale = this.projector.tileWidth / 96;
     const isMoving = waiter.mover.isMoving;
-    const bob = isMoving ? Math.abs(Math.sin(timeSec * 14)) * -3.5 : 0;
+    const facing = waiter.mover.facing;
 
     ctx.save();
-    ctx.translate(pos.x, pos.y + bob);
+    ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
-    const waiterSprite = this.spriteLoader.getCharacterSprite('char_waiter');
+    if (waiter.carrying && facing.isBackView) {
+      this.drawCarriedTray(ctx, 14 * facing.screenX, -36, waiter.carrying.recipeId);
+    }
+
+    const waiterId = facing.isBackView ? 'char_waiter_back' : 'char_waiter';
+    const waiterSprite =
+      this.spriteLoader.getCharacterSprite(waiterId) ?? this.spriteLoader.getCharacterSprite('char_waiter');
+    const resolvedWaiterId = this.spriteLoader.getCharacterSprite(waiterId) ? waiterId : 'char_waiter';
     if (waiterSprite) {
       CharacterRigRenderer.drawSpriteCharacter(ctx, waiterSprite, {
         isMoving,
-        walkPhase: timeSec * 13,
+        walkPhase: timeSec * 11,
+        flipX: CharacterRigRenderer.shouldFlipSprite(resolvedWaiterId, facing.screenX),
         drawShadow: true,
         targetHeight: 68,
       });
@@ -174,10 +188,10 @@ export class CharacterRenderer {
       CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, look, {
         isMoving,
         isSeated: false,
-        isBackView: false,
+        isBackView: facing.isBackView,
         isEating: false,
-        walkPhase: timeSec * 13,
-        peekDir: 1,
+        walkPhase: timeSec * 11,
+        peekDir: facing.screenX,
         carryingTray: Boolean(waiter.carrying),
         drawShadow: true,
       });
@@ -189,8 +203,8 @@ export class CharacterRenderer {
       ctx.fill();
     }
 
-    if (waiter.carrying) {
-      this.drawCarriedTray(ctx, 14, -36, waiter.carrying.recipeId);
+    if (waiter.carrying && !facing.isBackView) {
+      this.drawCarriedTray(ctx, 14 * facing.screenX, -36, waiter.carrying.recipeId);
     }
 
     ctx.restore();
@@ -200,17 +214,25 @@ export class CharacterRenderer {
     const pos = this.projector.gridToScreen(sousChef.mover.position.col + 0.5, sousChef.mover.position.row + 0.5);
     const scale = this.projector.tileWidth / 96;
     const isMoving = sousChef.mover.isMoving;
-    const bob = isMoving ? Math.abs(Math.sin(timeSec * 13)) * -3.2 : Math.sin(timeSec * 3.5) * 1.2;
+    const facing = sousChef.mover.facing;
 
     ctx.save();
-    ctx.translate(pos.x, pos.y + bob);
+    ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
-    const sousSprite = this.spriteLoader.getCharacterSprite('char_sous_chef');
+    if (sousChef.carryingBatch && facing.isBackView) {
+      this.drawCarriedTray(ctx, 14 * facing.screenX, -36, sousChef.carryingBatch.recipeId);
+    }
+
+    const sousId = facing.isBackView ? 'char_sous_chef_back' : 'char_sous_chef';
+    const sousSprite =
+      this.spriteLoader.getCharacterSprite(sousId) ?? this.spriteLoader.getCharacterSprite('char_sous_chef');
+    const resolvedSousId = this.spriteLoader.getCharacterSprite(sousId) ? sousId : 'char_sous_chef';
     if (sousSprite) {
       CharacterRigRenderer.drawSpriteCharacter(ctx, sousSprite, {
         isMoving,
-        walkPhase: timeSec * 12,
+        walkPhase: timeSec * 11,
+        flipX: CharacterRigRenderer.shouldFlipSprite(resolvedSousId, facing.screenX),
         drawShadow: true,
         targetHeight: 72,
       });
@@ -226,10 +248,10 @@ export class CharacterRenderer {
       CharacterRigRenderer.drawCharacter(ctx, { x: 0, y: 0 }, look, {
         isMoving,
         isSeated: false,
-        isBackView: false,
+        isBackView: facing.isBackView,
         isEating: false,
-        walkPhase: timeSec * 12,
-        peekDir: 1,
+        walkPhase: timeSec * 11,
+        peekDir: facing.screenX,
         carryingTray: Boolean(sousChef.carryingBatch),
         drawShadow: true,
       });
@@ -254,8 +276,8 @@ export class CharacterRenderer {
       ctx.restore();
     }
 
-    if (sousChef.carryingBatch) {
-      this.drawCarriedTray(ctx, 14, -36, sousChef.carryingBatch.recipeId);
+    if (sousChef.carryingBatch && !facing.isBackView) {
+      this.drawCarriedTray(ctx, 14 * facing.screenX, -36, sousChef.carryingBatch.recipeId);
     }
 
     ctx.restore();
@@ -264,19 +286,21 @@ export class CharacterRenderer {
   private drawChefCarriedTray(
     ctx: CanvasRenderingContext2D,
     items: ReadonlyArray<{ readonly recipeId: string }>,
+    screenX: 1 | -1 = 1,
   ): void {
+    const trayX = 15 * screenX;
     const trayWidth = items.length > 1 ? 16 : 12.5;
     ctx.fillStyle = '#e2e8f0';
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.ellipse(15, -36, trayWidth, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(trayX, -36, trayWidth, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     for (let i = 0; i < items.length; i += 1) {
       const offsetX = (i - (items.length - 1) * 0.5) * 9.5;
-      DishIconRenderer.drawDish(ctx, items[i].recipeId, 15 + offsetX, -42.5 - (i % 2) * 3, 0.78, false);
+      DishIconRenderer.drawDish(ctx, items[i].recipeId, trayX + offsetX, -42.5 - (i % 2) * 3, 0.78, false);
     }
   }
 

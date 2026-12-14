@@ -37,9 +37,9 @@ export const ECONOMY_CONFIG = {
     dailyRewardType: 'diamonds_primary' as const,
   },
   dynamicPricing: {
-    servingCounter: { base: 45, growth: 1.35 },
-    diningTable: { base: 40, growth: 1.40 },
-    kitchenMachine: { growth: 1.65 },
+    servingCounter: { base: 45, step: 35, maxCost: 480 },
+    diningTable: { base: 40, step: 25, maxCost: 420 },
+    kitchenMachine: { growth: 1.5, maxMultiplier: 6 },
   },
   dishPrices: {
     espresso: 12,
@@ -103,15 +103,16 @@ export function computeDynamicFurnitureCost(
 ): number {
   const n = Math.max(0, ownedCount);
   if (definitionId === 'counter') {
-    const { base, growth } = ECONOMY_CONFIG.dynamicPricing.servingCounter;
-    return Math.round(base * Math.pow(growth, n));
+    const { base, step, maxCost } = ECONOMY_CONFIG.dynamicPricing.servingCounter;
+    return Math.min(maxCost, base + n * step);
   }
   if (definitionId === 'table') {
-    const { base, growth } = ECONOMY_CONFIG.dynamicPricing.diningTable;
-    return Math.round(base * Math.pow(growth, n));
+    const { base, step, maxCost } = ECONOMY_CONFIG.dynamicPricing.diningTable;
+    return Math.min(maxCost, base + n * step);
   }
   if (definitionId === 'espresso_machine' || definitionId === 'bakery_oven' || definitionId === 'stove') {
-    return Math.round(baseCost * Math.pow(ECONOMY_CONFIG.dynamicPricing.kitchenMachine.growth, n));
+    const { growth, maxMultiplier } = ECONOMY_CONFIG.dynamicPricing.kitchenMachine;
+    return Math.min(baseCost * maxMultiplier, Math.round(baseCost * Math.pow(growth, n)));
   }
   return baseCost;
 }
