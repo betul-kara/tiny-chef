@@ -667,6 +667,10 @@ export class StaffService implements IStaffService {
     for (const waiter of this.waiters) {
       if (waiter.state === WaiterState.Idle || waiter.targetTableId !== tableId) continue;
       if (seatIndex !== undefined && waiter.targetSeatIndex !== seatIndex) continue;
+      if (waiter.reservedCounterId) {
+        this.cooking.releasePortionReservation(waiter.reservedCounterId);
+        waiter.reservedCounterId = null;
+      }
       if (waiter.carrying) {
         this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
       }
@@ -681,6 +685,12 @@ export class StaffService implements IStaffService {
     if (waiter.state === WaiterState.WalkingToClean) {
       return table.cleanClaimedByWaiterId === waiter.id && table.isDirty;
     }
+    if (waiter.state === WaiterState.WalkingToCounter) {
+      const counter = waiter.targetCounterId ? this.cooking.getCounter(waiter.targetCounterId) : undefined;
+      if (!counter || counter.isEmpty) {
+        return false;
+      }
+    }
     if (waiter.targetSeatIndex === null || table.getSeatClaim(waiter.targetSeatIndex) !== waiter.id) {
       return false;
     }
@@ -690,6 +700,10 @@ export class StaffService implements IStaffService {
   }
 
   private abortWaiterTask(waiter: WaiterEntity): void {
+    if (waiter.reservedCounterId) {
+      this.cooking.releasePortionReservation(waiter.reservedCounterId);
+      waiter.reservedCounterId = null;
+    }
     if (waiter.carrying) {
       this.cooking.returnPortionToCounter(waiter.carrying.recipeId, waiter.carrying.isFresh);
     }
@@ -706,7 +720,7 @@ export class StaffService implements IStaffService {
 
   private tryAssignServeTask(waiter: WaiterEntity): boolean {
     for (const customer of this.customerService.getWaitingCustomers(true)) {
-      const counter = this.cooking.findCounterWithExactRecipe(customer.desiredRecipeId);
+      const counter = this.cooking.findCounterWithAvailableRecipe(customer.desiredRecipeId);
       if (!counter) continue;
 
       const counterItem = this.gridMap.getFurnitureById(counter.furnitureId);
@@ -719,8 +733,10 @@ export class StaffService implements IStaffService {
       const path = this.pathfinder.findPath(waiter.mover.currentGridPoint, adjacent);
       if (path.length === 0) continue;
 
+      if (!this.cooking.reservePortionOnCounter(counter.furnitureId)) continue;
+
       table.claimSeat(customer.seatIndex, waiter.id);
-      waiter.assignServeTask(counter.furnitureId, table.furnitureId, customer.seatIndex, path);
+      waiter.assignServeTask(counter.furnitureId, table.furnitureId, customer.seatIndex, path, true);
       return true;
     }
     return false;
@@ -746,11 +762,20 @@ export class StaffService implements IStaffService {
 
   private handleArrivedAtCounter(waiter: WaiterEntity): void {
     if (!waiter.targetCounterId || !waiter.targetTableId) {
+      if (waiter.reservedCounterId) {
+        this.cooking.releasePortionReservation(waiter.reservedCounterId);
+      }
       waiter.resetToIdle();
       return;
     }
 
-    const dish = this.cooking.takePortionFromCounter(waiter.targetCounterId);
+    const consumeReservation = waiter.reservedCounterId === waiter.targetCounterId;
+    if (waiter.reservedCounterId && !consumeReservation) {
+      this.cooking.releasePortionReservation(waiter.reservedCounterId);
+    }
+    waiter.reservedCounterId = null;
+
+    const dish = this.cooking.takePortionFromCounter(waiter.targetCounterId, consumeReservation);
     const tableItem = this.gridMap.getFurnitureById(waiter.targetTableId);
     if (!dish || !tableItem) {
       this.releaseWaiterClaim(waiter.targetTableId, waiter.targetSeatIndex, waiter.id);

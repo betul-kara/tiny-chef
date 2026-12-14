@@ -132,6 +132,8 @@ export class GameStateCoordinator {
       cafeStatus: this.cafeStatus.serialize(),
       reputation: this.reputation.serialize(),
       counterAssignments: this.cooking.serializeCounters(),
+      counterStocks: this.cooking.serializeCounterStocks(),
+      stoveStates: this.cooking.serializeStoves(),
       unlockedFeatures: this.featureUnlocks.serialize(),
       retention: this.retention.serialize(),
       inventory: this.buildService.serializeInventory(),
@@ -204,6 +206,8 @@ export class GameStateCoordinator {
         this.cooking.assignCounterRecipe(counters[1].furnitureId, 'croissant');
       }
     }
+    this.cooking.hydrateCounterStocks(saved.counterStocks);
+    this.cooking.hydrateStoves(saved.stoveStates);
     if (saved.retention) this.retention.hydrate(saved.retention);
     if (saved.inventory) this.buildService.hydrateInventory(saved.inventory);
     if (saved.achievements) this.achievements.hydrate(saved.achievements);
@@ -280,6 +284,10 @@ export class GameStateCoordinator {
     this.eventBus.on('cafe:nameChanged', () => this.saveNow());
     this.eventBus.on('feature:unlocked', () => this.saveNow());
     this.eventBus.on('counter:assigned', () => this.saveNow());
+    this.eventBus.on('cooking:started', () => this.saveNow());
+    this.eventBus.on('cooking:ready', () => this.saveNow());
+    this.eventBus.on('cooking:collected', () => this.saveNow());
+    this.eventBus.on('customer:served', () => this.saveNow());
     this.eventBus.on('reputation:changed', () => this.saveNow());
     this.eventBus.on('chef:upgraded', () => this.saveNow());
     this.eventBus.on('retention:dailyUpdated', () => this.saveNow());

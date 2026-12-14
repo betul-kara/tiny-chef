@@ -8,7 +8,7 @@ import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IBuildService, IEconomyService, ILocalizationService, MovingGroupPreviewItem } from '../core/interfaces/IServices';
 import { ICookingService, ICustomerService } from '../core/interfaces/ISimulationServices';
 import { PlacedFurniture } from '../core/types/DomainModels';
-import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
+import { CustomerState, FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
 
 export class BuildService implements IBuildService {
@@ -152,6 +152,16 @@ export class BuildService implements IBuildService {
   public startMovingItem(instanceId: string): void {
     const existing = this.gridMap.getFurnitureById(instanceId);
     if (!existing) return;
+    if (existing.definitionId === 'dining_chair') {
+      const guard = this.checkChairModificationAllowed(existing);
+      if (!guard.allowed) {
+        this.audio.playError();
+        if (guard.reasonKey) {
+          this.eventBus.emit('ui:toast', { message: this.i18n.t(guard.reasonKey), tone: 'warning' });
+        }
+        return;
+      }
+    }
     this._movingInstanceId = instanceId;
     this.movingAttachedChairs = [];
     if (existing.definitionId === 'table') {
@@ -257,6 +267,12 @@ export class BuildService implements IBuildService {
       }
     }
 
+    if (item.definitionId === 'dining_chair') {
+      const guard = this.checkChairModificationAllowed(item);
+      if (!guard.allowed) {
+        return guard;
+      }
+    }
     return { allowed: true };
   }
 
@@ -613,5 +629,36 @@ export class BuildService implements IBuildService {
       return this.gridMap.getFurnitureById(this._movingInstanceId)?.definitionId ?? null;
     }
     return null;
+  }
+
+  private checkChairModificationAllowed(chairItem: PlacedFurniture): { allowed: boolean; reasonKey?: string } {
+    const customers = this.customerService.getCustomers();
+    for (const tableItem of this.gridMap.getFurnitureByCategory(FurnitureCategory.Table)) {
+      const linked = TableSeatLayout.findLinkedChairsForTable(this.gridMap, tableItem.position);
+      const match = linked.find((slot) => slot.chair.instanceId === chairItem.instanceId);
+      if (!match) continue;
+
+      if (
+        customers.some(
+          (c) =>
+            c.state !== CustomerState.Leaving &&
+            c.tableId === tableItem.instanceId &&
+            c.seatIndex === match.seatIndex,
+        )
+      ) {
+        return { allowed: false, reasonKey: 'toast.stationBusy' };
+      }
+
+      const table = this.customerService.getTable(tableItem.instanceId);
+      if (table) {
+        if (table.getSeatClaim(match.seatIndex) !== null) {
+          return { allowed: false, reasonKey: 'toast.stationBusy' };
+        }
+        if (table.isDirty && linked.length <= 1) {
+          return { allowed: false, reasonKey: 'toast.stationBusy' };
+        }
+      }
+    }
+    return { allowed: true };
   }
 }

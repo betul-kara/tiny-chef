@@ -305,6 +305,8 @@ export class BranchService implements IBranchService {
         position: new GridPoint(item.position.col, item.position.row),
       })),
       counterAssignments: this.cooking.serializeCounters(),
+      counterStocks: this.cooking.serializeCounterStocks(),
+      stoveStates: this.cooking.serializeStoves(),
       theme: this.theme.serialize(),
       wallDecor: this.wallDecor.serialize(),
       staff: this.staff.serializeBranchStaff(),
@@ -373,6 +375,8 @@ export class BranchService implements IBranchService {
     }
     TableSeatLayout.migrateLegacyTablesWithoutChairs(this.gridMap);
     this.cooking.hydrateCounters(snap.counterAssignments ?? {});
+    this.cooking.hydrateCounterStocks(snap.counterStocks);
+    this.cooking.hydrateStoves(snap.stoveStates);
     this.staff.hydrateBranchStaff(
       snap.staff ?? { waiterCount: 0, waiterLevel: 1, sousChefCount: 0 },
       branchId,

@@ -1,11 +1,12 @@
 import { IBranchService } from '../core/interfaces/IBranchServices';
-import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
+import { ICafeReputationService, IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRecipeMasteryService } from '../core/interfaces/IFeatureServices';
 import { IFurnitureRepository, IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
+import { computeBatchNetProfit, computeDisplayedPlatePrice } from '../data/EconomyConfig';
 import { DishIconRenderer } from '../rendering/DishIconRenderer';
 import { DialogHelpers } from './DialogHelpers';
 
@@ -39,6 +40,7 @@ export class MenuModalPresenter {
   private readonly cooking: ICookingService;
   private readonly branchService: IBranchService;
   private readonly mastery: IRecipeMasteryService;
+  private readonly reputation: ICafeReputationService;
   private readonly economy: IEconomyService;
   private readonly chefActor: IChefActorService;
   private readonly buildService: IBuildService;
@@ -52,6 +54,7 @@ export class MenuModalPresenter {
     cooking: ICookingService,
     branchService: IBranchService,
     mastery: IRecipeMasteryService,
+    reputation: ICafeReputationService,
     economy: IEconomyService,
     chefActor: IChefActorService,
     buildService: IBuildService,
@@ -64,6 +67,7 @@ export class MenuModalPresenter {
     this.cooking = cooking;
     this.branchService = branchService;
     this.mastery = mastery;
+    this.reputation = reputation;
     this.economy = economy;
     this.chefActor = chefActor;
     this.buildService = buildService;
@@ -145,7 +149,16 @@ export class MenuModalPresenter {
     const canCounterAccept = this.cooking.canAcceptRecipeOnCounters(recipe.id);
     const stock = this.cooking.getTotalStockForRecipe(recipe.id);
     const stars = this.mastery.getStars(recipe.id);
-    const sellPrice = Math.round(recipe.sellPrice * this.mastery.getSellPriceMultiplier(recipe.id));
+    const profitInput = {
+      basePrice: recipe.sellPrice,
+      portions: recipe.portions,
+      cookCost: recipe.cookCost,
+      masteryBonus: Math.max(0, this.mastery.getSellPriceMultiplier(recipe.id) - 1),
+      ambianceBonus: this.reputation.getAmbianceTipBonusPct() / 100,
+      starBonus: this.reputation.getStarTipBonusPct() / 100,
+    };
+    const effectivePrice = computeDisplayedPlatePrice(profitInput);
+    const netProfit = computeBatchNetProfit(profitInput);
 
     const card = document.createElement('div');
     card.className = `menu-board-card${!hasStation ? ' is-missing-station' : stock === 0 ? ' is-out-of-stock' : ''}`;
@@ -170,7 +183,7 @@ export class MenuModalPresenter {
       <div class="menu-card-head">
         <div class="menu-card-title-wrap">
           <strong>${this.i18n.t(recipe.nameKey)}</strong>
-          <small class="recipe-stars">${starText} · 💵 $${sellPrice}</small>
+          <small class="recipe-stars">${starText} · 💵 ${this.i18n.t('recipe.profitSummary', { price: effectivePrice, net: netProfit })}</small>
         </div>
       </div>
       <div class="menu-pill-row">
@@ -253,8 +266,6 @@ export class MenuModalPresenter {
   }
 
   private matchesStation(stoveId: string, station: CookingStationType): boolean {
-    if (station === 'espresso_machine') return stoveId.startsWith('espresso');
-    if (station === 'bakery_oven') return stoveId.startsWith('oven') || stoveId.startsWith('bakery');
-    return stoveId.startsWith('stove');
+    return this.cooking.getStationType(stoveId) === station;
   }
 }

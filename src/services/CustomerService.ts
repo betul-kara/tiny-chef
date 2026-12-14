@@ -516,7 +516,7 @@ export class CustomerService implements ICustomerService {
         const slots = tableItem ? TableSeatLayout.findLinkedChairsForTable(this.gridMap, tableItem.position) : [];
         const matchedSlot = slots.find((s) => s.seatIndex === customer.seatIndex);
         if (!matchedSlot || !this.gridMap.isWalkable(matchedSlot.chair.position)) {
-          this.tables.get(customer.tableId)?.vacateSeatClean(customer.seatIndex);
+          this.tables.get(customer.tableId)?.finishSeatMeal(customer.seatIndex, customer.state === CustomerState.Eating);
           this.customers.delete(customer.id);
           continue;
         }
@@ -533,7 +533,7 @@ export class CustomerService implements ICustomerService {
         const matchedSlot = slots.find((s) => s.seatIndex === customer.seatIndex);
         const seatTile = matchedSlot?.chair.position;
         if (!seatTile || !this.gridMap.isWalkable(seatTile)) {
-          this.tables.get(customer.tableId)?.vacateSeatClean(customer.seatIndex);
+          this.tables.get(customer.tableId)?.finishSeatMeal(customer.seatIndex, false);
           this.customers.delete(customer.id);
           continue;
         }

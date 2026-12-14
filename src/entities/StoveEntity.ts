@@ -36,6 +36,32 @@ export class StoveEntity {
     this.state = StoveState.Cooking;
   }
 
+  public restoreState(data: {
+    state: StoveState;
+    activeRecipeId: string | null;
+    elapsedSeconds: number;
+    totalCookSeconds: number;
+    freshRemainingSeconds: number;
+  }): void {
+    if (!data.activeRecipeId || data.state === StoveState.Idle) {
+      this.clear();
+      return;
+    }
+    this.activeRecipeId = data.activeRecipeId;
+    this.totalCookSeconds = Math.max(0.5, data.totalCookSeconds);
+    this.elapsedSeconds = Math.max(0, Math.min(this.totalCookSeconds, data.elapsedSeconds));
+    this.freshRemainingSeconds = Math.max(0, Math.min(FRESH_WINDOW_SECONDS, data.freshRemainingSeconds));
+    this.state = data.state;
+  }
+
+  public restoreReadyBatch(recipeId: string, isFresh: boolean): void {
+    this.activeRecipeId = recipeId;
+    this.totalCookSeconds = Math.max(1, this.totalCookSeconds);
+    this.elapsedSeconds = this.totalCookSeconds;
+    this.freshRemainingSeconds = isFresh ? FRESH_WINDOW_SECONDS : 0;
+    this.state = isFresh ? StoveState.ReadyFresh : StoveState.ReadyNormal;
+  }
+
   /**
    * Advances cooking timer. Returns true on the exact tick the dish becomes ready.
    */

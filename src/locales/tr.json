@@ -62,6 +62,7 @@
   "recipe.cookTime": "{seconds} sn",
   "recipe.portions": "{count} tabak",
   "recipe.profit": "+${price}/tabak",
+  "recipe.profitSummary": "${price}/tabak · Net +${net}",
   "recipe.cost": "Pişir (${cost})",
   "recipe.free": "Pişir (Ücretsiz)",
   "recipe.locked": "Seviye {level} Gerekli",

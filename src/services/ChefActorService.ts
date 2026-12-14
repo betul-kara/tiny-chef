@@ -23,7 +23,7 @@ type ChefTask =
   | { kind: 'start_cook'; stoveId: string; recipeId: string }
   | { kind: 'collect_stove'; stoveId: string }
   | { kind: 'deposit_counter'; counterId: string; recipeId: string; portions: number; isFresh: boolean; stoveId: string }
-  | { kind: 'pickup_counter'; counterId: string }
+  | { kind: 'pickup_counter'; counterId: string; reserved?: boolean }
   | { kind: 'deliver_plate'; tableId: string; seatIndex: 0 | 1; recipeId: string }
   | { kind: 'clean_table'; tableId: string };
 
@@ -62,7 +62,7 @@ export class ChefActorService implements IChefActorService {
 
   private activeTask: ChefTask | null = null;
   private readonly queue: ChefTask[] = [];
-  private carriedBatch: { recipeId: string; portions: number; isFresh: boolean; stoveId: string } | null = null;
+  private carriedBatch: { recipeId: string; portions: number; isFresh: boolean; stoveId: string; targetCounterId: string } | null = null;
   private readonly carriedPlates: Array<{ recipeId: string; isFresh: boolean }> = [];
   private cleanElapsed = 0;
   private cleanTotal = 0.6;
@@ -205,19 +205,24 @@ export class ChefActorService implements IChefActorService {
     if (counter.isEmpty) {
       const canReturnToCounter = Boolean(counter.assignedRecipeId && this.hasCarriedRecipe(counter.assignedRecipeId));
       if (!canReturnToCounter || queuedForCounter >= 1) return;
-      this.pushTask({ kind: 'pickup_counter', counterId });
+      this.pushTask({ kind: 'pickup_counter', counterId, reserved: false });
       return;
     }
 
     const stockedId = counter.stock?.recipeId;
+    const trayCap = this.upgrades.getChefTrayCapacity();
     if (stockedId && this.hasCarriedRecipe(stockedId)) {
-      if (queuedForCounter >= 1) return;
-      this.pushTask({ kind: 'pickup_counter', counterId });
-      return;
+      const carriedSame = this.carriedPlates.filter((p) => p.recipeId === stockedId).length;
+      const demand = this.countWaitingDemandFor(stockedId);
+      if (this.carriedPlates.length >= trayCap || carriedSame >= demand) {
+        if (queuedForCounter >= 1) return;
+        this.pushTask({ kind: 'pickup_counter', counterId, reserved: false });
+        return;
+      }
     }
 
-    if (counter.stock && queuedForCounter >= counter.stock.portions) return;
-    this.pushTask({ kind: 'pickup_counter', counterId });
+    if (!this.cooking.reservePortionOnCounter(counterId)) return;
+    this.pushTask({ kind: 'pickup_counter', counterId, reserved: true });
   }
 
   public enqueueServeOrCleanTable(tableId: string, preferredSeatIndex?: 0 | 1): void {
@@ -375,19 +380,29 @@ export class ChefActorService implements IChefActorService {
     this.queue.length = 0;
     this.cleanElapsed = 0;
 
+    const remainingPlates: CarriedPlate[] = [];
     for (const plate of this.carriedPlates) {
-      this.cooking.returnPortionToCounter(plate.recipeId, plate.isFresh);
+      if (!this.cooking.returnPortionToCounter(plate.recipeId, plate.isFresh)) {
+        remainingPlates.push(plate);
+      }
     }
-    this.carriedPlates.length = 0;
+    this.carriedPlates.splice(0, this.carriedPlates.length, ...remainingPlates);
 
     if (this.carriedBatch) {
-      this.cooking.depositBatchToCounter(
-        this.carriedBatch.recipeId,
+      const deposited = this.cooking.depositBatchToCounter(
+        this.carriedBatch.targetCounterId,
         this.carriedBatch.recipeId,
         this.carriedBatch.portions,
         this.carriedBatch.isFresh,
         this.carriedBatch.stoveId,
       );
+      if (!deposited) {
+        this.cooking.restoreBatchToStove(
+          this.carriedBatch.stoveId,
+          this.carriedBatch.recipeId,
+          this.carriedBatch.isFresh,
+        );
+      }
       this.carriedBatch = null;
     }
   }
@@ -494,6 +509,7 @@ export class ChefActorService implements IChefActorService {
           portions: pickup.portions,
           isFresh: pickup.isFresh,
           stoveId: task.stoveId,
+          targetCounterId: pickup.targetCounterId,
         };
         this.beginTask({
           kind: 'deposit_counter',
@@ -518,7 +534,8 @@ export class ChefActorService implements IChefActorService {
     }
 
     if (task.kind === 'pickup_counter') {
-      this.handleArrivedAtCounter(task.counterId);
+      this.handleArrivedAtCounter(task.counterId, Boolean(task.reserved));
+      task.reserved = false;
       this.activeTask = null;
       this.startNextQueuedTask();
       return;
@@ -572,12 +589,22 @@ export class ChefActorService implements IChefActorService {
     return returnedCount;
   }
 
-  private handleArrivedAtCounter(counterId: string): void {
+  private handleArrivedAtCounter(counterId: string, reserved: boolean): void {
+    const releaseIfReserved = (): void => {
+      if (reserved) {
+        this.cooking.releasePortionReservation(counterId);
+      }
+    };
+
     const counter = this.cooking.getCounter(counterId);
-    if (!counter) return;
+    if (!counter) {
+      releaseIfReserved();
+      return;
+    }
 
     const trayCap = this.upgrades.getChefTrayCapacity();
     if (counter.isEmpty) {
+      releaseIfReserved();
       if (counter.assignedRecipeId) {
         this.returnAllMatchingToCounter(counter, counter.assignedRecipeId);
       }
@@ -589,18 +616,25 @@ export class ChefActorService implements IChefActorService {
     const demand = stockedId ? this.countWaitingDemandFor(stockedId) : 0;
 
     if (stockedId && carriedSame > 0 && (this.carriedPlates.length >= trayCap || carriedSame >= demand)) {
+      releaseIfReserved();
       this.returnAllMatchingToCounter(counter, stockedId);
       return;
     }
 
     while (this.carriedPlates.length >= trayCap) {
-      const oldest = this.carriedPlates.shift();
-      if (oldest) {
-        this.cooking.returnPortionToCounter(oldest.recipeId, oldest.isFresh);
+      const oldest = this.carriedPlates[0];
+      if (!oldest || !this.cooking.returnPortionToCounter(oldest.recipeId, oldest.isFresh)) {
+        break;
       }
+      this.carriedPlates.shift();
     }
 
-    const dish = this.cooking.takePortionFromCounter(counterId);
+    if (this.carriedPlates.length >= trayCap) {
+      releaseIfReserved();
+      return;
+    }
+
+    const dish = this.cooking.takePortionFromCounter(counterId, reserved);
     if (!dish) return;
     this.carriedPlates.push({ recipeId: dish.recipeId, isFresh: dish.isFresh });
     this.audio.playClick();
@@ -750,6 +784,9 @@ export class ChefActorService implements IChefActorService {
       this.releaseSeatClaim(task.tableId, task.seatIndex);
     } else if (task.kind === 'clean_table') {
       this.releaseCleanClaim(task.tableId);
+    } else if (task.kind === 'pickup_counter' && task.reserved) {
+      this.cooking.releasePortionReservation(task.counterId);
+      task.reserved = false;
     }
   }
 

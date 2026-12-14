@@ -7,13 +7,39 @@ const BACKDROP_DISMISS_GRACE_MS = 220;
  * - Guards against same-gesture light-dismiss when opening from a canvas click
  * - Safari light-dismiss fallback (per Modern Web Guidance)
  * - Resets dialog.returnValue on close
- * - Notifies CrazyGames SDK gameplayStop / gameplayStart cleanly
+ * - Tracks open modals centrally so GameLoop & platform gameplay state stay synchronized
  */
 export class DialogHelpers {
-  public static enhanceModal(dialog: HTMLDialogElement, platform: IPlatformService): void {
+  private static readonly openDialogs = new Set<HTMLDialogElement>();
+  private static readonly stateListeners = new Set<() => void>();
+
+  public static hasOpenModal(): boolean {
+    for (const dialog of Array.from(this.openDialogs)) {
+      if (!dialog.open || !dialog.isConnected) {
+        this.openDialogs.delete(dialog);
+      }
+    }
+    return this.openDialogs.size > 0;
+  }
+
+  public static onModalStateChange(listener: () => void): () => void {
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  }
+
+  private static notifyStateChange(): void {
+    for (const listener of this.stateListeners) {
+      listener();
+    }
+  }
+
+  public static enhanceModal(dialog: HTMLDialogElement, _platform?: IPlatformService): void {
     dialog.addEventListener('close', () => {
       dialog.returnValue = '';
-      platform.gameplayStart();
+      this.openDialogs.delete(dialog);
+      this.notifyStateChange();
     });
 
     let armedBackdropPointerDown = false;
@@ -59,10 +85,11 @@ export class DialogHelpers {
     });
   }
 
-  public static openModal(dialog: HTMLDialogElement, platform: IPlatformService): void {
+  public static openModal(dialog: HTMLDialogElement, _platform?: IPlatformService): void {
     if (dialog.open) return;
     dialog.dataset.openedAtMs = String(performance.now());
-    platform.gameplayStop();
+    this.openDialogs.add(dialog);
     dialog.showModal();
+    this.notifyStateChange();
   }
 }

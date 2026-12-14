@@ -151,3 +151,33 @@ export function computeAdditiveServeRevenue(input: ServeRevenueInput): number {
   const adMult = Math.max(1, input.adCashMultiplier);
   return Math.round((input.basePrice + Math.max(0, input.patienceBonus)) * normalMultiplier * vipMult * adMult);
 }
+
+export interface DisplayedProfitInput {
+  readonly basePrice: number;
+  readonly portions: number;
+  readonly cookCost: number;
+  readonly masteryBonus: number;
+  readonly ambianceBonus: number;
+  readonly starBonus: number;
+}
+
+export function computeDisplayedPlatePrice(
+  input: Omit<DisplayedProfitInput, 'portions' | 'cookCost'>,
+): number {
+  return computeAdditiveServeRevenue({
+    basePrice: input.basePrice,
+    masteryBonus: input.masteryBonus,
+    freshBonus: 0,
+    ambianceBonus: input.ambianceBonus,
+    starBonus: input.starBonus,
+    comboBonus: 0,
+    rushHourActive: false,
+    isVip: false,
+    adCashMultiplier: 1,
+    patienceBonus: 0,
+  });
+}
+
+export function computeBatchNetProfit(input: DisplayedProfitInput): number {
+  return computeDisplayedPlatePrice(input) * Math.max(1, input.portions) - Math.max(0, input.cookCost);
+}

@@ -62,6 +62,7 @@
   "recipe.cookTime": "{seconds}s",
   "recipe.portions": "{count} plates",
   "recipe.profit": "+${price}/plate",
+  "recipe.profitSummary": "${price}/plate · Net +${net}",
   "recipe.cost": "Cook (${cost})",
   "recipe.free": "Cook (Free)",
   "recipe.locked": "Unlocks at Lv.{level}",

@@ -17,6 +17,21 @@ import { AvatarSaveData, RetentionSaveData } from './IFeatureServices';
 import { AchievementSaveData } from './IPhase4Services';
 import { RoomThemeSaveData } from './IThemeAndMusic';
 import { EconomySaveData, IUpdatable, MissionSaveData } from './IServices';
+import { StoveState } from '../types/GameEnums';
+
+export interface CounterStockSaveData {
+  recipeId: string;
+  portions: number;
+  isFresh: boolean;
+}
+
+export interface StoveSaveData {
+  state: StoveState;
+  activeRecipeId: string | null;
+  elapsedSeconds: number;
+  totalCookSeconds: number;
+  freshRemainingSeconds: number;
+}
 
 /**
  * Interface Segregation: exposes only counter stock operations for serving & ordering.
@@ -29,8 +44,11 @@ export interface ICounterStorage {
   getOwnedStationTypes(): Set<CookingStationType>;
   findCounterWithFood(preferredRecipeId?: string): CounterEntity | undefined;
   findCounterWithExactRecipe(recipeId: string): CounterEntity | undefined;
-  takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null;
-  returnPortionToCounter(recipeId: string, isFresh: boolean): void;
+  findCounterWithAvailableRecipe(recipeId: string): CounterEntity | undefined;
+  reservePortionOnCounter(counterId: string): boolean;
+  releasePortionReservation(counterId: string): void;
+  takePortionFromCounter(counterId: string, consumeReservation?: boolean): { recipeId: string; isFresh: boolean } | null;
+  returnPortionToCounter(recipeId: string, isFresh: boolean): boolean;
 }
 
 export interface BatchPickupResult {
@@ -67,8 +85,14 @@ export interface ICookingService extends IUpdatable, ICounterStorage {
   collectFromStove(stoveId: string, silent?: boolean): boolean;
   pickupReadyBatchFromStove(stoveId: string): BatchPickupResult | null;
   depositBatchToCounter(counterId: string, recipeId: string, portions: number, isFresh: boolean, stoveId?: string): boolean;
+  restoreBatchToStove(stoveId: string, recipeId: string, isFresh: boolean): boolean;
+  getStationType(stoveId: string): CookingStationType | null;
   serializeCounters(): Record<string, string>;
   hydrateCounters(assignments: Record<string, string>): void;
+  serializeCounterStocks(): Record<string, CounterStockSaveData>;
+  hydrateCounterStocks(data?: Record<string, CounterStockSaveData>): void;
+  serializeStoves(): Record<string, StoveSaveData>;
+  hydrateStoves(data?: Record<string, StoveSaveData>): void;
   setActiveBranch(branchId: BranchId): void;
   resetForBranch(branchId: BranchId): void;
 }
@@ -161,6 +185,8 @@ export interface GameSaveSnapshot {
   cafeStatus?: CafeStatusSaveData;
   reputation?: CafeReputationSaveData;
   counterAssignments?: Record<string, string>;
+  counterStocks?: Record<string, CounterStockSaveData>;
+  stoveStates?: Record<string, StoveSaveData>;
   retention?: RetentionSaveData;
   inventory?: Record<string, number>;
   achievements?: AchievementSaveData;

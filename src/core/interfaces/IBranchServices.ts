@@ -2,6 +2,7 @@ import { BranchId, PlacedFurniture } from '../types/DomainModels';
 import { FacingDirection, FurnitureCategory } from '../types/GameEnums';
 import { CafeReputationSaveData, CafeStatusSaveData } from './ICafeSoulServices';
 import { IUpdatable } from './IServices';
+import { CounterStockSaveData, StoveSaveData } from './ISimulationServices';
 import { RoomThemeSaveData } from './IThemeAndMusic';
 
 export interface StarterFurnitureSpec {
@@ -40,6 +41,8 @@ export interface BranchSaveData {
   expansionTier: number;
   furniture: PlacedFurniture[];
   counterAssignments: Record<string, string>;
+  counterStocks?: Record<string, CounterStockSaveData>;
+  stoveStates?: Record<string, StoveSaveData>;
   theme: RoomThemeSaveData;
   wallDecor: Record<string, string>;
   staff: BranchStaffSaveData;

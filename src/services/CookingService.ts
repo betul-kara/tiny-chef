@@ -3,7 +3,12 @@ import { IBoosterService, IRecipeMasteryService } from '../core/interfaces/IFeat
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IAudioService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
-import { BatchPickupResult, ICookingService } from '../core/interfaces/ISimulationServices';
+import {
+  BatchPickupResult,
+  CounterStockSaveData,
+  ICookingService,
+  StoveSaveData,
+} from '../core/interfaces/ISimulationServices';
 import { BranchId, CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 import { StoveState } from '../core/types/GameEnums';
 import { CounterLayoutHelper } from '../rendering/CounterLayoutHelper';
@@ -284,16 +289,35 @@ export class CookingService implements ICookingService {
     return undefined;
   }
 
-  public takePortionFromCounter(counterId: string): { recipeId: string; isFresh: boolean } | null {
-    const counter = this.counters.get(counterId);
-    return counter ? counter.takeOnePortion() : null;
+  public findCounterWithAvailableRecipe(recipeId: string): CounterEntity | undefined {
+    for (const counter of this.counters.values()) {
+      if (!counter.isEmpty && counter.stock?.recipeId === recipeId && counter.availablePortions > 0) {
+        return counter;
+      }
+    }
+    return undefined;
   }
 
-  public returnPortionToCounter(recipeId: string, isFresh: boolean): void {
+  public reservePortionOnCounter(counterId: string): boolean {
+    const counter = this.counters.get(counterId);
+    return counter ? counter.reservePortion() : false;
+  }
+
+  public releasePortionReservation(counterId: string): void {
+    this.counters.get(counterId)?.releaseReservation();
+  }
+
+  public takePortionFromCounter(
+    counterId: string,
+    consumeReservation = false,
+  ): { recipeId: string; isFresh: boolean } | null {
+    const counter = this.counters.get(counterId);
+    return counter ? counter.takeOnePortion(consumeReservation) : null;
+  }
+
+  public returnPortionToCounter(recipeId: string, isFresh: boolean): boolean {
     const target = this.findTargetCounterForRecipe(recipeId);
-    if (target) {
-      target.addStock(recipeId, 1, isFresh);
-    }
+    return target ? target.returnTakenPortion(recipeId, isFresh) : false;
   }
 
   public handleStoveClick(furnitureId: string): void {
@@ -408,6 +432,18 @@ export class CookingService implements ICookingService {
     return true;
   }
 
+  public restoreBatchToStove(stoveId: string, recipeId: string, isFresh: boolean): boolean {
+    const stove = this.stoves.get(stoveId);
+    if (!stove || stove.state !== StoveState.Idle) return false;
+    stove.restoreReadyBatch(recipeId, isFresh);
+    return true;
+  }
+
+  public getStationType(stoveId: string): CookingStationType | null {
+    if (!this.stoves.has(stoveId)) return null;
+    return this.resolveStationType(stoveId);
+  }
+
   public serializeCounters(): Record<string, string> {
     const record: Record<string, string> = {};
     for (const [id, counter] of this.counters.entries()) {
@@ -426,6 +462,54 @@ export class CookingService implements ICookingService {
       }
     }
     this.eventBus.emit('counter:assigned', { counterId: '', recipeId: null });
+  }
+
+  public serializeCounterStocks(): Record<string, CounterStockSaveData> {
+    const record: Record<string, CounterStockSaveData> = {};
+    for (const [id, counter] of this.counters.entries()) {
+      if (!counter.isEmpty && counter.stock && counter.stock.portions > 0) {
+        record[id] = {
+          recipeId: counter.stock.recipeId,
+          portions: counter.stock.portions,
+          isFresh: counter.stock.isFresh,
+        };
+      }
+    }
+    return record;
+  }
+
+  public hydrateCounterStocks(data?: Record<string, CounterStockSaveData>): void {
+    if (!data) return;
+    for (const [id, raw] of Object.entries(data)) {
+      const counter = this.counters.get(id);
+      if (!counter || !raw || raw.portions <= 0 || !this.recipeRepo.getById(raw.recipeId)) continue;
+      counter.placeStock(raw.recipeId, raw.portions, Boolean(raw.isFresh));
+    }
+    this.eventBus.emit('counter:assigned', { counterId: '', recipeId: null });
+  }
+
+  public serializeStoves(): Record<string, StoveSaveData> {
+    const record: Record<string, StoveSaveData> = {};
+    for (const [id, stove] of this.stoves.entries()) {
+      if (stove.state === StoveState.Idle || !stove.activeRecipeId) continue;
+      record[id] = {
+        state: stove.state,
+        activeRecipeId: stove.activeRecipeId,
+        elapsedSeconds: stove.elapsedSeconds,
+        totalCookSeconds: stove.totalCookSeconds,
+        freshRemainingSeconds: stove.freshRemainingSeconds,
+      };
+    }
+    return record;
+  }
+
+  public hydrateStoves(data?: Record<string, StoveSaveData>): void {
+    if (!data) return;
+    for (const [id, raw] of Object.entries(data)) {
+      const stove = this.stoves.get(id);
+      if (!stove || !raw || !raw.activeRecipeId || !this.recipeRepo.getById(raw.activeRecipeId)) continue;
+      stove.restoreState(raw);
+    }
   }
 
   public collectFromStove(stoveId: string, silent = false): boolean {

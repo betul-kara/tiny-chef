@@ -1,10 +1,11 @@
 import { IBranchService } from '../core/interfaces/IBranchServices';
-import { IChefActorService } from '../core/interfaces/ICafeSoulServices';
+import { ICafeReputationService, IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRecipeMasteryService } from '../core/interfaces/IFeatureServices';
 import { IRecipeRepository } from '../core/interfaces/IRepositories';
 import { IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
+import { computeBatchNetProfit, computeDisplayedPlatePrice } from '../data/EconomyConfig';
 import { DishIconRenderer } from '../rendering/DishIconRenderer';
 import { DialogHelpers } from './DialogHelpers';
 
@@ -28,6 +29,7 @@ export class RecipeModalPresenter {
   private readonly chefActor: IChefActorService;
   private readonly branchService: IBranchService;
   private readonly mastery: IRecipeMasteryService;
+  private readonly reputation: ICafeReputationService;
   private readonly economy: IEconomyService;
   private readonly platform: IPlatformService;
   private readonly i18n: ILocalizationService;
@@ -41,6 +43,7 @@ export class RecipeModalPresenter {
     chefActor: IChefActorService,
     branchService: IBranchService,
     mastery: IRecipeMasteryService,
+    reputation: ICafeReputationService,
     economy: IEconomyService,
     platform: IPlatformService,
     i18n: ILocalizationService,
@@ -50,6 +53,7 @@ export class RecipeModalPresenter {
     this.chefActor = chefActor;
     this.branchService = branchService;
     this.mastery = mastery;
+    this.reputation = reputation;
     this.economy = economy;
     this.platform = platform;
     this.i18n = i18n;
@@ -102,7 +106,16 @@ export class RecipeModalPresenter {
     const stars = this.mastery.getStars(recipe.id);
     const starText = '★'.repeat(stars) + '☆'.repeat(3 - stars);
     const effectiveTime = Math.max(2, Math.round(recipe.cookSeconds * this.mastery.getCookTimeMultiplier(recipe.id)));
-    const effectivePrice = Math.round(recipe.sellPrice * this.mastery.getSellPriceMultiplier(recipe.id));
+    const profitInput = {
+      basePrice: recipe.sellPrice,
+      portions: recipe.portions,
+      cookCost: recipe.cookCost,
+      masteryBonus: Math.max(0, this.mastery.getSellPriceMultiplier(recipe.id) - 1),
+      ambianceBonus: this.reputation.getAmbianceTipBonusPct() / 100,
+      starBonus: this.reputation.getStarTipBonusPct() / 100,
+    };
+    const effectivePrice = computeDisplayedPlatePrice(profitInput);
+    const netProfit = computeBatchNetProfit(profitInput);
 
     const card = document.createElement('button');
     card.type = 'button';
@@ -125,7 +138,7 @@ export class RecipeModalPresenter {
         ⏱ ${this.i18n.t('recipe.cookTime', { seconds: effectiveTime })} ·
         ${this.i18n.t('recipe.portions', { count: recipe.portions })}
       </span>
-      <span class="recipe-profit">${this.i18n.t('recipe.profit', { price: effectivePrice })}</span>
+      <span class="recipe-profit">${this.i18n.t('recipe.profitSummary', { price: effectivePrice, net: netProfit })}</span>
       <span class="recipe-cta">${ctaLabel}</span>
     `;
     card.querySelector('.recipe-stars')?.after(canvas);

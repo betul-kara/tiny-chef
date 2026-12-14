@@ -57,6 +57,7 @@ import { AvatarModalPresenter } from '../ui/AvatarModalPresenter';
 import { BuildBarPresenter } from '../ui/BuildBarPresenter';
 import { CafeNameModalPresenter } from '../ui/CafeNameModalPresenter';
 import { CounterModalPresenter } from '../ui/CounterModalPresenter';
+import { DialogHelpers } from '../ui/DialogHelpers';
 import { GuideModalPresenter } from '../ui/GuideModalPresenter';
 import { HudPresenter } from '../ui/HudPresenter';
 import { LevelUpModalPresenter } from '../ui/LevelUpModalPresenter';
@@ -83,7 +84,13 @@ export class GameBootstrap {
     const audio = new WebAudioService();
     const music = new CafeMusicService();
     const platform = new CrazyGamesPlatformService(audio, music);
-    void platform.init().then(() => platform.gameplayStart());
+    let platformReady = false;
+    let sdkGameplayActive = false;
+    let syncPlatformGameplayState = (): void => {};
+    void platform.init().then(() => {
+      platformReady = true;
+      syncPlatformGameplayState();
+    });
 
     const saveService = new LocalSaveService(platform);
     const i18n = new LocalizationService({ en: enLocale, tr: trLocale }, eventBus, 'en');
@@ -334,7 +341,7 @@ export class GameBootstrap {
     hud.init();
 
     new CafeNameModalPresenter(cafeStatus, platform, i18n, eventBus).init();
-    new RecipeModalPresenter(recipeRepo, chefActor, branchService, mastery, economy, platform, i18n, eventBus).init();
+    new RecipeModalPresenter(recipeRepo, chefActor, branchService, mastery, reputation, economy, platform, i18n, eventBus).init();
     new CounterModalPresenter(recipeRepo, cooking, branchService, economy, platform, i18n, eventBus).init();
     new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
     const avatarModal = new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus);
@@ -364,6 +371,7 @@ export class GameBootstrap {
       cooking,
       branchService,
       mastery,
+      reputation,
       economy,
       chefActor,
       buildService,
@@ -385,12 +393,27 @@ export class GameBootstrap {
     new ToastPresenter(eventBus).init();
     new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
 
-    // 8. Start simulation loop (pauses cleanly while decorating, styling Chef, or celebrating Level-Up)
+    // 8. Synchronize CrazyGames SDK state & simulation loop across build mode and all modals
+    syncPlatformGameplayState = (): void => {
+      if (!platformReady) return;
+      const shouldBeActive = !buildService.isBuildMode && !DialogHelpers.hasOpenModal();
+      if (shouldBeActive === sdkGameplayActive) return;
+      sdkGameplayActive = shouldBeActive;
+      if (shouldBeActive) {
+        platform.gameplayStart();
+      } else {
+        platform.gameplayStop();
+      }
+    };
+    DialogHelpers.onModalStateChange(syncPlatformGameplayState);
+    eventBus.on('build:modeChanged', syncPlatformGameplayState);
+    syncPlatformGameplayState();
+
     const loop = new GameLoop(
       [cooking, customers, staff, chefActor, rushHour, boosters, reputation, branchService],
       [particles, hud],
       () => sceneRenderer.render(),
-      () => buildService.isBuildMode || avatarModal.isOpen || levelUpModal.isOpen,
+      () => buildService.isBuildMode || DialogHelpers.hasOpenModal(),
     );
     loop.start();
     return loop;
