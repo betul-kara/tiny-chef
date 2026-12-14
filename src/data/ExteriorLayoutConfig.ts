@@ -28,19 +28,54 @@ export interface ShopPlacement {
   /** Walk-in doorway coordinates connected directly to the sidewalk */
   readonly entryCol: number;
   readonly entryRow: number;
+  readonly hasVisitor?: boolean;
 }
 
+export type ExteriorPointKind =
+  | 'tree'
+  | 'planter_tree'
+  | 'lamp'
+  | 'flower_box'
+  | 'flower_bush'
+  | 'fountain';
+
 export interface ExteriorPointProp {
-  readonly kind: 'tree' | 'planter_tree' | 'lamp' | 'flower_box' | 'flower_bush';
+  readonly id?: string;
+  readonly kind: ExteriorPointKind;
   readonly col: number;
   readonly row: number;
+  readonly scale?: number;
+  readonly flipX?: boolean;
   readonly color?: string;
 }
 
 export interface ExteriorBenchProp {
+  readonly id?: string;
   readonly col: number;
   readonly row: number;
   readonly orientation: 'frontLeft' | 'frontRight' | 'backLeft';
+  readonly scale?: number;
+  readonly flipX?: boolean;
+}
+
+export type WalkwayStyle = 'sidewalk' | 'cobble' | 'plaza' | 'wood_deck';
+
+export interface ExteriorWalkwayProp {
+  readonly id: string;
+  readonly col: number;
+  readonly row: number;
+  readonly widthCols: number;
+  readonly lengthRows: number;
+  readonly style: WalkwayStyle;
+  readonly hasPedestrians?: boolean;
+}
+
+export interface ExteriorCrosswalkProp {
+  readonly id: string;
+  readonly col: number;
+  readonly row: number;
+  readonly axis: 'topRightRoad' | 'topLeftRoad';
+  readonly span?: number;
 }
 
 export interface ExteriorSceneLayout {
@@ -52,6 +87,9 @@ export interface ExteriorSceneLayout {
   readonly benches: readonly ExteriorBenchProp[];
   readonly flowerBoxes: readonly ExteriorPointProp[];
   readonly fountainPos: { readonly col: number; readonly row: number };
+  readonly fountains?: readonly ExteriorPointProp[];
+  readonly walkways?: readonly ExteriorWalkwayProp[];
+  readonly crosswalks?: readonly ExteriorCrosswalkProp[];
 }
 
 /**
@@ -80,6 +118,7 @@ export function buildExteriorLayout(cols: number, rows: number): ExteriorSceneLa
       side: 'topRight',
       entryCol: 1.4,
       entryRow: -5.25,
+      hasVisitor: true,
     },
     {
       id: 'across_florist_tr',
@@ -90,6 +129,7 @@ export function buildExteriorLayout(cols: number, rows: number): ExteriorSceneLa
       side: 'topRight',
       entryCol: trMidCol,
       entryRow: -5.25,
+      hasVisitor: false,
     },
     {
       id: 'across_bookshop_tr',
@@ -100,6 +140,7 @@ export function buildExteriorLayout(cols: number, rows: number): ExteriorSceneLa
       side: 'topRight',
       entryCol: trRightCol,
       entryRow: -5.25,
+      hasVisitor: false,
     },
     // Upper-Left across-street block (yolun üst sol karşısı — büyütülmüş gerçek ölçekli binalar)
     {
@@ -111,6 +152,7 @@ export function buildExteriorLayout(cols: number, rows: number): ExteriorSceneLa
       side: 'topLeft',
       entryCol: -5.25,
       entryRow: 1.4,
+      hasVisitor: true,
     },
     {
       id: 'across_bakery_tl',
@@ -121,56 +163,65 @@ export function buildExteriorLayout(cols: number, rows: number): ExteriorSceneLa
       side: 'topLeft',
       entryCol: -5.25,
       entryRow: tlBotRow,
+      hasVisitor: false,
     },
   ];
 
   const rawTrees: ExteriorPointProp[] = [
     // Far upper intersection park corner (safely behind sidewalks, never on road)
-    { kind: 'tree', col: -5.65, row: -5.75 },
+    { id: 'tree_1', kind: 'tree', col: -5.65, row: -5.75, scale: 1 },
     // Left lawn across upper-left road (fixes old tree that sat inside the road!)
-    { kind: 'tree', col: -5.95, row: rows + 1.55 },
+    { id: 'tree_2', kind: 'tree', col: -5.95, row: rows + 1.55, scale: 1 },
     // Front cafe lawns (outside sidewalk & completely clear of roads)
-    { kind: 'tree', col: -0.35, row: rows + 3.75 },
-    { kind: 'tree', col: Math.max(2.3, cols * 0.42), row: rows + 4.35 },
-    { kind: 'tree', col: cols + 4.45, row: Math.max(2.2, rows * 0.36) },
+    { id: 'tree_3', kind: 'tree', col: -0.35, row: rows + 3.75, scale: 1 },
+    { id: 'tree_4', kind: 'tree', col: Math.max(2.3, cols * 0.42), row: rows + 4.35, scale: 1 },
+    { id: 'tree_5', kind: 'tree', col: cols + 4.45, row: Math.max(2.2, rows * 0.36), scale: 1 },
     // Right across-street park tree
-    { kind: 'tree', col: Math.max(5.55, cols - 0.1), row: -5.95 },
+    { id: 'tree_6', kind: 'tree', col: Math.max(5.55, cols - 0.1), row: -5.95, scale: 1 },
   ];
 
   const rawBushes: ExteriorPointProp[] = [
-    { kind: 'flower_bush', col: -5.3, row: -4.9, color: '#f472b6' },
-    { kind: 'flower_bush', col: 1.95, row: -5.05, color: '#fbbf24' },
-    { kind: 'flower_bush', col: cols + 2.35, row: -5.0, color: '#fb7185' },
-    { kind: 'flower_bush', col: -5.2, row: 2.35, color: '#f472b6' },
-    { kind: 'flower_bush', col: -5.2, row: rows - 0.35, color: '#a855f7' },
-    { kind: 'flower_bush', col: 1.2, row: rows + 3.15, color: '#f472b6' },
-    { kind: 'flower_bush', col: cols + 3.1, row: rows + 2.2, color: '#fbbf24' },
-    { kind: 'flower_bush', col: cols + 3.4, row: 0.4, color: '#fb7185' },
+    { id: 'bush_1', kind: 'flower_bush', col: -5.3, row: -4.9, color: '#f472b6', scale: 1 },
+    { id: 'bush_2', kind: 'flower_bush', col: 1.95, row: -5.05, color: '#fbbf24', scale: 1 },
+    { id: 'bush_3', kind: 'flower_bush', col: cols + 2.35, row: -5.0, color: '#fb7185', scale: 1 },
+    { id: 'bush_4', kind: 'flower_bush', col: -5.2, row: 2.35, color: '#f472b6', scale: 1 },
+    { id: 'bush_5', kind: 'flower_bush', col: -5.2, row: rows - 0.35, color: '#a855f7', scale: 1 },
+    { id: 'bush_6', kind: 'flower_bush', col: 1.2, row: rows + 3.15, color: '#f472b6', scale: 1 },
+    { id: 'bush_7', kind: 'flower_bush', col: cols + 3.1, row: rows + 2.2, color: '#fbbf24', scale: 1 },
+    { id: 'bush_8', kind: 'flower_bush', col: cols + 3.4, row: 0.4, color: '#fb7185', scale: 1 },
   ];
+
+  const fountainPos = { col: cols + 3.8, row: rows + 3.6 };
 
   return {
     shops,
     trees: rawTrees.filter((t) => isOutsideRoadCorridors(t.col, t.row)),
     planterTrees: [
-      { kind: 'planter_tree', col: -0.75, row: rows + 2.1 },
-      { kind: 'planter_tree', col: cols + 2.1, row: 0.55 },
+      { id: 'ptree_1', kind: 'planter_tree', col: -0.75, row: rows + 2.1, scale: 1 },
+      { id: 'ptree_2', kind: 'planter_tree', col: cols + 2.1, row: 0.55, scale: 1 },
     ],
     lamps: [
-      { kind: 'lamp', col: -4.55, row: -0.4 },
-      { kind: 'lamp', col: 1.85, row: -4.55 },
-      { kind: 'lamp', col: 0.45, row: rows + 2.25 },
-      { kind: 'lamp', col: cols + 2.25, row: rows * 0.52 },
+      { id: 'lamp_1', kind: 'lamp', col: -4.55, row: -0.4, scale: 1 },
+      { id: 'lamp_2', kind: 'lamp', col: 1.85, row: -4.55, scale: 1 },
+      { id: 'lamp_3', kind: 'lamp', col: 0.45, row: rows + 2.25, scale: 1 },
+      { id: 'lamp_4', kind: 'lamp', col: cols + 2.25, row: rows * 0.52, scale: 1 },
     ],
     flowerBushes: rawBushes.filter((b) => isOutsideRoadCorridors(b.col, b.row)),
     benches: [
-      { col: Math.max(1.2, cols * 0.24), row: rows + 0.68, orientation: 'frontLeft' },
-      { col: Math.min(cols - 0.9, cols * 0.72), row: rows + 0.68, orientation: 'frontLeft' },
-      { col: cols + 0.68, row: Math.min(rows - 0.9, rows * 0.72), orientation: 'frontRight' },
+      { id: 'bench_1', col: Math.max(1.2, cols * 0.24), row: rows + 0.68, orientation: 'frontLeft', scale: 1 },
+      { id: 'bench_2', col: Math.min(cols - 0.9, cols * 0.72), row: rows + 0.68, orientation: 'frontLeft', scale: 1 },
+      { id: 'bench_3', col: cols + 0.68, row: Math.min(rows - 0.9, rows * 0.72), orientation: 'frontRight', scale: 1 },
     ],
     flowerBoxes: [
-      { kind: 'flower_box', col: cols + 0.62, row: rows * 0.22, color: '#f472b6' },
-      { kind: 'flower_box', col: cols + 0.62, row: rows * 0.44, color: '#fbbf24' },
+      { id: 'fbox_1', kind: 'flower_box', col: cols + 0.62, row: rows * 0.22, color: '#f472b6', scale: 1 },
+      { id: 'fbox_2', kind: 'flower_box', col: cols + 0.62, row: rows * 0.44, color: '#fbbf24', scale: 1 },
     ],
-    fountainPos: { col: cols + 3.8, row: rows + 3.6 },
+    fountainPos,
+    fountains: [{ id: 'fountain_1', kind: 'fountain', col: fountainPos.col, row: fountainPos.row, scale: 1 }],
+    walkways: [],
+    crosswalks: [
+      { id: 'crosswalk_tr_1', col: -1.5, row: -2.9, axis: 'topRightRoad', span: 1.9 },
+      { id: 'crosswalk_tl_1', col: -2.9, row: -1.5, axis: 'topLeftRoad', span: 1.9 },
+    ],
   };
 }

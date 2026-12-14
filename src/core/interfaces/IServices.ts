@@ -55,6 +55,7 @@ export interface IIsometricProjector {
   setOrigin(x: number, y: number): void;
   gridToScreen(col: number, row: number): ScreenPoint;
   screenToGrid(x: number, y: number): GridPoint;
+  screenToFloatGrid(x: number, y: number): { col: number; row: number };
 }
 
 export interface IMissionService {
@@ -108,6 +109,8 @@ export interface ICameraController {
   readonly zoom: number;
   readonly panX: number;
   readonly panY: number;
+  readonly isDevFreeCamera: boolean;
+  setDevFreeCamera(enabled: boolean): void;
   zoomBy(delta: number, pivotX?: number, pivotY?: number, viewportW?: number, viewportH?: number): void;
   panBy(dx: number, dy: number): void;
   clampToViewport(

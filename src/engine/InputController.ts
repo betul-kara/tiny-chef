@@ -5,6 +5,7 @@ import { IWallDecorService } from '../core/interfaces/IWallDecor';
 import { IBuildService, ICameraController, IIsometricProjector } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { FurnitureCategory, StoveState } from '../core/types/GameEnums';
+import { ExteriorEditorInputHandler } from '../dev/ExteriorEditorInputHandler';
 import { CafeSceneRenderer } from '../rendering/CafeSceneRenderer';
 import { IsometricHitTester } from '../rendering/IsometricHitTester';
 import { IsoTileRenderer } from '../rendering/IsoTileRenderer';
@@ -26,6 +27,7 @@ export class InputController {
   private readonly tileRenderer: IsoTileRenderer;
   private readonly camera: ICameraController;
   private readonly hitTester: IsometricHitTester;
+  private readonly devInput?: ExteriorEditorInputHandler;
 
   private dragStart: { x: number; y: number } | null = null;
   private lastDragPos: { x: number; y: number } | null = null;
@@ -45,6 +47,7 @@ export class InputController {
     tileRenderer: IsoTileRenderer,
     camera: ICameraController,
     hitTester: IsometricHitTester,
+    devInput?: ExteriorEditorInputHandler,
   ) {
     this.canvas = canvas;
     this.projector = projector;
@@ -58,6 +61,7 @@ export class InputController {
     this.tileRenderer = tileRenderer;
     this.camera = camera;
     this.hitTester = hitTester;
+    this.devInput = devInput;
   }
 
   public attach(): void {
@@ -87,6 +91,7 @@ export class InputController {
 
   private readonly handleContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
+    if (this.devInput?.handleContextMenu()) return;
     if (this.isPanning) return;
     if (this.buildService.isBuildMode) {
       this.buildService.rotatePreview();
@@ -104,6 +109,11 @@ export class InputController {
   };
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
+    const { x, y } = this.clientToCanvas(event);
+    if (this.devInput?.handlePointerMove(event, x, y)) {
+      return;
+    }
+
     if (this.dragStart && this.lastDragPos) {
       const totalDist = Math.hypot(event.clientX - this.dragStart.x, event.clientY - this.dragStart.y);
       if (this.panButton === 1 || this.panButton === 2 || totalDist > 8) {
@@ -115,7 +125,6 @@ export class InputController {
       }
     }
 
-    const { x, y } = this.clientToCanvas(event);
     const tile = this.projector.screenToGrid(x, y);
     const hovered = this.gridMap.isInsideBounds(tile) ? tile : null;
     this.renderer.setHoveredTile(hovered);
@@ -139,12 +148,17 @@ export class InputController {
   };
 
   private readonly handlePointerLeave = (): void => {
+    this.devInput?.handlePointerLeave();
     this.renderer.setHoveredTile(null);
     this.renderer.setHoveredFurnitureId(null);
     this.buildService.updateHoverTile(null);
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
+    const { x, y } = this.clientToCanvas(event);
+    if (this.devInput?.handlePointerDown(event, x, y)) {
+      return;
+    }
     if (event.button === 0 || event.button === 1 || event.button === 2) {
       this.dragStart = { x: event.clientX, y: event.clientY };
       this.lastDragPos = { x: event.clientX, y: event.clientY };
@@ -154,6 +168,11 @@ export class InputController {
   };
 
   private readonly handlePointerUp = (): void => {
+    if (this.devInput?.handlePointerUp()) {
+      this.dragStart = null;
+      this.lastDragPos = null;
+      return;
+    }
     this.dragStart = null;
     this.lastDragPos = null;
     this.canvas.style.cursor = 'default';
@@ -168,6 +187,10 @@ export class InputController {
 
     const { x, y } = this.clientToCanvas(event);
 
+    if (this.devInput?.handleClick(event, x, y)) {
+      return;
+    }
+
     if (this.buildService.isBuildMode) {
       this.handleBuildModeClick(x, y);
       return;
@@ -178,8 +201,12 @@ export class InputController {
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     const tag = (event.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (document.querySelector('dialog[open]')) return;
+
+    if (this.devInput?.handleKeyDown(event)) {
+      return;
+    }
 
     if (event.key === '+' || event.key === '=') {
       this.camera.zoomBy(0.16);

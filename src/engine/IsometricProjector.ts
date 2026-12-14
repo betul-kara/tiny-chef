@@ -43,12 +43,17 @@ export class IsometricProjector implements IIsometricProjector {
   }
 
   public screenToGrid(x: number, y: number): GridPoint {
+    const floatPos = this.screenToFloatGrid(x, y);
+    return new GridPoint(Math.floor(floatPos.col), Math.floor(floatPos.row));
+  }
+
+  public screenToFloatGrid(x: number, y: number): { col: number; row: number } {
     const halfW = this._tileWidth * 0.5;
     const halfH = this._tileHeight * 0.5;
     const dx = x - this.originX;
     const dy = y - this.originY;
-    const col = Math.floor((dx / halfW + dy / halfH) * 0.5);
-    const row = Math.floor((dy / halfH - dx / halfW) * 0.5);
-    return new GridPoint(col, row);
+    const col = (dx / halfW + dy / halfH) * 0.5;
+    const row = (dy / halfH - dx / halfW) * 0.5;
+    return { col, row };
   }
 }

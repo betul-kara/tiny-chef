@@ -1,4 +1,11 @@
-import { buildExteriorLayout, ExteriorSceneLayout } from '../data/ExteriorLayoutConfig';
+import {
+  buildExteriorLayout,
+  ExteriorCrosswalkProp,
+  ExteriorSceneLayout,
+  ExteriorWalkwayProp,
+  ShopPlacement,
+} from '../data/ExteriorLayoutConfig';
+import { IExteriorLayoutProvider } from '../dev/ExteriorSceneEditorService';
 import { TrafficController, TrafficVehicleState } from './TrafficController';
 import { IBranchService } from '../core/interfaces/IBranchServices';
 import { IGridMap } from '../core/interfaces/IGridMap';
@@ -119,6 +126,7 @@ export class ExteriorRenderer {
   private readonly projector: IIsometricProjector;
   private readonly branchService: IBranchService;
   private readonly spriteLoader: ISpriteLoader;
+  private readonly layoutProvider?: IExteriorLayoutProvider;
   private readonly traffic = new TrafficController();
   private grassPatternCache: { source: CanvasImageSource; pattern: CanvasPattern } | null = null;
 
@@ -127,11 +135,13 @@ export class ExteriorRenderer {
     projector: IIsometricProjector,
     branchService: IBranchService,
     spriteLoader: ISpriteLoader,
+    layoutProvider?: IExteriorLayoutProvider,
   ) {
     this.gridMap = gridMap;
     this.projector = projector;
     this.branchService = branchService;
     this.spriteLoader = spriteLoader;
+    this.layoutProvider = layoutProvider;
   }
 
   public renderBackground(ctx: CanvasRenderingContext2D, width: number, height: number, timeSec: number): void {
@@ -139,19 +149,15 @@ export class ExteriorRenderer {
     const palette = EXTERIOR_PALETTES[branchId];
     const { cols, rows } = this.gridMap;
     const scale = this.projector.tileWidth / 96;
-    const layout = buildExteriorLayout(cols, rows);
+    const layout = this.layoutProvider ? this.layoutProvider.getLayout(cols, rows) : buildExteriorLayout(cols, rows);
 
     this.drawBackdropGround(ctx, width, height, scale, palette);
     if (branchId === 'shop_trattoria') {
       this.drawMediterraneanSea(ctx, timeSec, scale);
     }
     this.drawRoadsAndPatio(ctx, scale, palette, layout);
-    this.drawAcrossStreetBuildings(ctx, scale, branchId, layout);
-    this.drawUpperAndFarNature(ctx, timeSec, scale, branchId, layout);
-    for (const lamp of layout.lamps.slice(0, 2)) {
-      this.drawLightFixtureAt(ctx, lamp.col, lamp.row, timeSec, scale, branchId);
-    }
     this.drawBackLeftPatioProps(ctx, scale);
+    this.renderExteriorPropsLayer(ctx, layout, timeSec, scale, branchId, 'background');
     this.drawPassingVehicles(ctx, timeSec, scale, branchId);
 
     const colLoop = cols + 10;
@@ -169,10 +175,7 @@ export class ExteriorRenderer {
     const branchId = this.branchService.activeBranchId;
     const { cols, rows } = this.gridMap;
     const scale = this.projector.tileWidth / 96;
-    const sway = Math.sin(timeSec * 1.6) * 1.4 * scale;
-    const layout = buildExteriorLayout(cols, rows);
-
-    this.drawFrontPatioProps(ctx, scale, layout);
+    const layout = this.layoutProvider ? this.layoutProvider.getLayout(cols, rows) : buildExteriorLayout(cols, rows);
 
     const flLoop = cols + 5;
     const fl1 = ((timeSec * 0.62 + 1.2) % flLoop) - 1.8;
@@ -185,15 +188,8 @@ export class ExteriorRenderer {
     const fr2 = frLoop - ((timeSec * 0.48 + 2.8) % frLoop) - 1.8;
     this.drawPedestrian(ctx, cols + 1.56, fr1, 0, timeSec + 1.1, scale, 0, 1);
     this.drawPedestrian(ctx, cols + 1.74, fr2, 2, timeSec + 1.9, scale, 0, -1);
-    for (const pt of layout.planterTrees) {
-      this.drawPlanterTreeAt(ctx, pt.col, pt.row, timeSec, scale, branchId);
-    }
 
-    for (const lamp of layout.lamps.slice(2)) {
-      this.drawLightFixtureAt(ctx, lamp.col, lamp.row, timeSec, scale, branchId);
-    }
-
-    this.drawOuterLandscaping(ctx, timeSec, sway, scale, branchId, layout);
+    this.renderExteriorPropsLayer(ctx, layout, timeSec, scale, branchId, 'foreground');
 
     if (branchId === 'shop_sakura') {
       this.drawFallingSakuraPetals(ctx, width, timeSec, scale);
@@ -359,8 +355,22 @@ export class ExteriorRenderer {
     this.drawLaneDash(ctx, -2.9, -18, -2.9, -4.5, scale);
     this.drawLaneDash(ctx, -2.9, -1.3, -2.9, roadExtent, scale);
 
-    this.drawCrosswalk(ctx, -1.5, -3.85, -1.5, -1.95, true, scale);
-    this.drawCrosswalk(ctx, -3.85, -1.5, -1.95, -1.5, false, scale);
+    const crosswalks: readonly ExteriorCrosswalkProp[] = layout.crosswalks ?? [
+      { id: 'crosswalk_tr_1', col: -1.5, row: -2.9, axis: 'topRightRoad', span: 1.9 },
+      { id: 'crosswalk_tl_1', col: -2.9, row: -1.5, axis: 'topLeftRoad', span: 1.9 },
+    ];
+    for (const cw of crosswalks) {
+      const halfSpan = (cw.span ?? 1.9) * 0.5;
+      if (cw.axis === 'topRightRoad') {
+        this.drawCrosswalk(ctx, cw.col, cw.row - halfSpan, cw.col, cw.row + halfSpan, true, scale);
+      } else {
+        this.drawCrosswalk(ctx, cw.col - halfSpan, cw.row, cw.col + halfSpan, cw.row, false, scale);
+      }
+    }
+
+    for (const walkway of layout.walkways ?? []) {
+      this.drawCustomWalkway(ctx, walkway, scale, palette);
+    }
 
     this.drawIsoStrip(ctx, -1.65, cols + 2.45, rows + 1.35, rows + 2.45, palette.sidewalkFill, palette.sidewalkStroke);
     this.drawIsoStrip(ctx, cols + 1.35, cols + 2.45, -1.65, rows + 1.35, palette.sidewalkFill, palette.sidewalkStroke);
@@ -388,25 +398,231 @@ export class ExteriorRenderer {
     ctx.restore();
   }
 
-  private drawAcrossStreetBuildings(
+  private isBehindCafeRoom(col: number, row: number, rows: number): boolean {
+    return row < 0 || (col < 0 && row < rows);
+  }
+
+  private renderExteriorPropsLayer(
     ctx: CanvasRenderingContext2D,
+    layout: ExteriorSceneLayout,
+    timeSec: number,
     scale: number,
     branchId: BranchId,
-    layout: ExteriorSceneLayout,
+    layer: 'background' | 'foreground',
   ): void {
-    if (branchId === 'shop_bistro') {
-      let drewAny = false;
-      for (const shop of layout.shops) {
-        if (this.drawShopSprite(ctx, shop.col, shop.row, shop.spriteId, shop.width, scale)) {
-          drewAny = true;
-        }
-      }
-      if (drewAny) return;
-    }
+    const { rows } = this.gridMap;
+    const sway = Math.sin(timeSec * 1.6) * 1.4 * scale;
+    const items: Array<{ depth: number; draw: () => void }> = [];
+
+    const wantsLayer = (col: number, row: number): boolean =>
+      layer === 'background' ? this.isBehindCafeRoom(col, row, rows) : !this.isBehindCafeRoom(col, row, rows);
 
     for (const shop of layout.shops) {
-      this.drawShopfrontBuilding(ctx, shop.col, shop.row, '#fef3c7', '#e7c6a5', '#c2410c', '#dc2626', scale, false);
+      if (!wantsLayer(shop.col, shop.row)) continue;
+      items.push({
+        depth: shop.col + shop.row,
+        draw: () => {
+          if (branchId === 'shop_bistro' && this.drawShopSprite(ctx, shop.col, shop.row, shop.spriteId, shop.width, scale)) {
+            return;
+          }
+          this.drawShopfrontBuilding(ctx, shop.col, shop.row, '#fef3c7', '#e7c6a5', '#c2410c', '#dc2626', scale, false);
+        },
+      });
     }
+
+    for (const bush of layout.flowerBushes) {
+      if (!wantsLayer(bush.col, bush.row)) continue;
+      const itemScale = (bush.scale ?? 1) * scale;
+      items.push({
+        depth: bush.col + bush.row,
+        draw: () => this.drawFlowerBush(ctx, bush.col, bush.row, bush.color ?? '#f472b6', itemScale, bush.flipX),
+      });
+    }
+
+    for (const tree of layout.trees) {
+      if (!wantsLayer(tree.col, tree.row)) continue;
+      const itemScale = (tree.scale ?? 1) * scale;
+      const localSway = tree.row < 0 && tree.col >= 0 ? -sway : sway;
+      items.push({
+        depth: tree.col + tree.row,
+        draw: () => this.drawBranchTree(ctx, tree.col, tree.row, localSway, itemScale, branchId, tree.flipX),
+      });
+    }
+
+    for (const pt of layout.planterTrees) {
+      if (!wantsLayer(pt.col, pt.row)) continue;
+      const itemScale = (pt.scale ?? 1) * scale;
+      items.push({
+        depth: pt.col + pt.row,
+        draw: () => this.drawPlanterTreeAt(ctx, pt.col, pt.row, timeSec, itemScale, branchId, pt.flipX),
+      });
+    }
+
+    for (const lamp of layout.lamps) {
+      if (!wantsLayer(lamp.col, lamp.row)) continue;
+      const itemScale = (lamp.scale ?? 1) * scale;
+      items.push({
+        depth: lamp.col + lamp.row,
+        draw: () => this.drawLightFixtureAt(ctx, lamp.col, lamp.row, timeSec, itemScale, branchId),
+      });
+    }
+
+    for (const bench of layout.benches) {
+      if (!wantsLayer(bench.col, bench.row)) continue;
+      const itemScale = (bench.scale ?? 1) * scale;
+      items.push({
+        depth: bench.col + bench.row,
+        draw: () => this.drawIsoBench(ctx, bench.col, bench.row, itemScale, bench.orientation, bench.flipX),
+      });
+    }
+
+    for (const box of layout.flowerBoxes) {
+      if (!wantsLayer(box.col, box.row)) continue;
+      const itemScale = (box.scale ?? 1) * scale;
+      items.push({
+        depth: box.col + box.row,
+        draw: () => this.drawPatioFlowerBox(ctx, box.col, box.row, itemScale, box.color ?? '#f472b6', box.flipX),
+      });
+    }
+
+    if (branchId !== 'shop_trattoria') {
+      const fountains = layout.fountains ?? [{ id: 'fountain_1', kind: 'fountain', col: layout.fountainPos.col, row: layout.fountainPos.row, scale: 1 }];
+      for (const f of fountains) {
+        if (!wantsLayer(f.col, f.row)) continue;
+        const itemScale = (f.scale ?? 1) * scale;
+        items.push({
+          depth: f.col + f.row,
+          draw: () => this.drawFountainAt(ctx, f.col, f.row, timeSec, itemScale, branchId),
+        });
+      }
+    }
+
+    (layout.walkways ?? []).forEach((walkway, wIdx) => {
+      if (!walkway.hasPedestrians) return;
+      const alongCol = walkway.widthCols >= walkway.lengthRows;
+      const span = Math.max(0.4, (alongCol ? walkway.widthCols : walkway.lengthRows) - 0.5);
+      const count = span >= 3.2 ? 2 : 1;
+      for (let i = 0; i < count; i += 1) {
+        const speed = 0.42 + (i % 2) * 0.12;
+        const rawT = (timeSec * speed + i * 0.5 + wIdx * 0.37) % 2;
+        const dir = rawT <= 1 ? 1 : -1;
+        const frac = rawT <= 1 ? rawT : 2 - rawT;
+        const offset = (frac - 0.5) * span;
+        const laneShift = count === 2 ? (i === 0 ? -0.18 : 0.18) : 0;
+        const pCol = alongCol ? walkway.col + offset : walkway.col + laneShift;
+        const pRow = alongCol ? walkway.row + laneShift : walkway.row + offset;
+        if (!wantsLayer(pCol, pRow)) continue;
+        const dCol = alongCol ? dir : 0;
+        const dRow = alongCol ? 0 : dir;
+        items.push({
+          depth: pCol + pRow + 0.05,
+          draw: () => this.drawPedestrian(ctx, pCol, pRow, (wIdx + i) % PEDESTRIAN_LOOKS.length, timeSec + i, scale, dCol, dRow),
+        });
+      }
+    });
+
+    items.sort((a, b) => a.depth - b.depth);
+    for (const item of items) {
+      item.draw();
+    }
+  }
+
+  private drawCustomWalkway(
+    ctx: CanvasRenderingContext2D,
+    walkway: ExteriorWalkwayProp,
+    scale: number,
+    palette: ExteriorPalette,
+  ): void {
+    const c1 = walkway.col - walkway.widthCols * 0.5;
+    const c2 = walkway.col + walkway.widthCols * 0.5;
+    const r1 = walkway.row - walkway.lengthRows * 0.5;
+    const r2 = walkway.row + walkway.lengthRows * 0.5;
+
+    let fill = palette.sidewalkFill;
+    let stroke = palette.sidewalkStroke;
+    let lineColor = 'rgba(160, 128, 96, 0.25)';
+
+    if (walkway.style === 'cobble') {
+      fill = '#d6d3d1';
+      stroke = '#78716c';
+      lineColor = 'rgba(87, 83, 78, 0.26)';
+    } else if (walkway.style === 'plaza') {
+      fill = palette.plazaFill;
+      stroke = '#b89f87';
+      lineColor = 'rgba(180, 145, 110, 0.24)';
+    } else if (walkway.style === 'wood_deck') {
+      fill = '#d9a066';
+      stroke = '#8c5327';
+      lineColor = 'rgba(104, 58, 22, 0.28)';
+    }
+
+    this.drawIsoStrip(ctx, c1, c2, r1, r2, fill, stroke);
+
+    ctx.save();
+    ctx.strokeStyle = lineColor;
+    ctx.lineWidth = Math.max(1, scale);
+    const step = walkway.style === 'cobble' ? 0.55 : 0.7;
+    if (walkway.style !== 'wood_deck' || walkway.widthCols < walkway.lengthRows) {
+      for (let c = c1 + step; c < c2 - 0.08; c += step) {
+        const a = this.projector.gridToScreen(c, r1);
+        const b = this.projector.gridToScreen(c, r2);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
+    if (walkway.style !== 'wood_deck' || walkway.widthCols >= walkway.lengthRows) {
+      for (let r = r1 + step; r < r2 - 0.08; r += step) {
+        const a = this.projector.gridToScreen(c1, r);
+        const b = this.projector.gridToScreen(c2, r);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawFountainAt(
+    ctx: CanvasRenderingContext2D,
+    col: number,
+    row: number,
+    timeSec: number,
+    scale: number,
+    branchId: BranchId,
+  ): void {
+    const palette = EXTERIOR_PALETTES[branchId];
+    const plazaP = this.projector.gridToScreen(col, row);
+    ctx.save();
+    ctx.translate(plazaP.x, plazaP.y);
+    ctx.scale(scale, scale);
+    IsoDrawHelpers.drawDiamond(ctx, { x: 0, y: 0 }, 96, 48, palette.plazaFill, '#b89f87', 1.6);
+    const fountainSprite = this.spriteLoader.getExteriorSprite('ext_plaza_fountain');
+    if (fountainSprite) {
+      const sw = fountainSprite instanceof HTMLImageElement ? fountainSprite.naturalWidth : fountainSprite.width;
+      const sh = fountainSprite instanceof HTMLImageElement ? fountainSprite.naturalHeight : fountainSprite.height;
+      const dw = 84;
+      const dh = dw * (sh / Math.max(1, sw));
+      ctx.drawImage(fountainSprite, -dw * 0.5, 18 - dh, dw, dh);
+    } else {
+      IsoDrawHelpers.drawIsoBox(ctx, { x: 0, y: 0 }, 42, 21, 10, '#f1f5f9', '#cbd5e1', '#94a3b8');
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 15, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const bob = Math.sin(timeSec * 6) * 2;
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.quadraticCurveTo(-6, -24 + bob, -9, -11);
+      ctx.moveTo(0, -12);
+      ctx.quadraticCurveTo(6, -24 + bob, 9, -11);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private drawShopSprite(
@@ -470,113 +686,6 @@ export class ExteriorRenderer {
     ctx.restore();
   }
 
-  private drawUpperAndFarNature(
-    ctx: CanvasRenderingContext2D,
-    timeSec: number,
-    scale: number,
-    branchId: BranchId,
-    layout: ExteriorSceneLayout,
-  ): void {
-    const sway = Math.sin(timeSec * 1.6) * 1.4 * scale;
-    for (const bush of layout.flowerBushes.filter((b) => b.row < 0 || b.col < 0)) {
-      this.drawFlowerBush(ctx, bush.col, bush.row, bush.color ?? '#f472b6', scale);
-    }
-    for (const tree of layout.trees.filter((t) => t.row < 0 && t.col < 0)) {
-      this.drawBranchTree(ctx, tree.col, tree.row, sway, scale, branchId);
-    }
-    for (const tree of layout.trees.filter((t) => t.row < 0 && t.col >= 0)) {
-      this.drawBranchTree(ctx, tree.col, tree.row, -sway, scale, branchId);
-    }
-  }
-
-  private drawBackLeftPatioProps(ctx: CanvasRenderingContext2D, scale: number): void {
-    const doorRow = this.gridMap.entranceTile.row;
-
-    const signP = this.projector.gridToScreen(-0.55, doorRow - 0.35);
-    ctx.save();
-    ctx.translate(signP.x, signP.y);
-    ctx.scale(scale, scale);
-    ctx.fillStyle = 'rgba(42, 26, 14, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 10, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#334155';
-    ctx.strokeStyle = '#92400e';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(-8, -20, 16, 20, 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#fef3c7';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-4, -14);
-    ctx.lineTo(4, -14);
-    ctx.moveTo(-4, -9);
-    ctx.lineTo(3, -9);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawFrontPatioProps(ctx: CanvasRenderingContext2D, scale: number, layout: ExteriorSceneLayout): void {
-    for (const bench of layout.benches) {
-      this.drawIsoBench(ctx, bench.col, bench.row, scale, bench.orientation);
-    }
-    for (const box of layout.flowerBoxes) {
-      this.drawPatioFlowerBox(ctx, box.col, box.row, scale, box.color ?? '#f472b6');
-    }
-  }
-
-  private drawOuterLandscaping(
-    ctx: CanvasRenderingContext2D,
-    timeSec: number,
-    sway: number,
-    scale: number,
-    branchId: BranchId,
-    layout: ExteriorSceneLayout,
-  ): void {
-    const palette = EXTERIOR_PALETTES[branchId];
-
-    if (branchId !== 'shop_trattoria') {
-      const plazaP = this.projector.gridToScreen(layout.fountainPos.col, layout.fountainPos.row);
-      ctx.save();
-      ctx.translate(plazaP.x, plazaP.y);
-      ctx.scale(scale, scale);
-      IsoDrawHelpers.drawDiamond(ctx, { x: 0, y: 0 }, 96, 48, palette.plazaFill, '#b89f87', 1.6);
-      const fountainSprite = this.spriteLoader.getExteriorSprite('ext_plaza_fountain');
-      if (fountainSprite) {
-        const sw = fountainSprite instanceof HTMLImageElement ? fountainSprite.naturalWidth : fountainSprite.width;
-        const sh = fountainSprite instanceof HTMLImageElement ? fountainSprite.naturalHeight : fountainSprite.height;
-        const dw = 84;
-        const dh = dw * (sh / Math.max(1, sw));
-        ctx.drawImage(fountainSprite, -dw * 0.5, 18 - dh, dw, dh);
-      } else {
-        IsoDrawHelpers.drawIsoBox(ctx, { x: 0, y: 0 }, 42, 21, 10, '#f1f5f9', '#cbd5e1', '#94a3b8');
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.ellipse(0, -10, 15, 7.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const bob = Math.sin(timeSec * 6) * 2;
-        ctx.strokeStyle = '#bae6fd';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(0, -12);
-        ctx.quadraticCurveTo(-6, -24 + bob, -9, -11);
-        ctx.moveTo(0, -12);
-        ctx.quadraticCurveTo(6, -24 + bob, 9, -11);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    for (const bush of layout.flowerBushes.filter((b) => b.row >= 0 && b.col >= 0)) {
-      this.drawFlowerBush(ctx, bush.col, bush.row, bush.color ?? '#f472b6', scale);
-    }
-    for (const tree of layout.trees.filter((t) => t.row >= 0)) {
-      this.drawBranchTree(ctx, tree.col, tree.row, sway, scale, branchId);
-    }
-  }
-
   private drawPlanterTreeAt(
     ctx: CanvasRenderingContext2D,
     col: number,
@@ -584,12 +693,13 @@ export class ExteriorRenderer {
     timeSec: number,
     scale: number,
     branchId: BranchId,
+    flipX = false,
   ): void {
     const sway = Math.sin(timeSec * 1.5) * 1.2 * scale;
     const p = this.projector.gridToScreen(col, row);
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.scale(scale, scale);
+    ctx.scale(flipX ? -scale : scale, scale);
 
     if (branchId === 'shop_bistro') {
       const sprite = this.spriteLoader.getExteriorSprite('ext_planter_tree');
@@ -621,6 +731,35 @@ export class ExteriorRenderer {
     ctx.restore();
   }
 
+  private drawBackLeftPatioProps(ctx: CanvasRenderingContext2D, scale: number): void {
+    const doorRow = this.gridMap.entranceTile.row;
+
+    const signP = this.projector.gridToScreen(-0.55, doorRow - 0.35);
+    ctx.save();
+    ctx.translate(signP.x, signP.y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(42, 26, 14, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 10, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-8, -20, 16, 20, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-4, -14);
+    ctx.lineTo(4, -14);
+    ctx.moveTo(-4, -9);
+    ctx.lineTo(3, -9);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private drawBranchTree(
     ctx: CanvasRenderingContext2D,
     col: number,
@@ -628,11 +767,12 @@ export class ExteriorRenderer {
     sway: number,
     scale: number,
     branchId: BranchId,
+    flipX = false,
   ): void {
     const p = this.projector.gridToScreen(col, row);
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.scale(scale, scale);
+    ctx.scale(flipX ? -scale : scale, scale);
 
     ctx.fillStyle = 'rgba(30, 58, 26, 0.22)';
     ctx.beginPath();
@@ -756,11 +896,12 @@ export class ExteriorRenderer {
     row: number,
     scale: number,
     orientation: 'frontLeft' | 'frontRight' | 'backLeft',
+    flipX = false,
   ): void {
     const p = this.projector.gridToScreen(col, row);
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.scale(scale, scale);
+    ctx.scale(flipX ? -scale : scale, scale);
 
     ctx.fillStyle = 'rgba(42, 26, 14, 0.20)';
     ctx.beginPath();
@@ -809,11 +950,12 @@ export class ExteriorRenderer {
     row: number,
     scale: number,
     flowerColor: string,
+    flipX = false,
   ): void {
     const p = this.projector.gridToScreen(col, row);
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.scale(scale, scale);
+    ctx.scale(flipX ? -scale : scale, scale);
 
     const sprite = this.spriteLoader.getExteriorSprite('ext_flower_box');
     if (sprite) {
@@ -1091,84 +1233,86 @@ export class ExteriorRenderer {
     scale: number,
     layout: ExteriorSceneLayout,
   ): void {
-    const trShop = layout.shops.find((s) => s.id === 'across_bakery_tr');
-    if (trShop) {
-      // 14s loop: approach along sidewalk -> turn into bakery doorway -> browse inside -> exit
-      const cycle = ((timeSec + 2.0) % 14) / 14;
-      let col = trShop.entryCol;
-      let row = -4.55;
-      let dCol = 1;
-      let dRow = 0;
-      let alpha = 1;
-      if (cycle < 0.30) {
-        col = trShop.entryCol - 2.6 + (cycle / 0.30) * 2.6;
-        dCol = 1;
-        dRow = 0;
-      } else if (cycle < 0.42) {
-        const k = (cycle - 0.30) / 0.12;
-        row = -4.55 + k * (trShop.entryRow - -4.55);
-        dCol = 0;
-        dRow = -1;
-        alpha = 1 - k * 0.9;
-      } else if (cycle < 0.64) {
-        alpha = 0;
-      } else if (cycle < 0.76) {
-        const k = (cycle - 0.64) / 0.12;
-        row = trShop.entryRow + k * (-4.55 - trShop.entryRow);
-        dCol = 0;
-        dRow = 1;
-        alpha = 0.1 + k * 0.9;
+    const visitorShops = layout.shops.filter((s: ShopPlacement) => s.hasVisitor);
+    visitorShops.forEach((shop, idx) => {
+      if (shop.side === 'topRight') {
+        const cycle = ((timeSec + 2.0 + idx * 4.5) % 14) / 14;
+        const sidewalkRow = shop.row + 2.1;
+        const doorwayRow = shop.row + 1.4;
+        let col = shop.entryCol;
+        let row = sidewalkRow;
+        let dCol = 1;
+        let dRow = 0;
+        let alpha = 1;
+        if (cycle < 0.30) {
+          col = shop.entryCol - 2.6 + (cycle / 0.30) * 2.6;
+          dCol = 1;
+          dRow = 0;
+        } else if (cycle < 0.42) {
+          const k = (cycle - 0.30) / 0.12;
+          row = sidewalkRow + k * (doorwayRow - sidewalkRow);
+          dCol = 0;
+          dRow = -1;
+          alpha = 1 - k * 0.9;
+        } else if (cycle < 0.64) {
+          alpha = 0;
+        } else if (cycle < 0.76) {
+          const k = (cycle - 0.64) / 0.12;
+          row = doorwayRow + k * (sidewalkRow - doorwayRow);
+          dCol = 0;
+          dRow = 1;
+          alpha = 0.1 + k * 0.9;
+        } else {
+          col = shop.entryCol + ((cycle - 0.76) / 0.24) * 2.8;
+          dCol = 1;
+          dRow = 0;
+        }
+        if (alpha > 0.04) {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this.drawPedestrian(ctx, col, row, (1 + idx * 2) % PEDESTRIAN_LOOKS.length, timeSec, scale, dCol, dRow);
+          ctx.restore();
+        }
       } else {
-        col = trShop.entryCol + ((cycle - 0.76) / 0.24) * 2.8;
-        dCol = 1;
-        dRow = 0;
+        const cycle = ((timeSec + 7.5 + idx * 4.5) % 16) / 16;
+        const sidewalkCol = shop.col + 2.1;
+        const doorwayCol = shop.col + 1.4;
+        let col = sidewalkCol;
+        let row = shop.entryRow;
+        let dCol = 0;
+        let dRow = -1;
+        let alpha = 1;
+        if (cycle < 0.30) {
+          row = shop.entryRow + 2.4 - (cycle / 0.30) * 2.4;
+          dCol = 0;
+          dRow = -1;
+        } else if (cycle < 0.42) {
+          const k = (cycle - 0.30) / 0.12;
+          col = sidewalkCol + k * (doorwayCol - sidewalkCol);
+          dCol = -1;
+          dRow = 0;
+          alpha = 1 - k * 0.9;
+        } else if (cycle < 0.64) {
+          alpha = 0;
+        } else if (cycle < 0.76) {
+          const k = (cycle - 0.64) / 0.12;
+          col = doorwayCol + k * (sidewalkCol - doorwayCol);
+          dCol = 1;
+          dRow = 0;
+          alpha = 0.1 + k * 0.9;
+        } else {
+          row = shop.entryRow - ((cycle - 0.76) / 0.24) * 2.4;
+          dCol = 0;
+          dRow = -1;
+        }
+        if (alpha > 0.04) {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          this.drawPedestrian(ctx, col, row, (3 + idx * 2) % PEDESTRIAN_LOOKS.length, timeSec + 0.9, scale, dCol, dRow);
+          ctx.restore();
+        }
       }
-      if (alpha > 0.04) {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        this.drawPedestrian(ctx, col, row, 1, timeSec, scale, dCol, dRow);
-        ctx.restore();
-      }
-    }
-
-    const tlShop = layout.shops.find((s) => s.id === 'across_florist_tl');
-    if (tlShop) {
-      const cycle = ((timeSec + 7.5) % 16) / 16;
-      let col = -4.55;
-      let row = tlShop.entryRow;
-      let dCol = 0;
-      let dRow = -1;
-      let alpha = 1;
-      if (cycle < 0.30) {
-        row = tlShop.entryRow + 2.4 - (cycle / 0.30) * 2.4;
-        dCol = 0;
-        dRow = -1;
-      } else if (cycle < 0.42) {
-        const k = (cycle - 0.30) / 0.12;
-        col = -4.55 + k * (tlShop.entryCol - -4.55);
-        dCol = -1;
-        dRow = 0;
-        alpha = 1 - k * 0.9;
-      } else if (cycle < 0.64) {
-        alpha = 0;
-      } else if (cycle < 0.76) {
-        const k = (cycle - 0.64) / 0.12;
-        col = tlShop.entryCol + k * (-4.55 - tlShop.entryCol);
-        dCol = 1;
-        dRow = 0;
-        alpha = 0.1 + k * 0.9;
-      } else {
-        row = tlShop.entryRow - ((cycle - 0.76) / 0.24) * 2.4;
-        dCol = 0;
-        dRow = -1;
-      }
-      if (alpha > 0.04) {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        this.drawPedestrian(ctx, col, row, 3, timeSec + 0.9, scale, dCol, dRow);
-        ctx.restore();
-      }
-    }
+    });
   }
 
   private drawPassingVehicles(
@@ -1319,11 +1463,12 @@ export class ExteriorRenderer {
     row: number,
     petalColor: string,
     scale: number,
+    flipX = false,
   ): void {
     const p = this.projector.gridToScreen(col, row);
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.scale(scale, scale);
+    ctx.scale(flipX ? -scale : scale, scale);
 
     ctx.fillStyle = 'rgba(30, 58, 26, 0.18)';
     ctx.beginPath();

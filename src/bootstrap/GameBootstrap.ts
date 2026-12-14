@@ -9,6 +9,11 @@ import { RecipeRepository } from '../data/RecipeRepository';
 import { ThemeRepository } from '../data/ThemeRepository';
 import { WallDecorRepository } from '../data/WallDecorRepository';
 import { AStarPathfinder } from '../engine/AStarPathfinder';
+import { DEV_SCENE_EDITOR_ENABLED } from '../dev/DevFlags';
+import { ExteriorEditorInputHandler } from '../dev/ExteriorEditorInputHandler';
+import { ExteriorEditorOverlayRenderer } from '../dev/ExteriorEditorOverlayRenderer';
+import { ExteriorSceneEditorPresenter } from '../dev/ExteriorSceneEditorPresenter';
+import { ExteriorSceneEditorService } from '../dev/ExteriorSceneEditorService';
 import { EventBus } from '../engine/EventBus';
 import { GameLoop } from '../engine/GameLoop';
 import { GridMap } from '../engine/GridMap';
@@ -255,13 +260,23 @@ export class GameBootstrap {
 
     // 6. Rendering pipeline (bright daylight + camera zoom/pan + 3D hit-testing)
     const camera = new CameraController();
+    const sceneEditor = DEV_SCENE_EDITOR_ENABLED
+      ? new ExteriorSceneEditorService(gridMap, buildService, camera)
+      : undefined;
+    const devOverlay = sceneEditor
+      ? new ExteriorEditorOverlayRenderer(gridMap, projector, sceneEditor)
+      : undefined;
+    const devInput = sceneEditor
+      ? new ExteriorEditorInputHandler(canvas, projector, sceneEditor)
+      : undefined;
+
     const hitTester = new IsometricHitTester(gridMap, projector, furnitureRepo, cooking, customers);
     const particles = new ParticleSystem(projector, eventBus);
     const spriteLoader = new SpriteAssetLoader(eventBus);
     DishIconRenderer.setSpriteLoader(spriteLoader);
     CharacterRigRenderer.setSpriteLoader(spriteLoader);
     ChefAvatarRenderer.setSpriteLoader(spriteLoader);
-    const exteriorRenderer = new ExteriorRenderer(gridMap, projector, branchService, spriteLoader);
+    const exteriorRenderer = new ExteriorRenderer(gridMap, projector, branchService, spriteLoader, sceneEditor);
     const tileRenderer = new IsoTileRenderer(
       gridMap,
       projector,
@@ -304,6 +319,7 @@ export class GameBootstrap {
       furnitureRenderer,
       characterRenderer,
       particles,
+      devOverlay,
     );
 
     // 7. Input & UI Presenters
@@ -320,6 +336,7 @@ export class GameBootstrap {
       tileRenderer,
       camera,
       hitTester,
+      devInput,
     );
     input.attach();
 
@@ -398,11 +415,15 @@ export class GameBootstrap {
     levelUpModal.init();
     new ToastPresenter(eventBus).init();
     new WelcomeModalPresenter(avatar, avatarRepo, cafeStatus, platform, i18n, eventBus).init();
+    if (sceneEditor) {
+      new ExteriorSceneEditorPresenter(sceneEditor, platform, eventBus).init();
+    }
 
-    // 8. Synchronize CrazyGames SDK state & simulation loop across build mode and all modals
+    // 8. Synchronize CrazyGames SDK state & simulation loop across build mode, scene editor, and all modals
     syncPlatformGameplayState = (): void => {
       if (!platformReady) return;
-      const shouldBeActive = !buildService.isBuildMode && !DialogHelpers.hasOpenModal();
+      const shouldBeActive =
+        !buildService.isBuildMode && !DialogHelpers.hasOpenModal() && !sceneEditor?.isActive;
       if (shouldBeActive === sdkGameplayActive) return;
       sdkGameplayActive = shouldBeActive;
       if (shouldBeActive) {
@@ -413,13 +434,14 @@ export class GameBootstrap {
     };
     DialogHelpers.onModalStateChange(syncPlatformGameplayState);
     eventBus.on('build:modeChanged', syncPlatformGameplayState);
+    sceneEditor?.onChange(syncPlatformGameplayState);
     syncPlatformGameplayState();
 
     const loop = new GameLoop(
       [cooking, customers, staff, chefActor, rushHour, boosters, reputation, branchService],
       [particles, hud],
       () => sceneRenderer.render(),
-      () => buildService.isBuildMode || DialogHelpers.hasOpenModal(),
+      () => buildService.isBuildMode || DialogHelpers.hasOpenModal() || Boolean(sceneEditor?.isActive),
     );
     loop.start();
     return loop;

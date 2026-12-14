@@ -12,6 +12,7 @@ import { PlacedFurniture } from '../core/types/DomainModels';
 import { FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
 import { IsometricProjector } from '../engine/IsometricProjector';
+import { ExteriorEditorOverlayRenderer } from '../dev/ExteriorEditorOverlayRenderer';
 import { CharacterRenderer } from './CharacterRenderer';
 import { ExteriorRenderer } from './ExteriorRenderer';
 import { FurnitureRenderer } from './FurnitureRenderer';
@@ -49,6 +50,7 @@ export class CafeSceneRenderer {
   private readonly furnitureRenderer: FurnitureRenderer;
   private readonly characterRenderer: CharacterRenderer;
   private readonly particles: ParticleSystem;
+  private readonly devOverlay?: ExteriorEditorOverlayRenderer;
 
   private hoveredTile: GridPoint | null = null;
   private hoveredFurnitureId: string | null = null;
@@ -75,6 +77,7 @@ export class CafeSceneRenderer {
     furnitureRenderer: FurnitureRenderer,
     characterRenderer: CharacterRenderer,
     particles: ParticleSystem,
+    devOverlay?: ExteriorEditorOverlayRenderer,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context is unavailable.');
@@ -99,6 +102,7 @@ export class CafeSceneRenderer {
     this.furnitureRenderer = furnitureRenderer;
     this.characterRenderer = characterRenderer;
     this.particles = particles;
+    this.devOverlay = devOverlay;
 
     this.resize();
   }
@@ -147,6 +151,7 @@ export class CafeSceneRenderer {
     this.renderWallEdgeExpandSign();
     this.renderBuildGhost();
     this.particles.render(this.ctx);
+    this.devOverlay?.render(this.ctx);
   }
 
   private renderWallEdgeExpandSign(): void {
@@ -369,7 +374,8 @@ export class CafeSceneRenderer {
     const maxTileWByWidth = Math.min(104, Math.floor((width * 0.84) / (span * 0.5)));
     const maxTileWByHeight = Math.min(104, Math.floor((availTotalH - 16) / (1 + span * 0.25)));
     const baseTileW = Math.max(32, Math.min(maxTileWByWidth, maxTileWByHeight));
-    const tileW = Math.max(28, Math.min(168, baseTileW * this.camera.zoom));
+    const minTileW = this.camera.isDevFreeCamera ? 16 : 28;
+    const tileW = Math.max(minTileW, Math.min(168, baseTileW * this.camera.zoom));
     this.projector.setTileSize(tileW, tileW * 0.5);
 
     const wallH = tileW;
