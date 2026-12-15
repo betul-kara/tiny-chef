@@ -7,6 +7,7 @@ export type SpriteAsset = HTMLImageElement | HTMLCanvasElement;
 export interface ISpriteLoader {
   getSprite(definitionId: string): SpriteAsset | null;
   getTintedSprite(definitionId: string, colorVariantId?: string): SpriteAsset | null;
+  getChairBackrestOverlay(colorVariantId?: string): SpriteAsset | null;
   getWallDecorSprite(decorId: string): SpriteAsset | null;
   getExteriorSprite(exteriorId: string, colorVariantId?: string): SpriteAsset | null;
   getCharacterSprite(characterId: string): SpriteAsset | null;

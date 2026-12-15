@@ -156,19 +156,7 @@ export class ExteriorRenderer {
       this.drawMediterraneanSea(ctx, timeSec, scale);
     }
     this.drawRoadsAndPatio(ctx, scale, palette, layout);
-    this.drawBackLeftPatioProps(ctx, scale);
     this.renderExteriorPropsLayer(ctx, layout, timeSec, scale, branchId, 'background');
-    this.drawPassingVehicles(ctx, timeSec, scale, branchId);
-
-    const colLoop = cols + 10;
-    const p2Col = colLoop - ((timeSec * 0.5 + 3) % colLoop) - 4.2;
-    this.drawPedestrian(ctx, p2Col, -4.45, 2, timeSec + 1.2, scale, -1, 0);
-
-    const rowLoop = rows + 10;
-    const p1Row = ((timeSec * 0.55) % rowLoop) - 4.2;
-    this.drawPedestrian(ctx, -4.45, p1Row, 0, timeSec, scale, 0, 1);
-
-    this.drawAmbientShopVisitors(ctx, timeSec, scale, layout);
   }
 
   public renderForeground(ctx: CanvasRenderingContext2D, width: number, timeSec: number): void {
@@ -176,18 +164,6 @@ export class ExteriorRenderer {
     const { cols, rows } = this.gridMap;
     const scale = this.projector.tileWidth / 96;
     const layout = this.layoutProvider ? this.layoutProvider.getLayout(cols, rows) : buildExteriorLayout(cols, rows);
-
-    const flLoop = cols + 5;
-    const fl1 = ((timeSec * 0.62 + 1.2) % flLoop) - 1.8;
-    const fl2 = flLoop - ((timeSec * 0.5 + 3.4) % flLoop) - 1.8;
-    this.drawPedestrian(ctx, fl1, rows + 1.56, 3, timeSec, scale, 1, 0);
-    this.drawPedestrian(ctx, fl2, rows + 1.74, 1, timeSec + 0.7, scale, -1, 0);
-
-    const frLoop = rows + 5;
-    const fr1 = ((timeSec * 0.56 + 0.5) % frLoop) - 1.8;
-    const fr2 = frLoop - ((timeSec * 0.48 + 2.8) % frLoop) - 1.8;
-    this.drawPedestrian(ctx, cols + 1.56, fr1, 0, timeSec + 1.1, scale, 0, 1);
-    this.drawPedestrian(ctx, cols + 1.74, fr2, 2, timeSec + 1.9, scale, 0, -1);
 
     this.renderExteriorPropsLayer(ctx, layout, timeSec, scale, branchId, 'foreground');
 
@@ -410,12 +386,21 @@ export class ExteriorRenderer {
     branchId: BranchId,
     layer: 'background' | 'foreground',
   ): void {
-    const { rows } = this.gridMap;
+    const { cols, rows } = this.gridMap;
     const sway = Math.sin(timeSec * 1.6) * 1.4 * scale;
     const items: Array<{ depth: number; draw: () => void }> = [];
 
     const wantsLayer = (col: number, row: number): boolean =>
       layer === 'background' ? this.isBehindCafeRoom(col, row, rows) : !this.isBehindCafeRoom(col, row, rows);
+
+    const signCol = -0.55;
+    const signRow = this.gridMap.entranceTile.row - 0.35;
+    if (wantsLayer(signCol, signRow)) {
+      items.push({
+        depth: signCol + signRow,
+        draw: () => this.drawBackLeftPatioProps(ctx, scale),
+      });
+    }
 
     for (const shop of layout.shops) {
       if (!wantsLayer(shop.col, shop.row)) continue;
@@ -520,6 +505,59 @@ export class ExteriorRenderer {
         });
       }
     });
+
+    const colLoop = cols + 10;
+    const p2Col = colLoop - ((timeSec * 0.5 + 3) % colLoop) - 4.2;
+    if (wantsLayer(p2Col, -4.45)) {
+      items.push({
+        depth: p2Col - 4.45 + 0.05,
+        draw: () => this.drawPedestrian(ctx, p2Col, -4.45, 2, timeSec + 1.2, scale, -1, 0),
+      });
+    }
+
+    const rowLoop = rows + 10;
+    const p1Row = ((timeSec * 0.55) % rowLoop) - 4.2;
+    if (wantsLayer(-4.45, p1Row)) {
+      items.push({
+        depth: -4.45 + p1Row + 0.05,
+        draw: () => this.drawPedestrian(ctx, -4.45, p1Row, 0, timeSec, scale, 0, 1),
+      });
+    }
+
+    const flLoop = cols + 5;
+    const fl1 = ((timeSec * 0.62 + 1.2) % flLoop) - 1.8;
+    const fl2 = flLoop - ((timeSec * 0.5 + 3.4) % flLoop) - 1.8;
+    if (wantsLayer(fl1, rows + 1.56)) {
+      items.push({
+        depth: fl1 + rows + 1.56 + 0.05,
+        draw: () => this.drawPedestrian(ctx, fl1, rows + 1.56, 3, timeSec, scale, 1, 0),
+      });
+    }
+    if (wantsLayer(fl2, rows + 1.74)) {
+      items.push({
+        depth: fl2 + rows + 1.74 + 0.05,
+        draw: () => this.drawPedestrian(ctx, fl2, rows + 1.74, 1, timeSec + 0.7, scale, -1, 0),
+      });
+    }
+
+    const frLoop = rows + 5;
+    const fr1 = ((timeSec * 0.56 + 0.5) % frLoop) - 1.8;
+    const fr2 = frLoop - ((timeSec * 0.48 + 2.8) % frLoop) - 1.8;
+    if (wantsLayer(cols + 1.56, fr1)) {
+      items.push({
+        depth: cols + 1.56 + fr1 + 0.05,
+        draw: () => this.drawPedestrian(ctx, cols + 1.56, fr1, 0, timeSec + 1.1, scale, 0, 1),
+      });
+    }
+    if (wantsLayer(cols + 1.74, fr2)) {
+      items.push({
+        depth: cols + 1.74 + fr2 + 0.05,
+        draw: () => this.drawPedestrian(ctx, cols + 1.74, fr2, 2, timeSec + 1.9, scale, 0, -1),
+      });
+    }
+
+    this.collectAmbientShopVisitors(ctx, timeSec, scale, layout, wantsLayer, items);
+    this.collectPassingVehicles(ctx, timeSec, scale, wantsLayer, items);
 
     items.sort((a, b) => a.depth - b.depth);
     for (const item of items) {
@@ -1227,11 +1265,13 @@ export class ExteriorRenderer {
     ctx.stroke();
   }
 
-  private drawAmbientShopVisitors(
+  private collectAmbientShopVisitors(
     ctx: CanvasRenderingContext2D,
     timeSec: number,
     scale: number,
     layout: ExteriorSceneLayout,
+    wantsLayer: (col: number, row: number) => boolean,
+    items: Array<{ depth: number; draw: () => void }>,
   ): void {
     const visitorShops = layout.shops.filter((s: ShopPlacement) => s.hasVisitor);
     visitorShops.forEach((shop, idx) => {
@@ -1267,11 +1307,16 @@ export class ExteriorRenderer {
           dCol = 1;
           dRow = 0;
         }
-        if (alpha > 0.04) {
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          this.drawPedestrian(ctx, col, row, (1 + idx * 2) % PEDESTRIAN_LOOKS.length, timeSec, scale, dCol, dRow);
-          ctx.restore();
+        if (alpha > 0.04 && wantsLayer(col, row)) {
+          items.push({
+            depth: col + row + 0.05,
+            draw: () => {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              this.drawPedestrian(ctx, col, row, (1 + idx * 2) % PEDESTRIAN_LOOKS.length, timeSec, scale, dCol, dRow);
+              ctx.restore();
+            },
+          });
         }
       } else {
         const cycle = ((timeSec + 7.5 + idx * 4.5) % 16) / 16;
@@ -1305,37 +1350,39 @@ export class ExteriorRenderer {
           dCol = 0;
           dRow = -1;
         }
-        if (alpha > 0.04) {
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          this.drawPedestrian(ctx, col, row, (3 + idx * 2) % PEDESTRIAN_LOOKS.length, timeSec + 0.9, scale, dCol, dRow);
-          ctx.restore();
+        if (alpha > 0.04 && wantsLayer(col, row)) {
+          items.push({
+            depth: col + row + 0.05,
+            draw: () => {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              this.drawPedestrian(ctx, col, row, (3 + idx * 2) % PEDESTRIAN_LOOKS.length, timeSec + 0.9, scale, dCol, dRow);
+              ctx.restore();
+            },
+          });
         }
       }
     });
   }
 
-  private drawPassingVehicles(
+  private collectPassingVehicles(
     ctx: CanvasRenderingContext2D,
     timeSec: number,
     scale: number,
-    branchId: BranchId,
+    wantsLayer: (col: number, row: number) => boolean,
+    items: Array<{ depth: number; draw: () => void }>,
   ): void {
     const { cols, rows } = this.gridMap;
     const vehicles = this.traffic.update(timeSec, cols, rows);
 
-    // Painter's depth order (col + row) so overlapping lanes sort cleanly
-    const sorted = [...vehicles].sort((a, b) => {
-      const aDepth = a.axis === 'col' ? a.pos + a.laneOffset : a.laneOffset + a.pos;
-      const bDepth = b.axis === 'col' ? b.pos + b.laneOffset : b.laneOffset + b.pos;
-      return aDepth - bDepth;
-    });
-
-    for (const car of sorted) {
+    for (const car of vehicles) {
       const col = car.axis === 'col' ? car.pos : car.laneOffset;
       const row = car.axis === 'row' ? car.pos : car.laneOffset;
-      void branchId;
-      this.drawCuteCar(ctx, col, row, car, timeSec, scale);
+      if (!wantsLayer(col, row)) continue;
+      items.push({
+        depth: col + row + 0.02,
+        draw: () => this.drawCuteCar(ctx, col, row, car, timeSec, scale),
+      });
     }
   }
 

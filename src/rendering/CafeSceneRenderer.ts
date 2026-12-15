@@ -145,6 +145,7 @@ export class CafeSceneRenderer {
     this.renderHoveredFurnitureHalo();
     this.renderWalkableFloorDecor();
     this.renderDepthSortedWorld();
+    this.renderCustomerStatusOverlays();
     this.exteriorRenderer.renderForeground(this.ctx, width, this.elapsedSec);
     this.renderChefTaskQueue();
     this.renderGrandOpeningArrow();
@@ -437,17 +438,32 @@ export class CafeSceneRenderer {
           const isBackView = slot ? slot.isBackView : customer.seatIndex === 1;
           const peekDir = slot ? slot.peekDir : (-TableSeatLayout.getFlipX(tableItem.facing) as 1 | -1);
           queue.push({
-            depth: isBackView ? chairDepth - 0.05 : chairDepth + 0.08,
+            depth: isBackView ? chairDepth + 0.05 : chairDepth + 0.08,
             draw: (c) =>
-              this.characterRenderer.renderCustomer(c, customer, this.elapsedSec, seatPos, bubbleDx, {
-                isBackView,
-                peekDir,
-              }),
+              this.characterRenderer.renderCustomer(
+                c,
+                customer,
+                this.elapsedSec,
+                seatPos,
+                bubbleDx,
+                {
+                  isBackView,
+                  peekDir,
+                },
+                false,
+              ),
           });
+          if (isBackView && slot?.chair) {
+            queue.push({
+              depth: chairDepth + 0.09,
+              draw: (c) => this.furnitureRenderer.renderDiningChairBackrestOverlay(c, slot.chair),
+            });
+          }
         } else {
           queue.push({
             depth: customer.mover.position.col + customer.mover.position.row + 0.1,
-            draw: (c) => this.characterRenderer.renderCustomer(c, customer, this.elapsedSec),
+            draw: (c) =>
+              this.characterRenderer.renderCustomer(c, customer, this.elapsedSec, undefined, 0, undefined, false),
           });
         }
       }
@@ -471,6 +487,43 @@ export class CafeSceneRenderer {
     queue.sort((a, b) => a.depth - b.depth);
     for (const entry of queue) {
       entry.draw(this.ctx);
+    }
+  }
+
+  private renderCustomerStatusOverlays(): void {
+    if (this.buildService.isBuildMode) return;
+    for (const customer of this.customerService.getCustomers()) {
+      if (customer.startDelayRemaining > 0) continue;
+      const tableItem = customer.isSeated ? this.gridMap.getFurnitureById(customer.tableId) : undefined;
+      if (tableItem && customer.isSeated) {
+        const slots = TableSeatLayout.findLinkedChairsForTable(this.gridMap, tableItem.position);
+        const slot = slots.find((s) => s.seatIndex === customer.seatIndex) ?? slots[0];
+        const seatPos = TableSeatLayout.getSeatedCharacterPos(
+          this.projector,
+          tableItem,
+          customer.seatIndex,
+          this.gridMap,
+        );
+        const bubbleDx = TableSeatLayout.getBubbleOffsetX(tableItem.facing, customer.seatIndex, slot);
+        const isBackView = slot ? slot.isBackView : customer.seatIndex === 1;
+        this.characterRenderer.renderCustomerStatusOverlay(
+          this.ctx,
+          customer,
+          this.elapsedSec,
+          seatPos,
+          bubbleDx,
+          isBackView,
+        );
+      } else {
+        this.characterRenderer.renderCustomerStatusOverlay(
+          this.ctx,
+          customer,
+          this.elapsedSec,
+          undefined,
+          0,
+          customer.mover.facing.isBackView,
+        );
+      }
     }
   }
 

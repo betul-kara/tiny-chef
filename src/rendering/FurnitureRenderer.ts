@@ -866,6 +866,31 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     ctx.restore();
   }
 
+  public renderDiningChairBackrestOverlay(ctx: CanvasRenderingContext2D, item: PlacedFurniture): void {
+    const overlay = this.spriteLoader.getChairBackrestOverlay(item.colorVariant);
+    if (!overlay || !TableSeatLayout.isBackViewFacing(item.facing)) return;
+
+    const center = this.projector.gridToScreen(item.position.col + 0.5, item.position.row + 0.5);
+    const scale = this.projector.tileWidth / 96;
+    const bounce = this.computeBounceScale(item.instanceId);
+    const mirror = item.facing === FacingDirection.South || item.facing === FacingDirection.East;
+    const linkedTable = TableSeatLayout.findLinkedTableForChair(this.gridMap, item.position, item.facing);
+    const tuck = linkedTable ? TableSeatLayout.getChairTuckOffset(item.facing) : { x: 0, y: 0 };
+
+    const cw = overlay instanceof HTMLImageElement ? overlay.naturalWidth : overlay.width;
+    const ch = overlay instanceof HTMLImageElement ? overlay.naturalHeight : overlay.height;
+    const drawW = 34;
+    const drawH = drawW * (ch / Math.max(1, cw));
+
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.scale(scale * bounce.sx, scale * bounce.sy);
+    ctx.translate(tuck.x, tuck.y + 14);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.drawImage(overlay, -drawW * 0.5, -drawH, drawW, drawH);
+    ctx.restore();
+  }
+
   private drawIsoChair(
     ctx: CanvasRenderingContext2D,
     x: number,

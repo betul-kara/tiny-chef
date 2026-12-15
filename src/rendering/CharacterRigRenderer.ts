@@ -22,20 +22,48 @@ const SEATED_SPRITE_HEIGHT = 60;
  * on each hand-painted character WebP so directional flips are always accurate.
  */
 const SPRITE_NATURAL_DIR: Readonly<Record<string, 1 | -1>> = {
-  // Standing staff & guests (front)
+  // Standing & walk staff & guests (front)
   char_chef_female: -1,
+  char_chef_female_walk_a: -1,
+  char_chef_female_walk_b: -1,
   char_chef_male: -1,
+  char_chef_male_walk_a: -1,
+  char_chef_male_walk_b: -1,
   char_waiter: -1,
+  char_waiter_walk_a: -1,
+  char_waiter_walk_b: -1,
+  char_waiter_carry: -1,
+  char_waiter_carry_walk_a: -1,
+  char_waiter_carry_walk_b: -1,
   char_sous_chef: -1,
   char_guest_maya: 1,
+  char_guest_maya_walk_a: 1,
+  char_guest_maya_walk_b: 1,
   char_guest_chloe: -1,
+  char_guest_chloe_walk_a: -1,
+  char_guest_chloe_walk_b: -1,
   char_guest_leo: 1,
+  char_guest_leo_walk_a: 1,
+  char_guest_leo_walk_b: 1,
   char_guest_mert: -1,
+  char_guest_mert_walk_a: -1,
+  char_guest_mert_walk_b: -1,
   char_vip: -1,
-  // Standing back views
+  char_vip_walk_a: -1,
+  char_vip_walk_b: -1,
+  // Standing & walk back views
   char_chef_female_back: 1,
+  char_chef_female_back_walk_a: 1,
+  char_chef_female_back_walk_b: 1,
   char_chef_male_back: 1,
+  char_chef_male_back_walk_a: 1,
+  char_chef_male_back_walk_b: 1,
   char_waiter_back: 1,
+  char_waiter_back_walk_a: 1,
+  char_waiter_back_walk_b: 1,
+  char_waiter_carry_back: 1,
+  char_waiter_carry_back_walk_a: 1,
+  char_waiter_carry_back_walk_b: 1,
   char_sous_chef_back: 1,
   char_guest_maya_back: 1,
   char_guest_chloe_back: 1,
@@ -52,6 +80,22 @@ const SPRITE_NATURAL_DIR: Readonly<Record<string, 1 | -1>> = {
   char_guest_leo_sit_back: 1,
   char_guest_mert_sit_back: 1,
   char_vip_sit_back: 1,
+};
+
+const WALK_FRAME_SETS: Readonly<Record<string, readonly [string, string]>> = {
+  char_chef_female: ['char_chef_female_walk_a', 'char_chef_female_walk_b'],
+  char_chef_female_back: ['char_chef_female_back_walk_a', 'char_chef_female_back_walk_b'],
+  char_chef_male: ['char_chef_male_walk_a', 'char_chef_male_walk_b'],
+  char_chef_male_back: ['char_chef_male_back_walk_a', 'char_chef_male_back_walk_b'],
+  char_waiter: ['char_waiter_walk_a', 'char_waiter_walk_b'],
+  char_waiter_back: ['char_waiter_back_walk_a', 'char_waiter_back_walk_b'],
+  char_waiter_carry: ['char_waiter_carry_walk_a', 'char_waiter_carry_walk_b'],
+  char_waiter_carry_back: ['char_waiter_carry_back_walk_a', 'char_waiter_carry_back_walk_b'],
+  char_guest_maya: ['char_guest_maya_walk_a', 'char_guest_maya_walk_b'],
+  char_guest_chloe: ['char_guest_chloe_walk_a', 'char_guest_chloe_walk_b'],
+  char_guest_leo: ['char_guest_leo_walk_a', 'char_guest_leo_walk_b'],
+  char_guest_mert: ['char_guest_mert_walk_a', 'char_guest_mert_walk_b'],
+  char_vip: ['char_vip_walk_a', 'char_vip_walk_b'],
 };
 
 function resolveGuestSpriteId(presetId: string | undefined, isBackView: boolean, isSeated = false): string {
@@ -127,6 +171,11 @@ export class CharacterRigRenderer {
     return naturalDir !== desiredScreenX;
   }
 
+  public static computeWalkBobY(isMoving: boolean, walkPhase: number): number {
+    if (!isMoving) return 0;
+    return -Math.abs(Math.sin(walkPhase)) * 1.6;
+  }
+
   public static drawSpriteCharacter(
     ctx: CanvasRenderingContext2D,
     sprite: SpriteAsset,
@@ -138,21 +187,42 @@ export class CharacterRigRenderer {
       flipX?: boolean;
       drawShadow?: boolean;
       targetHeight?: number;
+      spriteId?: string;
     },
   ): void {
-    const sw = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
-    const sh = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+    let activeSprite: SpriteAsset = sprite;
+    let usedWalkFrames = false;
+
+    if (options.isMoving && !options.isSeated && options.spriteId) {
+      const pair = WALK_FRAME_SETS[options.spriteId];
+      if (pair) {
+        const frameA = this.spriteLoader?.getCharacterSprite(pair[0]);
+        const frameB = this.spriteLoader?.getCharacterSprite(pair[1]);
+        if (frameA && frameB) {
+          const stepIndex = ((Math.floor(options.walkPhase / (Math.PI * 0.5)) % 4) + 4) % 4;
+          if (stepIndex === 0) activeSprite = frameA;
+          else if (stepIndex === 2) activeSprite = frameB;
+          usedWalkFrames = true;
+        }
+      }
+    }
+
+    const sw = activeSprite instanceof HTMLImageElement ? activeSprite.naturalWidth : activeSprite.width;
+    const sh = activeSprite instanceof HTMLImageElement ? activeSprite.naturalHeight : activeSprite.height;
     if (sw <= 0 || sh <= 0) return;
 
     const targetH = options.targetHeight ?? (options.isSeated ? SEATED_SPRITE_HEIGHT : SPRITE_TARGET_HEIGHT);
     const dw = targetH * (sw / sh);
     const dh = targetH;
 
-    // Stationary ground contact shadow drawn BEFORE leg/torso motion
+    // Ground contact shadow responds gently to stride lift
     if (options.drawShadow) {
-      ctx.fillStyle = 'rgba(58, 36, 18, 0.24)';
+      const stridePulse = options.isMoving ? Math.abs(Math.sin(options.walkPhase)) : 0;
+      const rx = 13.5 - stridePulse * 1.4;
+      const ry = 6.2 - stridePulse * 0.6;
+      ctx.fillStyle = `rgba(58, 36, 18, ${(0.24 - stridePulse * 0.04).toFixed(2)})`;
       ctx.beginPath();
-      ctx.ellipse(0, 2, 13.5, 6.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -166,8 +236,7 @@ export class CharacterRigRenderer {
       if (options.flipX) {
         ctx.scale(-1, 1);
       }
-      // Draw full unclipped bent-leg seated sprite cleanly onto the chair cushion
-      ctx.drawImage(sprite, -dw * 0.5, -dh + 2, dw, dh);
+      ctx.drawImage(activeSprite, -dw * 0.5, -dh + 2, dw, dh);
       ctx.restore();
       return;
     }
@@ -177,56 +246,23 @@ export class CharacterRigRenderer {
     }
 
     if (options.isMoving) {
-      // True alternating split-leg walk cycle (ZERO vertical rabbit-hopping)
-      const swing = Math.sin(options.walkPhase);
-      const halfW = Math.floor(sw * 0.5);
-      const legSrcY = Math.floor(sh * 0.64);
-      const legSrcH = Math.max(1, sh - legSrcY);
-      const legDstW = dw * 0.5;
-      const legDstH = dh * 0.36;
-      const hipPivotY = -dh * 0.34;
-      const hipOffsetY = -dh * 0.02 + 2;
-
-      const drawLegHalf = (
-        srcX: number,
-        pivotX: number,
-        dstOffsetX: number,
-        rot: number,
-        strideX: number,
-        liftY: number,
-      ): void => {
-        ctx.save();
-        ctx.translate(pivotX + strideX, hipPivotY + liftY);
-        ctx.rotate(rot);
-        ctx.drawImage(sprite, srcX, legSrcY, halfW, legSrcH, dstOffsetX, hipOffsetY, legDstW, legDstH);
-        ctx.restore();
-      };
-
-      // Draw back-swinging leg first, then forward-swinging leg
-      const leftRot = swing * 0.24;
-      const rightRot = -swing * 0.24;
-      const leftStride = swing * 2.2;
-      const rightStride = -swing * 2.2;
-      const leftLift = Math.max(0, -swing) * -1.8;
-      const rightLift = Math.max(0, swing) * -1.8;
-
-      if (swing <= 0) {
-        drawLegHalf(0, -dw * 0.1, -dw * 0.4, leftRot, leftStride, leftLift);
-        drawLegHalf(halfW, dw * 0.1, -dw * 0.1, rightRot, rightStride, rightLift);
+      const bobY = this.computeWalkBobY(true, options.walkPhase);
+      if (usedWalkFrames) {
+        const weightSway = Math.sin(options.walkPhase) * 0.018;
+        ctx.translate(0, bobY);
+        ctx.rotate(weightSway);
+        ctx.drawImage(activeSprite, -dw * 0.5, -dh + 2, dw, dh);
       } else {
-        drawLegHalf(halfW, dw * 0.1, -dw * 0.1, rightRot, rightStride, rightLift);
-        drawLegHalf(0, -dw * 0.1, -dw * 0.4, leftRot, leftStride, leftLift);
+        // Gentle whole-sprite stride fallback without sliced legs
+        const bounce = Math.sin(options.walkPhase * 2);
+        const sx = 1 + bounce * 0.018;
+        const sy = 1 - bounce * 0.018;
+        const lean = Math.sin(options.walkPhase) * 0.036;
+        ctx.translate(0, bobY);
+        ctx.rotate(lean);
+        ctx.scale(sx, sy);
+        ctx.drawImage(activeSprite, -dw * 0.5, -dh + 2, dw, dh);
       }
-
-      // Upper body with gentle weight-transfer settle and subtle counter-sway
-      const torsoSrcH = Math.min(sh, Math.ceil(sh * 0.68));
-      const settleY = Math.abs(Math.cos(options.walkPhase)) * 0.85;
-      const swayRot = Math.sin(options.walkPhase) * 0.022;
-      ctx.save();
-      ctx.translate(0, settleY);
-      ctx.rotate(swayRot);
-      ctx.drawImage(sprite, 0, 0, sw, torsoSrcH, -dw * 0.5, -dh + 2, dw, dh * 0.68);
-      ctx.restore();
       ctx.restore();
       return;
     }
@@ -234,7 +270,7 @@ export class CharacterRigRenderer {
     // Idle gentle breathing
     const idleScaleY = 1 + Math.sin(options.walkPhase * 0.3) * 0.012;
     ctx.scale(1, idleScaleY);
-    ctx.drawImage(sprite, -dw * 0.5, -dh + 2, dw, dh);
+    ctx.drawImage(activeSprite, -dw * 0.5, -dh + 2, dw, dh);
     ctx.restore();
   }
 
@@ -261,6 +297,7 @@ export class CharacterRigRenderer {
         walkPhase: anim.walkPhase,
         flipX: this.shouldFlipSprite(resolvedId, anim.peekDir),
         drawShadow: anim.drawShadow,
+        spriteId: resolvedId,
       });
       ctx.restore();
       return;

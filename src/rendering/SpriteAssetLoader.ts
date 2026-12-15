@@ -58,18 +58,46 @@ const EXTERIOR_SPRITE_IDS: readonly string[] = [
 
 const CHARACTER_SPRITE_IDS: readonly string[] = [
   'char_chef_female',
+  'char_chef_female_walk_a',
+  'char_chef_female_walk_b',
   'char_chef_male',
+  'char_chef_male_walk_a',
+  'char_chef_male_walk_b',
   'char_waiter',
+  'char_waiter_walk_a',
+  'char_waiter_walk_b',
+  'char_waiter_carry',
+  'char_waiter_carry_walk_a',
+  'char_waiter_carry_walk_b',
   'char_sous_chef',
   'char_chef_female_back',
+  'char_chef_female_back_walk_a',
+  'char_chef_female_back_walk_b',
   'char_chef_male_back',
+  'char_chef_male_back_walk_a',
+  'char_chef_male_back_walk_b',
   'char_waiter_back',
+  'char_waiter_back_walk_a',
+  'char_waiter_back_walk_b',
+  'char_waiter_carry_back',
+  'char_waiter_carry_back_walk_a',
+  'char_waiter_carry_back_walk_b',
   'char_sous_chef_back',
   'char_guest_maya',
+  'char_guest_maya_walk_a',
+  'char_guest_maya_walk_b',
   'char_guest_chloe',
+  'char_guest_chloe_walk_a',
+  'char_guest_chloe_walk_b',
   'char_guest_leo',
+  'char_guest_leo_walk_a',
+  'char_guest_leo_walk_b',
   'char_guest_mert',
+  'char_guest_mert_walk_a',
+  'char_guest_mert_walk_b',
   'char_vip',
+  'char_vip_walk_a',
+  'char_vip_walk_b',
   'char_guest_maya_back',
   'char_guest_chloe_back',
   'char_guest_male_back',
@@ -256,6 +284,44 @@ export class SpriteAssetLoader implements ISpriteLoader {
     const recolored = this.buildTintedCanvas(base, rule.sourceFilter, target);
     this.tintCache.set(cacheKey, recolored);
     return recolored;
+  }
+
+  public getChairBackrestOverlay(_colorVariantId?: string): SpriteAsset | null {
+    const base = this.getReadyImage(this.itemImages.get('table_chair_back'));
+    if (!base) return null;
+
+    const cacheKey = '__chair_backrest_overlay__';
+    const cached = this.tintCache.get(cacheKey);
+    if (cached) return cached;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = base.naturalWidth;
+    canvas.height = base.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.drawImage(base, 0, 0);
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = imgData.data;
+    const w = canvas.width;
+    for (let y = 0; y < canvas.height; y += 1) {
+      const slopeY = 109 - (0 / w) * 26;
+      void slopeY;
+      for (let x = 0; x < w; x += 1) {
+        const idx = (y * w + x) * 4;
+        if (d[idx + 3] < 10) continue;
+        const [h, s] = rgbToHsl(d[idx], d[idx + 1], d[idx + 2]);
+        const isCushionHue = (h >= 318 || h <= 14) && s > 0.2;
+        const maxY = 109 - (x / w) * 26;
+        const keep = y < maxY && x < w * 0.6 && !isCushionHue;
+        if (!keep) {
+          d[idx + 3] = 0;
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    this.tintCache.set(cacheKey, canvas);
+    return canvas;
   }
 
   private preload(map: Map<string, HTMLImageElement>, id: string, src: string): void {

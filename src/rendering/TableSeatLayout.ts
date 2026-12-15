@@ -152,9 +152,9 @@ export class TableSeatLayout {
       if (slot) {
         const chairCenter = projector.gridToScreen(slot.chair.position.col + 0.5, slot.chair.position.row + 0.5);
         const tuck = this.getChairTuckOffset(slot.inwardFacing);
-        // Seat character hips dead-center onto the tufted chair cushion for all 4 directions
-        const seatOffsetX = 2.5 * slot.peekDir;
-        const seatOffsetY = slot.isBackView ? 2.0 : 2.5;
+        // Seat character hips squarely onto the tufted cushion across all 4 chair directions
+        const seatOffsetX = slot.isBackView ? 4.5 * slot.peekDir : -1.2 * slot.peekDir;
+        const seatOffsetY = slot.isBackView ? 5.0 : 6.2;
         return {
           x: chairCenter.x + (tuck.x + seatOffsetX) * scale,
           y: chairCenter.y + (tuck.y + seatOffsetY) * scale,

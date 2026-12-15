@@ -73,6 +73,7 @@ export class ChefAvatarRenderer {
         flipX,
         drawShadow: showShadow,
         targetHeight: 72,
+        spriteId: resolvedId,
       });
 
       ctx.restore();

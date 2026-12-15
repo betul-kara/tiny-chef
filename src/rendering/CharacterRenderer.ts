@@ -91,6 +91,7 @@ export class CharacterRenderer {
     overrideScreenPos?: { x: number; y: number },
     bubbleOffsetX = 0,
     seatFacing?: { isBackView: boolean; peekDir: 1 | -1 },
+    drawStatusOverlay = true,
   ): void {
     const pos =
       overrideScreenPos ??
@@ -133,6 +134,40 @@ export class CharacterRenderer {
       ctx.restore();
     }
 
+    if (drawStatusOverlay) {
+      this.drawCustomerOverlayAtOrigin(ctx, customer, timeSec, bubbleOffsetX, isBackView);
+    }
+    ctx.restore();
+  }
+
+  public renderCustomerStatusOverlay(
+    ctx: CanvasRenderingContext2D,
+    customer: CustomerEntity,
+    timeSec: number,
+    overrideScreenPos?: { x: number; y: number },
+    bubbleOffsetX = 0,
+    isBackView = customer.mover.facing.isBackView,
+  ): void {
+    const pos =
+      overrideScreenPos ??
+      this.projector.gridToScreen(customer.mover.position.col + 0.5, customer.mover.position.row + 0.5);
+    const scale = this.projector.tileWidth / 96;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(scale, scale);
+    this.drawCustomerOverlayAtOrigin(ctx, customer, timeSec, bubbleOffsetX, isBackView);
+    ctx.restore();
+  }
+
+  private drawCustomerOverlayAtOrigin(
+    ctx: CanvasRenderingContext2D,
+    customer: CustomerEntity,
+    timeSec: number,
+    bubbleOffsetX: number,
+    isBackView: boolean,
+  ): void {
+    const isEating = customer.state === CustomerState.Eating;
     if (customer.state === CustomerState.WaitingForFood) {
       const baseBubbleY = customer.isVip ? -86 : isBackView ? -84 : -78;
       this.drawOrderBubble(ctx, bubbleOffsetX, baseBubbleY, customer);
@@ -146,7 +181,6 @@ export class CharacterRenderer {
       ctx.textAlign = 'center';
       ctx.fillText('💢', 0, -72);
     }
-    ctx.restore();
   }
 
   public renderWaiter(ctx: CanvasRenderingContext2D, waiter: WaiterEntity, timeSec: number): void {
@@ -159,22 +193,48 @@ export class CharacterRenderer {
     ctx.translate(pos.x, pos.y);
     ctx.scale(scale, scale);
 
-    if (waiter.carrying && facing.isBackView) {
+    const waiterBaseId = waiter.carrying
+      ? facing.isBackView
+        ? 'char_waiter_carry_back'
+        : 'char_waiter_carry'
+      : facing.isBackView
+        ? 'char_waiter_back'
+        : 'char_waiter';
+    const fallbackWaiterId = facing.isBackView ? 'char_waiter_back' : 'char_waiter';
+    const waiterSprite =
+      this.spriteLoader.getCharacterSprite(waiterBaseId) ??
+      this.spriteLoader.getCharacterSprite(fallbackWaiterId) ??
+      this.spriteLoader.getCharacterSprite('char_waiter');
+    const resolvedWaiterId = this.spriteLoader.getCharacterSprite(waiterBaseId)
+      ? waiterBaseId
+      : this.spriteLoader.getCharacterSprite(fallbackWaiterId)
+        ? fallbackWaiterId
+        : 'char_waiter';
+    const hasCarrySprite =
+      resolvedWaiterId === 'char_waiter_carry' || resolvedWaiterId === 'char_waiter_carry_back';
+    const walkPhase = timeSec * 11;
+    const walkBobY = CharacterRigRenderer.computeWalkBobY(isMoving, walkPhase);
+
+    if (waiter.carrying && facing.isBackView && (!waiterSprite || !hasCarrySprite)) {
       this.drawCarriedTray(ctx, 14 * facing.screenX, -36, waiter.carrying.recipeId);
     }
 
-    const waiterId = facing.isBackView ? 'char_waiter_back' : 'char_waiter';
-    const waiterSprite =
-      this.spriteLoader.getCharacterSprite(waiterId) ?? this.spriteLoader.getCharacterSprite('char_waiter');
-    const resolvedWaiterId = this.spriteLoader.getCharacterSprite(waiterId) ? waiterId : 'char_waiter';
     if (waiterSprite) {
       CharacterRigRenderer.drawSpriteCharacter(ctx, waiterSprite, {
+        spriteId: resolvedWaiterId,
         isMoving,
-        walkPhase: timeSec * 11,
+        walkPhase,
         flipX: CharacterRigRenderer.shouldFlipSprite(resolvedWaiterId, facing.screenX),
         drawShadow: true,
         targetHeight: 68,
       });
+      if (waiter.carrying && hasCarrySprite) {
+        const dishX = 9.5 * facing.screenX;
+        const dishY = (facing.isBackView ? -44.5 : -47.0) + walkBobY;
+        DishIconRenderer.drawDish(ctx, waiter.carrying.recipeId, dishX, dishY, 0.72, false);
+      } else if (waiter.carrying && !facing.isBackView) {
+        this.drawCarriedTray(ctx, 14 * facing.screenX, -36, waiter.carrying.recipeId);
+      }
     } else {
       const look: CharacterAppearance = {
         gender: 'male',
@@ -190,7 +250,7 @@ export class CharacterRenderer {
         isSeated: false,
         isBackView: facing.isBackView,
         isEating: false,
-        walkPhase: timeSec * 11,
+        walkPhase,
         peekDir: facing.screenX,
         carryingTray: Boolean(waiter.carrying),
         drawShadow: true,
@@ -201,10 +261,10 @@ export class CharacterRenderer {
       ctx.beginPath();
       ctx.arc(0, -39, 3.2, 0, Math.PI * 2);
       ctx.fill();
-    }
 
-    if (waiter.carrying && !facing.isBackView) {
-      this.drawCarriedTray(ctx, 14 * facing.screenX, -36, waiter.carrying.recipeId);
+      if (waiter.carrying && !facing.isBackView) {
+        this.drawCarriedTray(ctx, 14 * facing.screenX, -36, waiter.carrying.recipeId);
+      }
     }
 
     ctx.restore();
