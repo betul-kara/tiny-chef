@@ -111,6 +111,9 @@ export class WelcomeModalPresenter {
       }
     });
 
+    this.eventBus.on('assets:loaded', () => {
+      if (this.dialog.open) this.renderAll();
+    });
     this.eventBus.on('locale:changed', () => {
       if (this.dialog.open) this.renderAll();
     });

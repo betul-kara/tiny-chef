@@ -3,6 +3,7 @@ import { GridPoint } from './GridPoint';
 
 export type CookingStationType = 'espresso_machine' | 'bakery_oven' | 'stove';
 export type BranchId = 'shop_bistro' | 'shop_trattoria' | 'shop_sakura';
+export type DecorGroup = 'plants' | 'rugs' | 'cafeProps' | 'entertainment';
 
 export type UnlockableFeatureId =
   | 'build'
@@ -49,6 +50,9 @@ export interface FurnitureDefinition {
   readonly patienceBonusSec?: number;
   readonly tipBonusPct?: number;
   readonly colorVariants?: readonly FurnitureColorVariant[];
+  readonly decorGroup?: DecorGroup;
+  readonly footprintCols?: number;
+  readonly footprintRows?: number;
 }
 
 export interface MissionDefinition {
@@ -206,7 +210,10 @@ export interface GameEventMap {
   'retention:dailyUpdated': void;
   'ui:openRecipeModal': { stoveId: string; stationType: CookingStationType };
   'ui:openCounterModal': { counterId: string };
-  'ui:openBuildCategory': { tab: 'kitchen' | 'decor' | 'wallDecor' | 'wall' | 'floor' | 'door'; preselectId?: string };
+  'ui:openBuildCategory': {
+    tab: 'kitchen' | 'seating' | 'decor' | 'wallDecor' | 'wall' | 'floor' | 'door';
+    preselectId?: string;
+  };
   'ui:toast': ToastPayload;
   'vfx:floatingText': FloatingTextPayload;
   'vfx:burst': BurstEffectPayload;

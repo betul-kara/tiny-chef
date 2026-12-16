@@ -352,7 +352,7 @@ export class CafeSceneRenderer {
     if (!ripple) return;
     const t = Math.min(1, ripple.age / 0.45);
     const center = this.projector.gridToScreen(ripple.col + 0.5, ripple.row + 0.5);
-    const rx = (10 + t * 24) * (this.projector.tileWidth / 96);
+    const rx = (6 + t * 14) * (this.projector.tileWidth / 96);
     const ry = rx * 0.5;
 
     this.ctx.save();
@@ -530,6 +530,15 @@ export class CafeSceneRenderer {
   private renderBuildGhost(): void {
     if (!this.buildService.isBuildMode || !this.hoveredTile) return;
     if (!this.gridMap.isInsideBounds(this.hoveredTile)) return;
+
+    if (this.buildService.isCopyingGroup) {
+      const group = [...this.buildService.getCopyingGroupPreview(this.hoveredTile)];
+      group.sort((a, b) => a.position.col + a.position.row - (b.position.col + b.position.row));
+      for (const entry of group) {
+        this.furnitureRenderer.renderFurniture(this.ctx, entry.item, this.elapsedSec, true);
+      }
+      return;
+    }
 
     if (this.buildService.movingInstanceId) {
       const group = [...this.buildService.getMovingGroupPreview(this.hoveredTile)];

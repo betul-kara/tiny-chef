@@ -6,27 +6,44 @@ import { IBuildService, IEconomyService, IFurniturePreviewRenderer, ILocalizatio
 import { ISpriteLoader } from '../core/interfaces/ISpriteLoader';
 import { IThemeRepository, IThemeService, RoomThemeDefinition } from '../core/interfaces/IThemeAndMusic';
 import { IWallDecorRepository, IWallDecorService, WallDecorDefinition } from '../core/interfaces/IWallDecor';
-import { FurnitureDefinition } from '../core/types/DomainModels';
+import { DecorGroup, FurnitureDefinition } from '../core/types/DomainModels';
 import { FurnitureCategory } from '../core/types/GameEnums';
+import { GridPoint } from '../core/types/GridPoint';
 import { IsoTileRenderer } from '../rendering/IsoTileRenderer';
 
-type BuildTab = 'kitchen' | 'decor' | 'wallDecor' | 'wall' | 'floor' | 'door';
+type BuildTab = 'kitchen' | 'seating' | 'decor' | 'wallDecor' | 'wall' | 'floor' | 'door';
+type DecorFilter = 'all' | DecorGroup;
+
+const SEATING_ITEM_IDS = new Set(['table', 'dining_chair', 'cafe_sofa', 'armchair']);
+
+const DECOR_SUBTABS: ReadonlyArray<{ id: DecorFilter; icon: string; labelKey: string }> = [
+  { id: 'all', icon: '✨', labelKey: 'build.subAll' },
+  { id: 'plants', icon: '🌿', labelKey: 'build.subPlants' },
+  { id: 'rugs', icon: '🧶', labelKey: 'build.subRugs' },
+  { id: 'cafeProps', icon: '📚', labelKey: 'build.subCafeProps' },
+  { id: 'entertainment', icon: '🎵', labelKey: 'build.subEntertainment' },
+];
 
 /**
  * Presents the bottom Build & Decorate dock with explicitly separated
- * Kitchen & Service vs Decor (with Ambiance Bonuses) + Wall/Floor Themes, Storage, Sell, and Expansion.
+ * Kitchen, Seating (tables/chairs/sofas), Decor sub-categories (with Ambiance Bonuses),
+ * Table Copy/Recolor actions, Wall/Floor/Door Themes, Storage, Sell, and Expansion.
  */
 export class BuildBarPresenter {
   private readonly toggleBtn: HTMLButtonElement;
   private readonly panelEl: HTMLElement;
+  private readonly decorSubtabsEl: HTMLElement;
   private readonly catalogEl: HTMLElement;
   private readonly expandBtn: HTMLButtonElement;
+  private readonly moveColorsEl: HTMLElement;
+  private readonly copyBtn: HTMLButtonElement;
   private readonly storeBtn: HTMLButtonElement;
   private readonly sellBtn: HTMLButtonElement;
   private readonly rotateBtn: HTMLButtonElement;
   private readonly confirmBtn: HTMLButtonElement;
   private readonly cancelBtn: HTMLButtonElement;
   private readonly tabKitchenBtn: HTMLButtonElement;
+  private readonly tabSeatingBtn: HTMLButtonElement;
   private readonly tabDecorBtn: HTMLButtonElement;
   private readonly tabWallDecorBtn: HTMLButtonElement;
   private readonly tabWallBtn: HTMLButtonElement;
@@ -36,6 +53,7 @@ export class BuildBarPresenter {
   private readonly ambiancePillEl: HTMLElement;
 
   private activeTab: BuildTab = 'kitchen';
+  private activeDecorFilter: DecorFilter = 'all';
 
   private readonly buildService: IBuildService;
   private readonly expansionService: IExpansionService;
@@ -82,14 +100,18 @@ export class BuildBarPresenter {
 
     this.toggleBtn = document.getElementById('btn-build-toggle') as HTMLButtonElement;
     this.panelEl = document.getElementById('build-panel') as HTMLElement;
+    this.decorSubtabsEl = document.getElementById('build-decor-subtabs') as HTMLElement;
     this.catalogEl = document.getElementById('build-catalog') as HTMLElement;
     this.expandBtn = document.getElementById('btn-build-expand') as HTMLButtonElement;
+    this.moveColorsEl = document.getElementById('build-move-colors') as HTMLElement;
+    this.copyBtn = document.getElementById('btn-build-copy') as HTMLButtonElement;
     this.storeBtn = document.getElementById('btn-build-store') as HTMLButtonElement;
     this.sellBtn = document.getElementById('btn-build-sell') as HTMLButtonElement;
     this.rotateBtn = document.getElementById('btn-build-rotate') as HTMLButtonElement;
     this.confirmBtn = document.getElementById('btn-build-confirm') as HTMLButtonElement;
     this.cancelBtn = document.getElementById('btn-build-cancel') as HTMLButtonElement;
     this.tabKitchenBtn = document.getElementById('tab-build-kitchen') as HTMLButtonElement;
+    this.tabSeatingBtn = document.getElementById('tab-build-seating') as HTMLButtonElement;
     this.tabDecorBtn = document.getElementById('tab-build-decor') as HTMLButtonElement;
     this.tabWallDecorBtn = document.getElementById('tab-build-wall-decor') as HTMLButtonElement;
     this.tabWallBtn = document.getElementById('tab-build-wall') as HTMLButtonElement;
@@ -103,6 +125,10 @@ export class BuildBarPresenter {
     this.toggleBtn.addEventListener('click', () => this.buildService.toggleBuildMode());
     this.expandBtn.addEventListener('click', () => {
       this.expansionService.tryExpand();
+      this.render();
+    });
+    this.copyBtn.addEventListener('click', () => {
+      this.buildService.startCopyingMovingTableGroup();
       this.render();
     });
     this.storeBtn.addEventListener('click', () => this.buildService.storeMovingItem());
@@ -122,6 +148,7 @@ export class BuildBarPresenter {
     });
 
     this.tabKitchenBtn.addEventListener('click', () => this.switchTab('kitchen'));
+    this.tabSeatingBtn.addEventListener('click', () => this.switchTab('seating'));
     this.tabDecorBtn.addEventListener('click', () => this.switchTab('decor'));
     this.tabWallDecorBtn.addEventListener('click', () => this.switchTab('wallDecor'));
     this.tabWallBtn.addEventListener('click', () => this.switchTab('wall'));
@@ -132,8 +159,11 @@ export class BuildBarPresenter {
       if (!this.buildService.isBuildMode) {
         this.buildService.toggleBuildMode();
       }
-      this.activeTab = tab;
-      if (preselectId && (tab === 'kitchen' || tab === 'decor')) {
+      this.activeTab = preselectId && SEATING_ITEM_IDS.has(preselectId) ? 'seating' : tab;
+      if (this.activeTab === 'decor') {
+        this.activeDecorFilter = 'all';
+      }
+      if (preselectId && (this.activeTab === 'kitchen' || this.activeTab === 'seating' || this.activeTab === 'decor')) {
         this.buildService.selectCatalogItem(preselectId);
       }
       this.render();
@@ -166,14 +196,14 @@ export class BuildBarPresenter {
     if (tab !== 'wallDecor') {
       this.wallDecorService.selectWallDecor(null);
     }
-    if (tab !== 'kitchen' && tab !== 'decor') {
+    if (tab !== 'kitchen' && tab !== 'seating' && tab !== 'decor') {
       this.buildService.cancelSelection();
     }
     this.render();
   }
 
   private isFurnitureTab(): boolean {
-    return this.activeTab === 'kitchen' || this.activeTab === 'decor';
+    return this.activeTab === 'kitchen' || this.activeTab === 'seating' || this.activeTab === 'decor';
   }
 
   private render(): void {
@@ -205,22 +235,44 @@ export class BuildBarPresenter {
     this.renderMovingActions();
 
     this.tabKitchenBtn.textContent = `🍳 ${this.i18n.t('build.tabKitchen')}`;
+    this.tabSeatingBtn.textContent = `🪑 ${this.i18n.t('build.tabSeating')}`;
     this.tabDecorBtn.textContent = `🪴 ${this.i18n.t('build.tabDecor')}`;
     this.tabWallDecorBtn.textContent = `🖼️ ${this.i18n.t('build.tabWallDecor')}`;
     this.tabWallBtn.textContent = `🎨 ${this.i18n.t('build.tabWalls')}`;
     this.tabFloorBtn.textContent = `🟫 ${this.i18n.t('build.tabFloors')}`;
     this.tabDoorBtn.textContent = `🚪 ${this.i18n.t('build.tabDoors')}`;
     this.tabKitchenBtn.classList.toggle('is-active', this.activeTab === 'kitchen');
+    this.tabSeatingBtn.classList.toggle('is-active', this.activeTab === 'seating');
     this.tabDecorBtn.classList.toggle('is-active', this.activeTab === 'decor');
     this.tabWallDecorBtn.classList.toggle('is-active', this.activeTab === 'wallDecor');
     this.tabWallBtn.classList.toggle('is-active', this.activeTab === 'wall');
     this.tabFloorBtn.classList.toggle('is-active', this.activeTab === 'floor');
     this.tabDoorBtn.classList.toggle('is-active', this.activeTab === 'door');
 
+    this.renderDecorSubtabs();
     this.renderExpandButton();
 
     if (active) {
       this.renderCatalog();
+    }
+  }
+
+  private renderDecorSubtabs(): void {
+    const show = this.activeTab === 'decor';
+    this.decorSubtabsEl.hidden = !show;
+    if (!show) return;
+
+    this.decorSubtabsEl.replaceChildren();
+    for (const sub of DECOR_SUBTABS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `subtab-btn${this.activeDecorFilter === sub.id ? ' is-active' : ''}`;
+      btn.textContent = `${sub.icon} ${this.i18n.t(sub.labelKey)}`;
+      btn.addEventListener('click', () => {
+        this.activeDecorFilter = sub.id;
+        this.render();
+      });
+      this.decorSubtabsEl.appendChild(btn);
     }
   }
 
@@ -229,12 +281,48 @@ export class BuildBarPresenter {
     const isMoving = Boolean(movingId) && this.isFurnitureTab();
     this.storeBtn.hidden = !isMoving;
     this.sellBtn.hidden = !isMoving;
+    this.copyBtn.hidden = true;
+    this.moveColorsEl.hidden = true;
+    this.moveColorsEl.replaceChildren();
     if (!isMoving || !movingId) return;
 
     const refund = this.buildService.getSellRefund(movingId);
     const refundLabel = refund.gems > 0 ? `${refund.gems} 💎` : `$${refund.cash}`;
     this.storeBtn.textContent = `📦 ${this.i18n.t('build.store')}`;
     this.sellBtn.textContent = `💰 ${this.i18n.t('build.sell', { amount: refundLabel })}`;
+
+    const movingPreview = this.buildService.getMovingGroupPreview(new GridPoint(0, 0))[0]?.item;
+    const def = movingPreview ? this.furnitureRepo.getById(movingPreview.definitionId) : undefined;
+    if (movingPreview && movingPreview.definitionId === 'table') {
+      const copyCost = this.buildService.getCopyingGroupCost();
+      this.copyBtn.hidden = false;
+      this.copyBtn.textContent =
+        copyCost > 0
+          ? `📋 ${this.i18n.t('build.copySet', { cost: copyCost })}`
+          : `📋 ${this.i18n.t('build.copyFree')}`;
+      this.copyBtn.disabled = copyCost > 0 && !this.economy.canAfford(copyCost);
+    }
+
+    if (movingPreview && def?.colorVariants?.length) {
+      const currentColor = movingPreview.colorVariant ?? def.colorVariants[0].id;
+      this.moveColorsEl.hidden = false;
+      const label = document.createElement('span');
+      label.className = 'catalog-role';
+      label.textContent = `🎨 ${this.i18n.t('avatar.colorLabel')}:`;
+      this.moveColorsEl.appendChild(label);
+      for (const variant of def.colorVariants) {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `swatch-dot${currentColor === variant.id ? ' is-active' : ''}`;
+        dot.style.background = variant.primaryHex;
+        dot.title = this.i18n.t(variant.labelKey);
+        dot.setAttribute('aria-label', this.i18n.t(variant.labelKey));
+        dot.addEventListener('click', () => {
+          this.buildService.recolorMovingItem(variant.id);
+        });
+        this.moveColorsEl.appendChild(dot);
+      }
+    }
   }
 
   private renderConfirmAndCancel(): void {
@@ -249,7 +337,11 @@ export class BuildBarPresenter {
       this.confirmBtn.disabled = !this.economy.canAfford(previewTheme.cashCost, previewTheme.gemCost);
     }
 
-    this.cancelBtn.hidden = !this.isFurnitureTab() && !previewTheme && !this.wallDecorService.selectedWallDecorId;
+    this.cancelBtn.hidden =
+      !this.isFurnitureTab() &&
+      !previewTheme &&
+      !this.wallDecorService.selectedWallDecorId &&
+      !this.buildService.isCopyingGroup;
   }
 
   private renderExpandButton(): void {
@@ -283,7 +375,17 @@ export class BuildBarPresenter {
   private renderCatalog(): void {
     this.catalogEl.replaceChildren();
     if (this.activeTab === 'kitchen') {
-      const items = this.furnitureRepo.getAll().filter((d) => d.category !== FurnitureCategory.Decor);
+      const items = this.furnitureRepo
+        .getAll()
+        .filter((d) => d.category !== FurnitureCategory.Decor && !SEATING_ITEM_IDS.has(d.id));
+      for (const def of items) {
+        this.catalogEl.appendChild(this.createFurnitureButton(def));
+      }
+      return;
+    }
+
+    if (this.activeTab === 'seating') {
+      const items = this.furnitureRepo.getAll().filter((d) => SEATING_ITEM_IDS.has(d.id));
       for (const def of items) {
         this.catalogEl.appendChild(this.createFurnitureButton(def));
       }
@@ -291,7 +393,14 @@ export class BuildBarPresenter {
     }
 
     if (this.activeTab === 'decor') {
-      const items = this.furnitureRepo.getAll().filter((d) => d.category === FurnitureCategory.Decor);
+      const items = this.furnitureRepo
+        .getAll()
+        .filter(
+          (d) =>
+            d.category === FurnitureCategory.Decor &&
+            !SEATING_ITEM_IDS.has(d.id) &&
+            (this.activeDecorFilter === 'all' || d.decorGroup === this.activeDecorFilter),
+        );
       for (const def of items) {
         this.catalogEl.appendChild(this.createFurnitureButton(def));
       }

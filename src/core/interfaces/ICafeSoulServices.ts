@@ -35,12 +35,21 @@ export interface ICafeStatusService {
   hydrate(data: CafeStatusSaveData): void;
 }
 
+export interface StarRatingBreakdown {
+  readonly satisfactionPct: number;
+  readonly menuCount: number;
+  readonly menuTarget: number;
+  readonly decorCount: number;
+  readonly decorTarget: number;
+}
+
 export interface ICafeReputationService extends IUpdatable {
   readonly popularity: number;
   readonly starRating: number;
   readonly starTier: 1 | 2 | 3 | 4 | 5;
   readonly comboCount: number;
   readonly distinctDecorCount: number;
+  getStarBreakdown(): StarRatingBreakdown;
   getStarTipBonusPct(): number;
   getPatienceBonusSeconds(): number;
   getAmbianceTipBonusPct(): number;

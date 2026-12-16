@@ -6,6 +6,7 @@ import { IFurnitureRepository, IRecipeRepository } from '../core/interfaces/IRep
 import { IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
 import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
+import { StoveState } from '../core/types/GameEnums';
 import { computeBatchNetProfit, computeDisplayedPlatePrice } from '../data/EconomyConfig';
 import { DishIconRenderer } from '../rendering/DishIconRenderer';
 import { DialogHelpers } from './DialogHelpers';
@@ -105,6 +106,7 @@ export class MenuModalPresenter {
     this.eventBus.on('build:itemPlaced', refresh);
     this.eventBus.on('mastery:upgraded', refresh);
     this.eventBus.on('branch:changed', refresh);
+    this.eventBus.on('assets:loaded', refresh);
     this.eventBus.on('locale:changed', refresh);
 
     this.renderButton();
@@ -244,6 +246,25 @@ export class MenuModalPresenter {
     }
 
     card.appendChild(cta);
+    if (
+      hasStation &&
+      (canCounterAccept || stock > 0) &&
+      !this.cooking.getStoves().some((s) => this.matchesStation(s.furnitureId, recipe.station) && (s.isReady || s.state === StoveState.Idle))
+    ) {
+      const extraCost = this.buildService.getDynamicPurchaseCost(recipe.station) || (stationDef?.cost ?? 65);
+      const extraBtn = document.createElement('button');
+      extraBtn.type = 'button';
+      extraBtn.className = 'menu-extra-station-btn';
+      extraBtn.textContent = `➕ ${this.i18n.t('menu.buyExtraStation', {
+        station: this.i18n.t(STATION_NAME_KEYS[recipe.station]),
+        cost: extraCost,
+      })}`;
+      extraBtn.addEventListener('click', () => {
+        this.dialog.close();
+        this.eventBus.emit('ui:openBuildCategory', { tab: 'kitchen', preselectId: recipe.station });
+      });
+      card.appendChild(extraBtn);
+    }
     return card;
   }
 

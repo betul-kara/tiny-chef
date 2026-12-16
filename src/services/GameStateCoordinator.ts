@@ -134,6 +134,7 @@ export class GameStateCoordinator {
       counterAssignments: this.cooking.serializeCounters(),
       counterStocks: this.cooking.serializeCounterStocks(),
       stoveStates: this.cooking.serializeStoves(),
+      stockedOnceRecipes: this.cooking.serializeStockedOnce(),
       unlockedFeatures: this.featureUnlocks.serialize(),
       retention: this.retention.serialize(),
       inventory: this.buildService.serializeInventory(),
@@ -157,7 +158,7 @@ export class GameStateCoordinator {
       this.createItem('table_2', 'table', FurnitureCategory.Table, 4, 3, FacingDirection.West),
       this.createItem('chair_3', 'dining_chair', FurnitureCategory.Chair, 4, 2, FacingDirection.West),
       this.createItem('chair_4', 'dining_chair', FurnitureCategory.Chair, 4, 4, FacingDirection.North),
-      this.createItem('rug_1', 'rug', FurnitureCategory.Decor, 3, 3),
+      this.createItem('rug_1', 'rug', FurnitureCategory.Decor, 2, 2, FacingDirection.West),
       this.createItem('plant_1', 'plant', FurnitureCategory.Decor, 5, 0, FacingDirection.West),
     ];
 
@@ -173,14 +174,18 @@ export class GameStateCoordinator {
       this.expansion.hydrate(saved.expansionTier);
     }
     for (const raw of saved.furniture) {
+      const span = this.gridMap.getItemFootprint(raw.definitionId, raw.facing);
+      const clampedCol = Math.max(0, Math.min(this.gridMap.cols - span.cols, raw.position.col));
+      const clampedRow = Math.max(0, Math.min(this.gridMap.rows - span.rows, raw.position.row));
       const hydrated: PlacedFurniture = {
         ...raw,
-        position: new GridPoint(raw.position.col, raw.position.row),
+        position: new GridPoint(clampedCol, clampedRow),
       };
       this.registerPlacedItem(hydrated);
     }
     this.relocateIfBlockingEntrance();
     TableSeatLayout.migrateLegacyTablesWithoutChairs(this.gridMap);
+    TableSeatLayout.repairUnlinkedSingleTableChairs(this.gridMap);
     this.economy.hydrate(saved.economy);
     this.missions.hydrate(saved.missions);
     this.staff.hydrate(saved.staff);
@@ -207,6 +212,7 @@ export class GameStateCoordinator {
     }
     this.cooking.hydrateCounterStocks(saved.counterStocks);
     this.cooking.hydrateStoves(saved.stoveStates);
+    this.cooking.hydrateStockedOnce(saved.stockedOnceRecipes);
     if (saved.retention) this.retention.hydrate(saved.retention);
     if (saved.inventory) this.buildService.hydrateInventory(saved.inventory);
     if (saved.achievements) this.achievements.hydrate(saved.achievements);

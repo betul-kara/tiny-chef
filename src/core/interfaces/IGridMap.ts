@@ -1,4 +1,4 @@
-import { FurnitureCategory } from '../types/GameEnums';
+import { FacingDirection, FurnitureCategory } from '../types/GameEnums';
 import { PlacedFurniture } from '../types/DomainModels';
 import { GridPoint } from '../types/GridPoint';
 
@@ -13,6 +13,7 @@ export interface IGridMap {
   isInsideBounds(point: GridPoint): boolean;
   isWalkable(point: GridPoint): boolean;
   isTileOccupiedByBlockingFurniture(point: GridPoint, ignoreInstanceId?: string): boolean;
+  getItemFootprint(definitionId: string, facing: FacingDirection): { cols: number; rows: number };
   getFurnitureAt(point: GridPoint): PlacedFurniture | undefined;
   getFurnitureById(instanceId: string): PlacedFurniture | undefined;
   getFurnitureByCategory(category: FurnitureCategory): readonly PlacedFurniture[];

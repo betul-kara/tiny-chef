@@ -1,8 +1,9 @@
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
 import { PlacedFurniture } from '../core/types/DomainModels';
-import { FurnitureCategory } from '../core/types/GameEnums';
+import { FacingDirection, FurnitureCategory } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
+import { FurnitureFootprintHelper } from '../rendering/FurnitureFootprintHelper';
 
 const CARDINAL_OFFSETS: readonly [number, number][] = [
   [0, 1],
@@ -62,12 +63,15 @@ export class GridMap implements IGridMap {
     return !this.isTileOccupiedByBlockingFurniture(point);
   }
 
+  public getItemFootprint(definitionId: string, facing: FacingDirection): { cols: number; rows: number } {
+    return FurnitureFootprintHelper.getDimensions(this.furnitureRepo.getById(definitionId), facing);
+  }
+
   public isTileOccupiedByBlockingFurniture(point: GridPoint, ignoreInstanceId?: string): boolean {
     for (const item of this.furnitureById.values()) {
       if (item.instanceId === ignoreInstanceId) continue;
-      if (!item.position.equals(point)) continue;
       const def = this.furnitureRepo.getById(item.definitionId);
-      if (def && !def.walkable) return true;
+      if (def && !def.walkable && FurnitureFootprintHelper.occupiesTile(item, point, def)) return true;
     }
     return false;
   }
@@ -76,8 +80,8 @@ export class GridMap implements IGridMap {
     let chairMatch: PlacedFurniture | undefined;
     let rugMatch: PlacedFurniture | undefined;
     for (const item of this.furnitureById.values()) {
-      if (!item.position.equals(point)) continue;
       const def = this.furnitureRepo.getById(item.definitionId);
+      if (!FurnitureFootprintHelper.occupiesTile(item, point, def)) continue;
       if (def && !def.walkable) return item;
       if (item.category === FurnitureCategory.Chair) {
         chairMatch = item;

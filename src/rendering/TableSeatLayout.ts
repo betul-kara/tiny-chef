@@ -103,6 +103,31 @@ export class TableSeatLayout {
     return tables[0];
   }
 
+  public static isChairLinkedToAnyTable(gridMap: IGridMap, chair: PlacedFurniture): boolean {
+    if (chair.definitionId !== 'dining_chair') return false;
+    const adjTables = this.findAdjacentTables(gridMap, chair.position);
+    return adjTables.some((table) => {
+      const dc = chair.position.col - table.position.col;
+      const dr = chair.position.row - table.position.row;
+      return chair.facing === this.getChairFacingFromOffset(dc, dr);
+    });
+  }
+
+  public static repairUnlinkedSingleTableChairs(gridMap: IGridMap): void {
+    for (const chair of gridMap.getAllFurniture()) {
+      if (chair.definitionId !== 'dining_chair') continue;
+      if (this.isChairLinkedToAnyTable(gridMap, chair)) continue;
+      const adjTables = this.findAdjacentTables(gridMap, chair.position);
+      if (adjTables.length !== 1) continue;
+      const table = adjTables[0];
+      if (this.findLinkedChairsForTable(gridMap, table.position).length >= MAX_CHAIRS_PER_TABLE) continue;
+      chair.facing = this.getChairFacingFromOffset(
+        chair.position.col - table.position.col,
+        chair.position.row - table.position.row,
+      );
+    }
+  }
+
   public static findLinkedChairsForTable(
     gridMap: IGridMap,
     tablePos: GridPoint,
@@ -113,7 +138,8 @@ export class TableSeatLayout {
       const pos = tablePos.offset(spec.dc, spec.dr);
       if (!gridMap.isInsideBounds(pos)) continue;
       const chair = this.findChairAt(gridMap, pos, ignoreChairInstanceId);
-      if (chair) {
+      // Enforce strict single-table ownership: a chair only pairs with the table it faces into
+      if (chair && chair.facing === spec.inwardFacing) {
         found.push({ spec, chair });
       }
     }
@@ -148,7 +174,7 @@ export class TableSeatLayout {
     const scale = projector.tileWidth / 96;
     if (gridMap) {
       const slots = this.findLinkedChairsForTable(gridMap, tableItem.position);
-      const slot = slots.find((s) => s.seatIndex === seatIndex) ?? slots[0];
+      const slot = slots.find((s) => s.seatIndex === seatIndex) ?? (seatIndex === 0 ? slots[0] : undefined);
       if (slot) {
         const chairCenter = projector.gridToScreen(slot.chair.position.col + 0.5, slot.chair.position.row + 0.5);
         const tuck = this.getChairTuckOffset(slot.inwardFacing);
@@ -162,12 +188,7 @@ export class TableSeatLayout {
       }
     }
 
-    const center = projector.gridToScreen(tableItem.position.col + 0.5, tableItem.position.row + 0.5);
-    const flipX = this.getFlipX(tableItem.facing);
-    return {
-      x: center.x + (seatIndex === 0 ? -20 : 20) * flipX * scale,
-      y: center.y + (seatIndex === 0 ? -12 : 2) * scale,
-    };
+    return projector.gridToScreen(tableItem.position.col + 0.5, tableItem.position.row + 0.5);
   }
 
   public static getFlipX(facing: FacingDirection): 1 | -1 {

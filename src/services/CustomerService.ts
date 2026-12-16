@@ -330,7 +330,7 @@ export class CustomerService implements ICustomerService {
     if (this.spawnTimer > 0) return;
 
     this.spawnTimer = this.reputation.getSpawnIntervalSeconds();
-    const assignedRecipes = this.counterStorage.getAssignedRecipeIds();
+    const assignedRecipes = this.counterStorage.getOrderableAssignedRecipeIds();
     if (assignedRecipes.length === 0) return;
 
     const openTable = this.findAvailableTable();

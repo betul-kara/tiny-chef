@@ -115,6 +115,9 @@ export class AvatarModalPresenter {
     this.eventBus.on('avatar:changed', () => {
       if (this.dialog.open) this.render();
     });
+    this.eventBus.on('assets:loaded', () => {
+      if (this.dialog.open) this.render();
+    });
     this.eventBus.on('locale:changed', () => {
       if (this.dialog.open) this.render();
     });

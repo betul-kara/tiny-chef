@@ -57,6 +57,8 @@ export class LevelUpModalPresenter {
   private readonly i18n: ILocalizationService;
   private readonly eventBus: IEventBus;
 
+  private lastLevelShown: number | null = null;
+
   constructor(
     recipeRepo: IRecipeRepository,
     cooking: ICookingService,
@@ -99,9 +101,20 @@ export class LevelUpModalPresenter {
     this.eventBus.on('economy:levelUp', ({ level }) => {
       this.showForLevel(level);
     });
+    this.eventBus.on('assets:loaded', () => {
+      if (this.dialog.open && this.lastLevelShown !== null) {
+        this.showForLevel(this.lastLevelShown);
+      }
+    });
+    this.eventBus.on('locale:changed', () => {
+      if (this.dialog.open && this.lastLevelShown !== null) {
+        this.showForLevel(this.lastLevelShown);
+      }
+    });
   }
 
   public showForLevel(level: number): void {
+    this.lastLevelShown = level;
     this.levelBadgeEl.textContent = `⭐ ${this.i18n.t('hud.level', { level })}`;
     this.titleEl.textContent = this.i18n.t('levelup.title');
     this.gemPillEl.textContent = `+1 💎`;

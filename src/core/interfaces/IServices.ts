@@ -81,6 +81,7 @@ export interface IBuildService {
   readonly selectedCatalogId: string | null;
   readonly selectedColorVariant: string | null;
   readonly movingInstanceId: string | null;
+  readonly isCopyingGroup: boolean;
   readonly previewFacing: FacingDirection;
 
   toggleBuildMode(): void;
@@ -88,6 +89,10 @@ export interface IBuildService {
   selectCatalogItem(definitionId: string): void;
   selectColorVariant(definitionId: string, variantId: string): void;
   startMovingItem(instanceId: string): void;
+  recolorMovingItem(variantId: string): boolean;
+  startCopyingMovingTableGroup(): boolean;
+  getCopyingGroupCost(): number;
+  getCopyingGroupPreview(targetTile: GridPoint): readonly MovingGroupPreviewItem[];
   isPartOfMovingGroup(instanceId: string): boolean;
   getMovingGroupPreview(targetTile: GridPoint): readonly MovingGroupPreviewItem[];
   rotatePreview(): void;

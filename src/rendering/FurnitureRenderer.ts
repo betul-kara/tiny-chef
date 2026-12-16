@@ -8,6 +8,7 @@ import { CookingStationType, FurnitureColorVariant, PlacedFurniture } from '../c
 import { FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint, ScreenPoint } from '../core/types/GridPoint';
 import { DishIconRenderer } from './DishIconRenderer';
+import { FurnitureFootprintHelper } from './FurnitureFootprintHelper';
 import { IsoDrawHelpers } from './IsoDrawHelpers';
 import { CounterLayoutHelper } from './CounterLayoutHelper';
 import { TableSeatLayout } from './TableSeatLayout';
@@ -105,15 +106,15 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
 
     const isFlat = FLAT_THUMB_IDS.has(definitionId);
     const isTall = TALL_THUMB_IDS.has(definitionId);
-    const scale = isFlat ? 0.54 : isTall ? 0.45 : 0.52;
-    const originY = isFlat ? 22 : isTall ? 37 : 33;
+    const scale = isFlat ? 0.23 : isTall ? 0.45 : 0.52;
+    const originY = isFlat ? 13 : isTall ? 37 : 33;
 
     const dummyItem: PlacedFurniture = {
       instanceId: '__thumb__',
       definitionId,
       category: FurnitureCategory.Decor,
       position: new GridPoint(0, 0),
-      facing: FacingDirection.South,
+      facing: isFlat ? FacingDirection.West : FacingDirection.South,
       colorVariant,
     };
 
@@ -135,8 +136,9 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     const isCounter = item.definitionId === 'counter';
     const isChair = item.definitionId === 'dining_chair';
     const isTable = item.definitionId === 'table';
+    const isRug = FLAT_THUMB_IDS.has(item.definitionId);
     const flipX =
-      isCounter || isChair || isTable
+      isCounter || isChair || isTable || isRug
         ? 1
         : item.facing === FacingDirection.West || item.facing === FacingDirection.North
           ? -1
@@ -153,6 +155,8 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       this.drawCounterBody(ctx, origin, item, isGhost);
     } else if (isChair) {
       this.renderDiningChair(ctx, item, isGhost, false);
+    } else if (isRug) {
+      this.drawMultiTileRug(ctx, item);
     } else if (this.tryDrawSprite(ctx, item)) {
       // Rendered via preloaded transparent PNG sprite
     } else {
@@ -212,6 +216,10 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     item: PlacedFurniture,
     timeSec: number,
   ): void {
+    if (FLAT_THUMB_IDS.has(item.definitionId)) {
+      this.drawMultiTileRug(ctx, item);
+      return;
+    }
     if (this.tryDrawSprite(ctx, item, item.instanceId === '__thumb__')) {
       return;
     }
@@ -284,13 +292,9 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
         this.drawGoldStatue(ctx, origin, timeSec);
         break;
       case 'teal_rug':
-        this.drawRug(ctx, origin, '#0284c7', '#7dd3fc', '#38bdf8');
-        break;
       case 'checkered_rug':
-        this.drawCheckeredRug(ctx, origin);
-        break;
       case 'rug':
-        this.drawRug(ctx, origin, '#d95d39', '#f4d35e', '#e07a5f');
+        this.drawMultiTileRug(ctx, item);
         break;
       default:
         this.drawPlant(ctx, origin);
@@ -767,8 +771,9 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     if (isCorner) return;
 
     if (counter.assignedRecipeId) {
+      const needsFirstStock = !this.cookingService.hasRecipeBeenStockedOnce(counter.assignedRecipeId);
       ctx.save();
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = needsFirstStock ? 0.58 : 0.45;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.ellipse(center.x, center.y - 33, 15, 7.5, 0, 0, Math.PI * 2);
@@ -776,12 +781,26 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
       DishIconRenderer.drawDish(ctx, counter.assignedRecipeId, center.x, center.y - 37, 0.92, false);
       ctx.restore();
 
-      IsoDrawHelpers.drawRoundedPill(ctx, center.x + 20, center.y - 49, 26, 17, 8, '#64748b', '#ffffff');
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 10.5px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('x0', center.x + 20, center.y - 49);
+      if (needsFirstStock) {
+        const pulse = Math.sin(timeSec * 4) * 1.6;
+        const badgeText = `🍳 ${this.i18n.t('counter.cookFirstBadge')}`;
+        ctx.save();
+        ctx.font = '800 10px system-ui, sans-serif';
+        const pillW = Math.max(66, ctx.measureText(badgeText).width + 14);
+        IsoDrawHelpers.drawRoundedPill(ctx, center.x, center.y - 52 + pulse, pillW, 18, 9, '#fef3c7', '#d97706');
+        ctx.fillStyle = '#92400e';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, center.x, center.y - 52 + pulse);
+        ctx.restore();
+      } else {
+        IsoDrawHelpers.drawRoundedPill(ctx, center.x + 20, center.y - 49, 26, 17, 8, '#64748b', '#ffffff');
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 10.5px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('x0', center.x + 20, center.y - 49);
+      }
       return;
     }
 
@@ -1308,19 +1327,138 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     IsoDrawHelpers.drawIsoPrism(ctx, center.x + 15, center.y + 7, 4, 7, 9, '#991b1b', '#78350f', '#5c2d0c');
   }
 
-  private drawCheckeredRug(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
-    IsoDrawHelpers.drawDiamond(ctx, center, 78, 39, '#fdf6eb', '#5e8f64', 2.2);
-    const subW = 19.5;
-    const subH = 9.75;
-    for (let u = -1; u <= 1; u += 1) {
-      for (let v = -1; v <= 1; v += 1) {
-        if ((u + v) % 2 !== 0) continue;
-        const cx = center.x + (u - v) * (subW * 0.5);
-        const cy = center.y + (u + v) * (subH * 0.5);
-        IsoDrawHelpers.drawDiamond(ctx, { x: cx, y: cy }, subW, subH, '#84b889');
+  private drawMultiTileRug(ctx: CanvasRenderingContext2D, item: PlacedFurniture): void {
+    const def = this.furnitureRepo.getById(item.definitionId);
+    const { cols, rows } = FurnitureFootprintHelper.getDimensions(def, item.facing);
+    const pt = (c: number, r: number): ScreenPoint => ({
+      x: (c - 0.5 - (r - 0.5)) * 48,
+      y: (c - 0.5 + (r - 0.5)) * 24,
+    });
+    const traceQuad = (c0: number, r0: number, c1: number, r1: number): void => {
+      const a = pt(c0, r0);
+      const b = pt(c1, r0);
+      const c = pt(c1, r1);
+      const d = pt(c0, r1);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(c.x, c.y);
+      ctx.lineTo(d.x, d.y);
+      ctx.closePath();
+    };
+
+    const pad = 0.08;
+    const c0 = pad;
+    const r0 = pad;
+    const c1 = cols - pad;
+    const r1 = rows - pad;
+
+    // Soft ambient shadow & woven fringes along the two short ends
+    ctx.save();
+    ctx.strokeStyle = '#f5ebe0';
+    ctx.lineWidth = 2.2;
+    const alongColsEnds = cols <= rows;
+    const fringeCount = 12;
+    for (let i = 0; i <= fringeCount; i += 1) {
+      const frac = i / fringeCount;
+      if (alongColsEnds) {
+        const fc = c0 + 0.06 + frac * (c1 - c0 - 0.12);
+        const s1 = pt(fc, r0);
+        const e1 = pt(fc, r0 - 0.09);
+        const s2 = pt(fc, r1);
+        const e2 = pt(fc, r1 + 0.09);
+        ctx.beginPath();
+        ctx.moveTo(s1.x, s1.y);
+        ctx.lineTo(e1.x, e1.y);
+        ctx.moveTo(s2.x, s2.y);
+        ctx.lineTo(e2.x, e2.y);
+        ctx.stroke();
+      } else {
+        const fr = r0 + 0.06 + frac * (r1 - r0 - 0.12);
+        const s1 = pt(c0, fr);
+        const e1 = pt(c0 - 0.09, fr);
+        const s2 = pt(c1, fr);
+        const e2 = pt(c1 + 0.09, fr);
+        ctx.beginPath();
+        ctx.moveTo(s1.x, s1.y);
+        ctx.lineTo(e1.x, e1.y);
+        ctx.moveTo(s2.x, s2.y);
+        ctx.lineTo(e2.x, e2.y);
+        ctx.stroke();
       }
     }
-    IsoDrawHelpers.drawDiamond(ctx, center, 78, 39, 'transparent', '#4a2e1b', 1.6);
+
+    if (item.definitionId === 'checkered_rug') {
+      traceQuad(c0, r0, c1, r1);
+      ctx.fillStyle = '#fdf6eb';
+      ctx.fill();
+      ctx.strokeStyle = '#3f6e49';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      const stepsC = cols * 2;
+      const stepsR = rows * 2;
+      const stepW = (c1 - c0 - 0.16) / stepsC;
+      const stepH = (r1 - r0 - 0.16) / stepsR;
+      for (let ic = 0; ic < stepsC; ic += 1) {
+        for (let ir = 0; ir < stepsR; ir += 1) {
+          if ((ic + ir) % 2 !== 0) continue;
+          const x0 = c0 + 0.08 + ic * stepW;
+          const y0 = r0 + 0.08 + ir * stepH;
+          traceQuad(x0, y0, x0 + stepW, y0 + stepH);
+          ctx.fillStyle = '#84b889';
+          ctx.fill();
+        }
+      }
+      traceQuad(c0 + 0.08, r0 + 0.08, c1 - 0.08, r1 - 0.08);
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    const isTeal = item.definitionId === 'teal_rug';
+    const outerFill = isTeal ? '#0e7490' : '#b8402e';
+    const borderStroke = isTeal ? '#164e63' : '#7c2d12';
+    const innerBand = isTeal ? '#bae6fd' : '#fde68a';
+    const centerField = isTeal ? '#0284c7' : '#d65a40';
+
+    traceQuad(c0, r0, c1, r1);
+    ctx.fillStyle = outerFill;
+    ctx.fill();
+    ctx.strokeStyle = borderStroke;
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+
+    traceQuad(c0 + 0.18, r0 + 0.18, c1 - 0.18, r1 - 0.18);
+    ctx.fillStyle = centerField;
+    ctx.fill();
+    ctx.strokeStyle = innerBand;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Inner ornamental bistro diamond medallion
+    const mc = cols * 0.5;
+    const mr = rows * 0.5;
+    const medSpanC = cols * 0.26;
+    const medSpanR = rows * 0.26;
+    const mTop = pt(mc, mr - medSpanR);
+    const mRight = pt(mc + medSpanC, mr);
+    const mBot = pt(mc, mr + medSpanR);
+    const mLeft = pt(mc - medSpanC, mr);
+    ctx.beginPath();
+    ctx.moveTo(mTop.x, mTop.y);
+    ctx.lineTo(mRight.x, mRight.y);
+    ctx.lineTo(mBot.x, mBot.y);
+    ctx.lineTo(mLeft.x, mLeft.y);
+    ctx.closePath();
+    ctx.fillStyle = isTeal ? 'rgba(224, 242, 254, 0.35)' : 'rgba(254, 243, 199, 0.32)';
+    ctx.fill();
+    ctx.strokeStyle = innerBand;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawPlant(ctx: CanvasRenderingContext2D, center: ScreenPoint): void {
@@ -1448,17 +1586,6 @@ export class FurnitureRenderer implements IFurniturePreviewRenderer {
     ctx.beginPath();
     ctx.arc(center.x + 9, baseY - 18, 3.5, -Math.PI * 0.5, Math.PI * 0.5);
     ctx.stroke();
-  }
-
-  private drawRug(
-    ctx: CanvasRenderingContext2D,
-    center: ScreenPoint,
-    outerFill: string,
-    outerStroke: string,
-    innerFill: string,
-  ): void {
-    IsoDrawHelpers.drawDiamond(ctx, center, 76, 38, outerFill, outerStroke, 2.5);
-    IsoDrawHelpers.drawDiamond(ctx, center, 52, 26, innerFill, '#fff3b0', 1.5);
   }
 
   private drawProgressRing(

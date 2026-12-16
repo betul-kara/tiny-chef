@@ -41,6 +41,8 @@ export interface ICounterStorage {
   getCounters(): readonly CounterEntity[];
   getStockedRecipeIds(): string[];
   getAssignedRecipeIds(): string[];
+  getOrderableAssignedRecipeIds(): string[];
+  hasRecipeBeenStockedOnce(recipeId: string): boolean;
   getOwnedStationTypes(): Set<CookingStationType>;
   findCounterWithFood(preferredRecipeId?: string): CounterEntity | undefined;
   findCounterWithExactRecipe(recipeId: string): CounterEntity | undefined;
@@ -93,6 +95,8 @@ export interface ICookingService extends IUpdatable, ICounterStorage {
   hydrateCounterStocks(data?: Record<string, CounterStockSaveData>): void;
   serializeStoves(): Record<string, StoveSaveData>;
   hydrateStoves(data?: Record<string, StoveSaveData>): void;
+  serializeStockedOnce(): string[];
+  hydrateStockedOnce(ids?: string[]): void;
   setActiveBranch(branchId: BranchId): void;
   resetForBranch(branchId: BranchId): void;
 }
@@ -187,6 +191,7 @@ export interface GameSaveSnapshot {
   counterAssignments?: Record<string, string>;
   counterStocks?: Record<string, CounterStockSaveData>;
   stoveStates?: Record<string, StoveSaveData>;
+  stockedOnceRecipes?: string[];
   retention?: RetentionSaveData;
   inventory?: Record<string, number>;
   achievements?: AchievementSaveData;

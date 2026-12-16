@@ -307,6 +307,7 @@ export class BranchService implements IBranchService {
       counterAssignments: this.cooking.serializeCounters(),
       counterStocks: this.cooking.serializeCounterStocks(),
       stoveStates: this.cooking.serializeStoves(),
+      stockedOnceRecipes: this.cooking.serializeStockedOnce(),
       theme: this.theme.serialize(),
       wallDecor: this.wallDecor.serialize(),
       staff: this.staff.serializeBranchStaff(),
@@ -377,6 +378,7 @@ export class BranchService implements IBranchService {
     this.cooking.hydrateCounters(snap.counterAssignments ?? {});
     this.cooking.hydrateCounterStocks(snap.counterStocks);
     this.cooking.hydrateStoves(snap.stoveStates);
+    this.cooking.hydrateStockedOnce(snap.stockedOnceRecipes);
     this.staff.hydrateBranchStaff(
       snap.staff ?? { waiterCount: 0, waiterLevel: 1, sousChefCount: 0 },
       branchId,

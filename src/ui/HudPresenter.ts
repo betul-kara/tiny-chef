@@ -443,6 +443,7 @@ export class HudPresenter implements IUpdatable {
     const stars = this.reputation.starRating;
     const tier = this.reputation.starTier;
     const pct = Math.min(100, Math.max(0, Math.round(((stars - 1) / 4) * 100)));
+    const breakdown = this.reputation.getStarBreakdown();
     const patience = this.reputation.getPatienceBonusSeconds();
     const ambTip = this.reputation.getAmbianceTipBonusPct();
     const perks = [
@@ -456,6 +457,11 @@ export class HudPresenter implements IUpdatable {
         <span>${this.i18n.t('hud.starRatingTitle')}</span>
       </div>
       <div class="star-pop-track"><div class="star-pop-fill" style="width:${pct}%"></div></div>
+      <div class="star-pop-pillars">
+        <div class="star-pillar-row"><span>😊 ${this.i18n.t('hud.starPillarService')}</span><strong>${breakdown.satisfactionPct}%</strong></div>
+        <div class="star-pillar-row"><span>🍽️ ${this.i18n.t('hud.starPillarMenu')}</span><strong>${breakdown.menuCount}/${breakdown.menuTarget}</strong></div>
+        <div class="star-pillar-row"><span>🪴 ${this.i18n.t('hud.starPillarDecor')}</span><strong>${breakdown.decorCount}/${breakdown.decorTarget}</strong></div>
+      </div>
       <div class="star-pop-perks">
         ${perks
           .map(

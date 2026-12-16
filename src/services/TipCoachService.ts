@@ -32,7 +32,18 @@ const TIP_DEFINITIONS: Record<string, CoachTipCard> = {
     steps: [
       { icon: '🤵', labelKey: 'coach.stepStaff1' },
       { icon: '🍽️', labelKey: 'coach.stepStaff2' },
-      { icon: '⚡', labelKey: 'coach.stepStaff3' },
+      { icon: '🧑‍🍳', labelKey: 'coach.stepStaff3' },
+    ],
+  },
+  multi_stove: {
+    id: 'multi_stove',
+    icon: '🔥',
+    titleKey: 'coach.multiStoveTitle',
+    bodyKey: 'coach.multiStoveBody',
+    steps: [
+      { icon: '📖', labelKey: 'coach.stepMulti1' },
+      { icon: '➕', labelKey: 'coach.stepMulti2' },
+      { icon: '⚡', labelKey: 'coach.stepMulti3' },
     ],
   },
   rush_rule: {
@@ -108,6 +119,7 @@ export class TipCoachService implements ITipCoachService {
 
     this.eventBus.on('economy:levelUp', ({ level }) => {
       if (level >= 2) this.enqueueTip('counter_rule');
+      if (level >= 3) this.enqueueTip('multi_stove');
     });
 
     this.eventBus.on('feature:unlocked', ({ feature }) => {

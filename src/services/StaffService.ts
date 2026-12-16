@@ -24,15 +24,14 @@ const MAX_CHEF_TRAY_LEVEL = ECONOMY_CONFIG.teamUpgrades.multiPlateTray.length + 
 const MAX_WAITER_LEVEL = ECONOMY_CONFIG.teamUpgrades.waiterSpeed.length + 1;
 const MAX_SOUS_CHEF_LEVEL = ECONOMY_CONFIG.teamUpgrades.sousChef.length;
 
-const BASE_WAITER_WALK_SPEED = 2.45;
+const BASE_WAITER_WALK_SPEED = 2.05;
 const BASE_CHEF_WALK_SPEED = 3.3;
 const BASE_SOUS_CHEF_WALK_SPEED = 2.7;
 const SOUS_CHEF_STOCK_CAP = 8;
 
 /**
- * Manages Waiters (who auto-serve stocked dishes & clean dirty tables),
- * automated Sous-Chef kitchen helpers (Lv 1 & Lv 2), and Tiny Chef physical upgrades
- * governed strictly by EconomyConfig costs and level gates.
+ * Manages Waiters (who auto-serve stocked dishes & clean dirty tables) and
+ * automated Sous-Chef kitchen helpers (Lv 1 & Lv 2) governed strictly by EconomyConfig.
  */
 export class StaffService implements IStaffService {
   private readonly waiters: WaiterEntity[] = [];
@@ -42,6 +41,8 @@ export class StaffService implements IStaffService {
   private _chefSpeedLevel = 1;
   private _chefTrayLevel = 1;
   private _sousChefLevel = 0;
+  private readonly sousChefCookSeq = new Map<string, number>();
+  private sousChefSeqTick = 0;
 
   private readonly gridMap: IGridMap;
   private readonly pathfinder: IPathfinder;
@@ -234,20 +235,6 @@ export class StaffService implements IStaffService {
       return true;
     }
     if (
-      this._chefSpeedLevel < MAX_CHEF_SPEED_LEVEL &&
-      this.economy.level >= this.getChefSpeedReqLevel() &&
-      this.economy.canAfford(this.getChefSpeedUpgradeCost())
-    ) {
-      return true;
-    }
-    if (
-      this._chefTrayLevel < MAX_CHEF_TRAY_LEVEL &&
-      this.economy.level >= this.getChefTrayReqLevel() &&
-      this.economy.canAfford(this.getChefTrayUpgradeCost())
-    ) {
-      return true;
-    }
-    if (
       this._sousChefLevel < MAX_SOUS_CHEF_LEVEL &&
       this.economy.level >= this.getSousChefReqLevel() &&
       this.economy.canAfford(this.getSousChefCost())
@@ -409,7 +396,7 @@ export class StaffService implements IStaffService {
   }
 
   public update(deltaSeconds: number): void {
-    const speed = (BASE_WAITER_WALK_SPEED + (this._waiterLevel - 1) * 0.55) * this.boosters.getSpeedMultiplier();
+    const speed = (BASE_WAITER_WALK_SPEED + (this._waiterLevel - 1) * 0.38) * this.boosters.getSpeedMultiplier();
     for (const waiter of this.waiters) {
       this.updateWaiter(waiter, deltaSeconds, speed);
     }
@@ -528,26 +515,54 @@ export class StaffService implements IStaffService {
       }
     }
 
+    const waitingCustomers = this.customerService.getWaitingCustomers();
     const assignedIds = this.cooking.getAssignedRecipeIds();
     const candidates = assignedIds
       .map((id) => this.recipeRepo.getById(id))
       .filter((r): r is NonNullable<typeof r> => Boolean(r && r.branchId === this.activeBranchId))
-      .map((recipe) => ({ recipe, stock: this.cooking.getTotalStockForRecipe(recipe.id) }))
-      .filter((entry) => entry.stock < SOUS_CHEF_STOCK_CAP)
-      .sort((a, b) => a.stock - b.stock);
+      .map((recipe) => {
+        const counterStock = this.cooking.getTotalStockForRecipe(recipe.id);
+        let inFlightPortions = sous.carryingBatch?.recipeId === recipe.id ? sous.carryingBatch.portions : 0;
+        let isAlreadyCooking = false;
+        for (const stove of this.cooking.getStoves()) {
+          if (stove.activeRecipeId === recipe.id && stove.state !== StoveState.Idle) {
+            inFlightPortions += recipe.portions;
+            isAlreadyCooking = true;
+          }
+        }
+        const waitingDemand = waitingCustomers.filter((c) => c.desiredRecipeId === recipe.id).length;
+        const projectedSupply = counterStock + inFlightPortions;
+        const urgentDeficit = Math.max(0, waitingDemand - projectedSupply);
+        const effectiveStock = projectedSupply - waitingDemand;
+        return {
+          recipe,
+          projectedSupply,
+          urgentDeficit,
+          effectiveStock,
+          isAlreadyCooking,
+          lastSeq: this.sousChefCookSeq.get(recipe.id) ?? 0,
+        };
+      })
+      .filter((entry) => entry.projectedSupply < SOUS_CHEF_STOCK_CAP || entry.urgentDeficit > 0)
+      .sort((a, b) => {
+        if (b.urgentDeficit !== a.urgentDeficit) return b.urgentDeficit - a.urgentDeficit;
+        if (a.effectiveStock !== b.effectiveStock) return a.effectiveStock - b.effectiveStock;
+        return a.lastSeq - b.lastSeq;
+      });
 
-    for (const { recipe, stock } of candidates) {
+    for (const candidate of candidates) {
+      const { recipe, urgentDeficit, projectedSupply, isAlreadyCooking } = candidate;
       if (!this.economy.canAfford(recipe.cookCost)) continue;
-      const alreadyInProgress = this.cooking
-        .getStoves()
-        .some((s) => s.activeRecipeId === recipe.id && s.state !== StoveState.Idle);
-      if (alreadyInProgress && stock > 0) continue;
+      if (isAlreadyCooking && projectedSupply > 0 && urgentDeficit === 0) continue;
 
       const idleStove = this.cooking.findIdleStoveForStation(recipe.station);
       if (!idleStove) continue;
       const stoveItem = this.gridMap.getFurnitureById(idleStove.furnitureId);
       const adjacent = stoveItem ? this.gridMap.getAdjacentWalkableTile(stoveItem.position) : undefined;
       if (!adjacent) continue;
+
+      this.sousChefSeqTick += 1;
+      this.sousChefCookSeq.set(recipe.id, this.sousChefSeqTick);
 
       if (sous.mover.currentGridPoint.equals(adjacent)) {
         sous.assignCookTask(idleStove.furnitureId, recipe.id, []);

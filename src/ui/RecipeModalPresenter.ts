@@ -2,8 +2,9 @@ import { IBranchService } from '../core/interfaces/IBranchServices';
 import { ICafeReputationService, IChefActorService } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IPlatformService, IRecipeMasteryService } from '../core/interfaces/IFeatureServices';
-import { IRecipeRepository } from '../core/interfaces/IRepositories';
-import { IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
+import { IFurnitureRepository, IRecipeRepository } from '../core/interfaces/IRepositories';
+import { IBuildService, IEconomyService, ILocalizationService } from '../core/interfaces/IServices';
+import { ICookingService } from '../core/interfaces/ISimulationServices';
 import { CookingStationType, RecipeDefinition } from '../core/types/DomainModels';
 import { computeBatchNetProfit, computeDisplayedPlatePrice } from '../data/EconomyConfig';
 import { DishIconRenderer } from '../rendering/DishIconRenderer';
@@ -26,6 +27,9 @@ export class RecipeModalPresenter {
   private readonly closeBtn: HTMLButtonElement;
 
   private readonly recipeRepo: IRecipeRepository;
+  private readonly furnitureRepo: IFurnitureRepository;
+  private readonly cooking: ICookingService;
+  private readonly buildService: IBuildService;
   private readonly chefActor: IChefActorService;
   private readonly branchService: IBranchService;
   private readonly mastery: IRecipeMasteryService;
@@ -40,6 +44,9 @@ export class RecipeModalPresenter {
 
   constructor(
     recipeRepo: IRecipeRepository,
+    furnitureRepo: IFurnitureRepository,
+    cooking: ICookingService,
+    buildService: IBuildService,
     chefActor: IChefActorService,
     branchService: IBranchService,
     mastery: IRecipeMasteryService,
@@ -50,6 +57,9 @@ export class RecipeModalPresenter {
     eventBus: IEventBus,
   ) {
     this.recipeRepo = recipeRepo;
+    this.furnitureRepo = furnitureRepo;
+    this.cooking = cooking;
+    this.buildService = buildService;
     this.chefActor = chefActor;
     this.branchService = branchService;
     this.mastery = mastery;
@@ -74,6 +84,9 @@ export class RecipeModalPresenter {
     this.eventBus.on('ui:openRecipeModal', ({ stoveId, stationType }) => {
       this.openForStove(stoveId, stationType);
     });
+    this.eventBus.on('assets:loaded', () => {
+      if (this.dialog.open) this.renderRecipes();
+    });
     this.eventBus.on('locale:changed', () => {
       if (this.dialog.open) this.renderRecipes();
     });
@@ -95,6 +108,35 @@ export class RecipeModalPresenter {
     const branchRecipes = this.recipeRepo
       .getByBranch(this.branchService.activeBranchId)
       .filter((r) => r.station === this.activeStationType);
+    const unlockedCount = branchRecipes.filter((r) => r.unlockLevel <= this.economy.level).length;
+    const ownedMachineCount = this.cooking
+      .getStoves()
+      .filter((s) => this.cooking.getStationType(s.furnitureId) === this.activeStationType).length;
+
+    const existingTip = this.dialog.querySelector('.recipe-multi-tip');
+    if (existingTip) existingTip.remove();
+
+    if (unlockedCount >= 2 && ownedMachineCount === 1) {
+      const tipBar = document.createElement('div');
+      tipBar.className = 'recipe-multi-tip';
+      const cost =
+        this.buildService.getDynamicPurchaseCost(this.activeStationType) ||
+        (this.furnitureRepo.getById(this.activeStationType)?.cost ?? 65);
+      const copy = document.createElement('span');
+      copy.textContent = `💡 ${this.i18n.t('recipe.multiStationTip', { count: unlockedCount, station: stationName })}`;
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.className = 'mini-btn confirm-mini-btn';
+      buyBtn.textContent = `➕ ${this.i18n.t('recipe.addStationBtn', { station: stationName, cost })}`;
+      buyBtn.disabled = !this.economy.canAfford(cost);
+      buyBtn.addEventListener('click', () => {
+        this.dialog.close();
+        this.eventBus.emit('ui:openBuildCategory', { tab: 'kitchen', preselectId: this.activeStationType });
+      });
+      tipBar.append(copy, buyBtn);
+      this.listEl.before(tipBar);
+    }
+
     for (const recipe of branchRecipes) {
       this.listEl.appendChild(this.createRecipeCard(recipe));
     }
@@ -116,6 +158,13 @@ export class RecipeModalPresenter {
     };
     const effectivePrice = computeDisplayedPlatePrice(profitInput);
     const netProfit = computeBatchNetProfit(profitInput);
+    const stock = this.cooking.getTotalStockForRecipe(recipe.id);
+    const hasCounterForRecipe =
+      this.cooking.getAssignedRecipeIds().includes(recipe.id) || this.cooking.canAcceptRecipeOnCounters(recipe.id);
+    const stockClass = stock > 0 ? 'is-ok' : hasCounterForRecipe ? 'is-warn' : 'is-muted';
+    const stockText = hasCounterForRecipe
+      ? `🍽️ ${this.i18n.t('recipe.stockCount', { count: stock })}`
+      : `🍽️ ${this.i18n.t('counter.needsTag')}`;
 
     const card = document.createElement('button');
     card.type = 'button';
@@ -134,6 +183,7 @@ export class RecipeModalPresenter {
       ${isNew ? `<span class="recipe-new-badge">${this.i18n.t('recipe.newBadge')}</span>` : ''}
       <span class="recipe-stars">${starText}</span>
       <span class="recipe-name">${this.i18n.t(recipe.nameKey)}</span>
+      ${isUnlocked ? `<span class="recipe-stock-pill ${stockClass}">${stockText}</span>` : ''}
       <span class="recipe-meta">
         ⏱ ${this.i18n.t('recipe.cookTime', { seconds: effectiveTime })} ·
         ${this.i18n.t('recipe.portions', { count: recipe.portions })}

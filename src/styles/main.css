@@ -1041,6 +1041,132 @@ body {
   color: #ffffff;
 }
 
+.build-subtabs {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 2px;
+}
+
+.build-subtabs[hidden] {
+  display: none;
+}
+
+.subtab-btn {
+  background: #fffbeb;
+  border: 1.5px solid #d6b899;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c3a21;
+  cursor: pointer;
+}
+
+.subtab-btn.is-active {
+  background: #0d9488;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.build-move-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fffbeb;
+  border: 1.5px solid #e0cbb3;
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+
+.build-move-colors[hidden] {
+  display: none;
+}
+
+.copy-mini-btn {
+  background: linear-gradient(180deg, #e0f2fe, #bae6fd);
+  border-color: #0284c7;
+  color: #0c4a6e;
+}
+
+.copy-mini-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.recipe-stock-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.recipe-stock-pill.is-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.recipe-stock-pill.is-warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.recipe-stock-pill.is-muted {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.recipe-multi-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: linear-gradient(90deg, #fffbeb, #fef3c7);
+  border: 2px solid #f59e0b;
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #78350f;
+}
+
+.menu-extra-station-btn {
+  width: 100%;
+  margin-top: 4px;
+  background: #eff6ff;
+  border: 1.5px dashed #3b82f6;
+  color: #1d4ed8;
+  border-radius: 9px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.star-pop-pillars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+}
+
+.star-pillar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5c3a21;
+}
+
 .theme-swatch {
   width: 28px;
   height: 28px;

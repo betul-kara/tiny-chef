@@ -18,6 +18,7 @@ import { StoveEntity } from '../entities/StoveEntity';
 export class CookingService implements ICookingService {
   private readonly stoves = new Map<string, StoveEntity>();
   private readonly counters = new Map<string, CounterEntity>();
+  private readonly stockedOnceRecipes = new Set<string>();
   private _activeBranchId: BranchId = 'shop_bistro';
   private _lastCookedRecipeId = 'espresso';
   private steamEmitTimer = 0;
@@ -86,6 +87,7 @@ export class CookingService implements ICookingService {
   public resetForBranch(branchId: BranchId): void {
     this.stoves.clear();
     this.counters.clear();
+    this.stockedOnceRecipes.clear();
     this.steamEmitTimer = 0;
     this.setActiveBranch(branchId);
   }
@@ -207,6 +209,40 @@ export class CookingService implements ICookingService {
       }
     }
     return Array.from(distinct);
+  }
+
+  public hasRecipeBeenStockedOnce(recipeId: string): boolean {
+    return this.stockedOnceRecipes.has(recipeId) || this.getTotalStockForRecipe(recipeId) > 0;
+  }
+
+  public getOrderableAssignedRecipeIds(): string[] {
+    return this.getAssignedRecipeIds().filter((id) => this.hasRecipeBeenStockedOnce(id));
+  }
+
+  public serializeStockedOnce(): string[] {
+    return Array.from(this.stockedOnceRecipes);
+  }
+
+  public hydrateStockedOnce(ids?: string[]): void {
+    this.stockedOnceRecipes.clear();
+    if (Array.isArray(ids)) {
+      for (const id of ids) {
+        if (this.recipeRepo.getById(id)) {
+          this.stockedOnceRecipes.add(id);
+        }
+      }
+    } else {
+      for (const counter of this.counters.values()) {
+        if (counter.assignedRecipeId && this.mastery.getCookCount(counter.assignedRecipeId) > 0) {
+          this.stockedOnceRecipes.add(counter.assignedRecipeId);
+        }
+      }
+    }
+    for (const counter of this.counters.values()) {
+      if (!counter.isEmpty && counter.stock && counter.stock.portions > 0) {
+        this.stockedOnceRecipes.add(counter.stock.recipeId);
+      }
+    }
   }
 
   public getUnassignedUnlockedRecipes(): readonly RecipeDefinition[] {
@@ -416,6 +452,7 @@ export class CookingService implements ICookingService {
     const wasUnassigned = target.assignedRecipeId === null;
     if (!target.addStock(recipeId, portions, isFresh)) return false;
 
+    this.stockedOnceRecipes.add(recipeId);
     if (wasUnassigned) {
       this.eventBus.emit('counter:assigned', { counterId: target.furnitureId, recipeId });
     }
@@ -484,6 +521,7 @@ export class CookingService implements ICookingService {
       const counter = this.counters.get(id);
       if (!counter || !raw || raw.portions <= 0 || !this.recipeRepo.getById(raw.recipeId)) continue;
       counter.placeStock(raw.recipeId, raw.portions, Boolean(raw.isFresh));
+      this.stockedOnceRecipes.add(raw.recipeId);
     }
     this.eventBus.emit('counter:assigned', { counterId: '', recipeId: null });
   }

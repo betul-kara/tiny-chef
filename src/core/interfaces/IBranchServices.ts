@@ -43,6 +43,7 @@ export interface BranchSaveData {
   counterAssignments: Record<string, string>;
   counterStocks?: Record<string, CounterStockSaveData>;
   stoveStates?: Record<string, StoveSaveData>;
+  stockedOnceRecipes?: string[];
   theme: RoomThemeSaveData;
   wallDecor: Record<string, string>;
   staff: BranchStaffSaveData;

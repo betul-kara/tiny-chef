@@ -1,5 +1,6 @@
 import { computeDynamicFurnitureCost } from '../data/EconomyConfig';
 import { CounterLayoutHelper } from '../rendering/CounterLayoutHelper';
+import { FurnitureFootprintHelper } from '../rendering/FurnitureFootprintHelper';
 import { MAX_CHAIRS_PER_TABLE, TableSeatLayout } from '../rendering/TableSeatLayout';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IGridMap } from '../core/interfaces/IGridMap';
@@ -11,12 +12,19 @@ import { PlacedFurniture } from '../core/types/DomainModels';
 import { CustomerState, FacingDirection, FurnitureCategory, StoveState } from '../core/types/GameEnums';
 import { GridPoint } from '../core/types/GridPoint';
 
+interface CopyTableTemplate {
+  tableColor?: string;
+  tableFacing: FacingDirection;
+  chairs: Array<{ dc: number; dr: number; colorVariant?: string }>;
+}
+
 export class BuildService implements IBuildService {
   private _isBuildMode = false;
   private _selectedCatalogId: string | null = null;
   private readonly colorVariantByDef = new Map<string, string>();
   private _movingInstanceId: string | null = null;
   private movingAttachedChairs: Array<{ chair: PlacedFurniture; dc: number; dr: number }> = [];
+  private copyingTableTemplate: CopyTableTemplate | null = null;
   private _previewFacing: FacingDirection = FacingDirection.West;
   private manualRotationLocked = false;
   private instanceSeq = 100;
@@ -73,6 +81,10 @@ export class BuildService implements IBuildService {
     return this._movingInstanceId;
   }
 
+  public get isCopyingGroup(): boolean {
+    return this.copyingTableTemplate !== null;
+  }
+
   public get previewFacing(): FacingDirection {
     return this._previewFacing;
   }
@@ -122,11 +134,13 @@ export class BuildService implements IBuildService {
   }
 
   public selectCatalogItem(definitionId: string): void {
+    const def = this.furnitureRepo.getById(definitionId);
     this._selectedCatalogId = definitionId;
     this._movingInstanceId = null;
     this.movingAttachedChairs = [];
+    this.copyingTableTemplate = null;
     this._previewFacing = FacingDirection.West;
-    this.manualRotationLocked = false;
+    this.manualRotationLocked = FurnitureFootprintHelper.isMultiTile(def);
     this.audio.playClick();
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
@@ -136,6 +150,7 @@ export class BuildService implements IBuildService {
     if (!def?.colorVariants?.some((v) => v.id === variantId)) return;
 
     this.colorVariantByDef.set(definitionId, variantId);
+    this.copyingTableTemplate = null;
     if (this._movingInstanceId) {
       const moving = this.gridMap.getFurnitureById(this._movingInstanceId);
       if (moving && moving.definitionId === definitionId) {
@@ -163,6 +178,7 @@ export class BuildService implements IBuildService {
       }
     }
     this._movingInstanceId = instanceId;
+    this.copyingTableTemplate = null;
     this.movingAttachedChairs = [];
     if (existing.definitionId === 'table') {
       const linked = TableSeatLayout.findLinkedChairsForTable(this.gridMap, existing.position);
@@ -178,6 +194,111 @@ export class BuildService implements IBuildService {
       existing.definitionId !== 'dining_chair' && existing.definitionId !== 'counter';
     this.audio.playClick();
     this.eventBus.emit('build:inventoryChanged', undefined);
+  }
+
+  public recolorMovingItem(variantId: string): boolean {
+    if (!this._movingInstanceId) return false;
+    const item = this.gridMap.getFurnitureById(this._movingInstanceId);
+    const def = item ? this.furnitureRepo.getById(item.definitionId) : undefined;
+    if (!item || !def?.colorVariants?.some((v) => v.id === variantId)) return false;
+
+    item.colorVariant = variantId;
+    if (item.definitionId === 'table') {
+      for (const attached of this.movingAttachedChairs) {
+        attached.chair.colorVariant = variantId;
+      }
+    }
+    this.colorVariantByDef.set(item.definitionId, variantId);
+    this.eventBus.emit('vfx:burst', { col: item.position.col, row: item.position.row, kind: 'sparkle' });
+    this.audio.playClick();
+    this.cancelSelection();
+    this.eventBus.emit('build:itemPlaced', { definitionId: item.definitionId, isNewPurchase: false });
+    return true;
+  }
+
+  public startCopyingMovingTableGroup(): boolean {
+    if (!this._movingInstanceId) return false;
+    const item = this.gridMap.getFurnitureById(this._movingInstanceId);
+    if (!item || item.definitionId !== 'table') return false;
+
+    this.copyingTableTemplate = {
+      tableColor: item.colorVariant,
+      tableFacing: item.facing,
+      chairs: this.movingAttachedChairs.map((entry) => ({
+        dc: entry.dc,
+        dr: entry.dr,
+        colorVariant: entry.chair.colorVariant ?? item.colorVariant,
+      })),
+    };
+    this._movingInstanceId = null;
+    this.movingAttachedChairs = [];
+    this._selectedCatalogId = null;
+    this._previewFacing = this.copyingTableTemplate.tableFacing;
+    this.manualRotationLocked = true;
+    this.audio.playClick();
+    this.eventBus.emit('build:inventoryChanged', undefined);
+    return true;
+  }
+
+  public getCopyingGroupCost(): number {
+    const tpl = this.copyingTableTemplate;
+    const chairCount = tpl
+      ? tpl.chairs.length
+      : this._movingInstanceId && this.gridMap.getFurnitureById(this._movingInstanceId)?.definitionId === 'table'
+        ? this.movingAttachedChairs.length
+        : -1;
+    if (chairCount < 0) return 0;
+    const countsNeeded: Array<{ defId: string; needed: number }> = [{ defId: 'table', needed: 1 }];
+    if (chairCount > 0) {
+      countsNeeded.push({ defId: 'dining_chair', needed: chairCount });
+    }
+    let total = 0;
+    for (const { defId, needed } of countsNeeded) {
+      const def = this.furnitureRepo.getById(defId);
+      if (!def) continue;
+      const stored = this.getInventoryCount(defId);
+      const buyCount = Math.max(0, needed - stored);
+      const placedCount = this.gridMap.getAllFurniture().filter((f) => f.definitionId === defId).length;
+      const baseOwned = placedCount + stored;
+      for (let i = 0; i < buyCount; i += 1) {
+        total += computeDynamicFurnitureCost(defId, def.cost, baseOwned + i);
+      }
+    }
+    return total;
+  }
+
+  public getCopyingGroupPreview(targetTile: GridPoint): readonly MovingGroupPreviewItem[] {
+    const tpl = this.copyingTableTemplate;
+    if (!tpl) return [];
+    const out: MovingGroupPreviewItem[] = [
+      {
+        item: {
+          instanceId: '__copy_table__',
+          definitionId: 'table',
+          category: FurnitureCategory.Table,
+          position: targetTile,
+          facing: tpl.tableFacing,
+          colorVariant: tpl.tableColor,
+        },
+        position: targetTile,
+        facing: tpl.tableFacing,
+      },
+    ];
+    tpl.chairs.forEach((c, idx) => {
+      out.push({
+        item: {
+          instanceId: `__copy_chair_${idx}__`,
+          definitionId: 'dining_chair',
+          category: FurnitureCategory.Chair,
+          position: targetTile.offset(c.dc, c.dr),
+          facing: TableSeatLayout.getChairFacingFromOffset(c.dc, c.dr),
+          colorVariant: c.colorVariant,
+        },
+        position: targetTile.offset(c.dc, c.dr),
+        facing: TableSeatLayout.getChairFacingFromOffset(c.dc, c.dr),
+      });
+    });
+    return out;
   }
 
   public isPartOfMovingGroup(instanceId: string): boolean {
@@ -206,6 +327,14 @@ export class BuildService implements IBuildService {
   public rotatePreview(): void {
     this.manualRotationLocked = true;
     this._previewFacing = ((this._previewFacing + 1) % 4) as FacingDirection;
+    if (this.copyingTableTemplate) {
+      this.copyingTableTemplate.tableFacing = this._previewFacing;
+      this.copyingTableTemplate.chairs = this.copyingTableTemplate.chairs.map((c) => ({
+        dc: -c.dr,
+        dr: c.dc,
+        colorVariant: c.colorVariant,
+      }));
+    }
     if (this.movingAttachedChairs.length > 0) {
       this.movingAttachedChairs = this.movingAttachedChairs.map((entry) => ({
         chair: entry.chair,
@@ -228,6 +357,7 @@ export class BuildService implements IBuildService {
     this._selectedCatalogId = null;
     this._movingInstanceId = null;
     this.movingAttachedChairs = [];
+    this.copyingTableTemplate = null;
     this.manualRotationLocked = false;
     this.eventBus.emit('build:inventoryChanged', undefined);
   }
@@ -330,21 +460,14 @@ export class BuildService implements IBuildService {
   public canPlaceAt(tile: GridPoint): { valid: boolean; reasonKey?: string } {
     if (!this.gridMap.isInsideBounds(tile)) return { valid: false };
 
-    const activeDefId = this.getActiveDefinitionId();
-    const def = activeDefId ? this.furnitureRepo.getById(activeDefId) : undefined;
-    if (!def) return { valid: false };
-
-    const isChair = def.category === FurnitureCategory.Chair;
-    if ((!def.walkable || isChair) && tile.equals(this.gridMap.entranceTile)) {
-      return { valid: false, reasonKey: 'toast.pathBlocked' };
-    }
-
     const isIgnored = (id: string): boolean => this.isPartOfMovingGroup(id);
     const hasBlockingAt = (pos: GridPoint): boolean => {
-      const existing = this.gridMap.getFurnitureAt(pos);
-      if (existing && !isIgnored(existing.instanceId)) {
-        const existingDef = this.furnitureRepo.getById(existing.definitionId);
-        if (existingDef && !existingDef.walkable) return true;
+      if (this.gridMap.isTileOccupiedByBlockingFurniture(pos, this._movingInstanceId ?? undefined)) {
+        const existing = this.gridMap.getFurnitureAt(pos);
+        if (existing && !isIgnored(existing.instanceId)) {
+          const existingDef = this.furnitureRepo.getById(existing.definitionId);
+          if (existingDef && !existingDef.walkable) return true;
+        }
       }
       for (const item of this.gridMap.getAllFurniture()) {
         if (isIgnored(item.instanceId)) continue;
@@ -353,8 +476,40 @@ export class BuildService implements IBuildService {
       return false;
     };
 
+    if (this.copyingTableTemplate) {
+      return this.canPlaceCopyingGroupAt(tile, hasBlockingAt);
+    }
+
+    const activeDefId = this.getActiveDefinitionId();
+    const def = activeDefId ? this.furnitureRepo.getById(activeDefId) : undefined;
+    if (!def) return { valid: false };
+
+    const activeFacing = this._previewFacing;
+    const occupiedTiles = FurnitureFootprintHelper.getOccupiedTiles(tile, activeFacing, def);
+    for (const occ of occupiedTiles) {
+      if (!this.gridMap.isInsideBounds(occ)) {
+        return { valid: false, reasonKey: 'toast.tileOccupied' };
+      }
+    }
+
+    const isChair = def.category === FurnitureCategory.Chair;
+    if ((!def.walkable || isChair) && tile.equals(this.gridMap.entranceTile)) {
+      return { valid: false, reasonKey: 'toast.pathBlocked' };
+    }
+
     if ((!def.walkable || isChair) && hasBlockingAt(tile)) {
       return { valid: false, reasonKey: 'toast.tileOccupied' };
+    }
+
+    if (def.walkable && def.category === FurnitureCategory.Decor) {
+      for (const item of this.gridMap.getAllFurniture()) {
+        if (isIgnored(item.instanceId)) continue;
+        const existingDef = this.furnitureRepo.getById(item.definitionId);
+        if (!existingDef?.walkable || existingDef.category !== FurnitureCategory.Decor) continue;
+        if (occupiedTiles.some((t) => FurnitureFootprintHelper.occupiesTile(item, t, existingDef))) {
+          return { valid: false, reasonKey: 'toast.tileOccupied' };
+        }
+      }
     }
 
     for (const attached of this.movingAttachedChairs) {
@@ -390,6 +545,10 @@ export class BuildService implements IBuildService {
         this.eventBus.emit('ui:toast', { message: this.i18n.t(check.reasonKey), tone: 'warning' });
       }
       return false;
+    }
+
+    if (this.copyingTableTemplate) {
+      return this.completeCopyTableGroup(tile);
     }
 
     if (this._movingInstanceId) {
@@ -504,6 +663,95 @@ export class BuildService implements IBuildService {
     return true;
   }
 
+  private canPlaceCopyingGroupAt(
+    tile: GridPoint,
+    hasBlockingAt: (pos: GridPoint) => boolean,
+  ): { valid: boolean; reasonKey?: string } {
+    const tpl = this.copyingTableTemplate;
+    if (!tpl) return { valid: false };
+
+    if (tile.equals(this.gridMap.entranceTile)) return { valid: false, reasonKey: 'toast.pathBlocked' };
+    if (hasBlockingAt(tile)) return { valid: false, reasonKey: 'toast.tileOccupied' };
+
+    for (const c of tpl.chairs) {
+      const chairPos = tile.offset(c.dc, c.dr);
+      if (!this.gridMap.isInsideBounds(chairPos)) return { valid: false };
+      if (chairPos.equals(this.gridMap.entranceTile)) return { valid: false, reasonKey: 'toast.pathBlocked' };
+      if (chairPos.equals(tile) || hasBlockingAt(chairPos)) return { valid: false, reasonKey: 'toast.tileOccupied' };
+    }
+
+    const tempTableId = '__copy_probe_table__';
+    this.gridMap.placeFurniture({
+      instanceId: tempTableId,
+      definitionId: 'table',
+      category: FurnitureCategory.Table,
+      position: tile,
+      facing: tpl.tableFacing,
+      colorVariant: tpl.tableColor,
+    });
+    const reachable = this.areCriticalStationsReachable();
+    this.gridMap.removeFurniture(tempTableId);
+    if (!reachable) return { valid: false, reasonKey: 'toast.pathBlocked' };
+
+    if (!this.economy.canAfford(this.getCopyingGroupCost(), 0)) {
+      return { valid: false, reasonKey: 'toast.notEnoughCurrency' };
+    }
+    return { valid: true };
+  }
+
+  private completeCopyTableGroup(tile: GridPoint): boolean {
+    const tpl = this.copyingTableTemplate;
+    if (!tpl) return false;
+
+    const totalCost = this.getCopyingGroupCost();
+    if (totalCost > 0 && !this.economy.spend(totalCost, 0)) {
+      this.audio.playError();
+      this.eventBus.emit('ui:toast', { message: this.i18n.t('toast.notEnoughCurrency'), tone: 'warning' });
+      return false;
+    }
+
+    const consumeStored = (defId: string, needed: number): number => {
+      const stored = this.getInventoryCount(defId);
+      const used = Math.min(stored, needed);
+      if (used > 0) this.inventory.set(defId, stored - used);
+      return needed - used;
+    };
+    const boughtTable = consumeStored('table', 1) > 0;
+    consumeStored('dining_chair', tpl.chairs.length);
+
+    const newTable: PlacedFurniture = {
+      instanceId: this.nextUniqueInstanceId('table'),
+      definitionId: 'table',
+      category: FurnitureCategory.Table,
+      position: tile,
+      facing: tpl.tableFacing,
+      colorVariant: tpl.tableColor,
+    };
+    this.gridMap.placeFurniture(newTable);
+    this.registerFunctionalEntity(newTable);
+
+    for (const c of tpl.chairs) {
+      const chairItem: PlacedFurniture = {
+        instanceId: this.nextUniqueInstanceId('dining_chair'),
+        definitionId: 'dining_chair',
+        category: FurnitureCategory.Chair,
+        position: tile.offset(c.dc, c.dr),
+        facing: TableSeatLayout.getChairFacingFromOffset(c.dc, c.dr),
+        colorVariant: c.colorVariant ?? tpl.tableColor,
+      };
+      this.gridMap.placeFurniture(chairItem);
+    }
+
+    this.audio.playCash();
+    this.eventBus.emit('vfx:burst', { col: tile.col, row: tile.row, kind: 'sparkle' });
+    this.eventBus.emit('build:itemPlaced', { definitionId: 'table', isNewPurchase: boughtTable });
+    if (!this.economy.canAfford(this.getCopyingGroupCost(), 0)) {
+      this.copyingTableTemplate = null;
+    }
+    this.eventBus.emit('build:inventoryChanged', undefined);
+    return true;
+  }
+
   private resolveAutoFacingForTile(definitionId: string, tile: GridPoint): FacingDirection {
     if (definitionId === 'counter') {
       return CounterLayoutHelper.resolveRoomAwareCounterFacing(
@@ -538,9 +786,21 @@ export class BuildService implements IBuildService {
   }
 
   private snapAdjacentFreeChairsToTable(tablePos: GridPoint): void {
-    const slots = TableSeatLayout.findLinkedChairsForTable(this.gridMap, tablePos);
-    for (const slot of slots) {
-      slot.chair.facing = slot.inwardFacing;
+    const offsets: readonly [number, number][] = [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+    ];
+    let linkedCount = TableSeatLayout.findLinkedChairsForTable(this.gridMap, tablePos).length;
+    for (const [dc, dr] of offsets) {
+      if (linkedCount >= MAX_CHAIRS_PER_TABLE) break;
+      const candidatePos = tablePos.offset(dc, dr);
+      if (!this.gridMap.isInsideBounds(candidatePos)) continue;
+      const chair = TableSeatLayout.findChairAt(this.gridMap, candidatePos);
+      if (!chair || TableSeatLayout.isChairLinkedToAnyTable(this.gridMap, chair)) continue;
+      chair.facing = TableSeatLayout.getChairFacingFromOffset(dc, dr);
+      linkedCount += 1;
     }
   }
 

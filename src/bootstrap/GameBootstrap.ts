@@ -101,7 +101,11 @@ export class GameBootstrap {
     });
 
     const saveService = new LocalSaveService(platform);
-    const i18n = new LocalizationService({ en: enLocale, tr: trLocale }, eventBus, 'en');
+    const i18n = new LocalizationService(
+      { en: enLocale, tr: trLocale },
+      eventBus,
+      LocalizationService.readSavedLocale('en'),
+    );
 
     // 2. Data-driven repositories
     const recipeRepo = new RecipeRepository();
@@ -364,7 +368,20 @@ export class GameBootstrap {
     hud.init();
 
     new CafeNameModalPresenter(cafeStatus, platform, i18n, eventBus).init();
-    new RecipeModalPresenter(recipeRepo, chefActor, branchService, mastery, reputation, economy, platform, i18n, eventBus).init();
+    new RecipeModalPresenter(
+      recipeRepo,
+      furnitureRepo,
+      cooking,
+      buildService,
+      chefActor,
+      branchService,
+      mastery,
+      reputation,
+      economy,
+      platform,
+      i18n,
+      eventBus,
+    ).init();
     new CounterModalPresenter(recipeRepo, cooking, branchService, economy, platform, i18n, eventBus).init();
     new StaffModalPresenter(staff, economy, platform, i18n, eventBus).init();
     const avatarModal = new AvatarModalPresenter(avatar, avatarRepo, economy, platform, i18n, eventBus);

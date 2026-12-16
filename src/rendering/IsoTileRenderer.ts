@@ -1089,11 +1089,76 @@ export class IsoTileRenderer {
     ctx.fillStyle = grad;
     ctx.fill();
 
-    if (themeId === 'floor_honey_wood') {
-      this.overlayIsoFloorTexture(ctx, cols, rows, 'tex_wood_floor', 0.82);
+    if (
+      themeId === 'floor_honey_wood' ||
+      themeId === 'floor_nordic_birch' ||
+      themeId === 'floor_espresso_chestnut'
+    ) {
+      this.overlayIsoFloorTexture(ctx, cols, rows, 'tex_wood_floor', themeId === 'floor_nordic_birch' ? 0.45 : 0.82);
+    } else if (themeId === 'floor_walnut_herringbone' || themeId === 'floor_sakura_tile') {
+      this.overlayHerringbonePattern(ctx, cols, rows, secondary);
     } else {
       this.overlayIsoFloorTexture(ctx, cols, rows, 'tex_ceramic_floor', 0.56);
     }
+  }
+
+  private overlayHerringbonePattern(
+    ctx: CanvasRenderingContext2D,
+    cols: number,
+    rows: number,
+    seamColor: string,
+  ): void {
+    const key = `herringbone:${seamColor}`;
+    let cached = this.patternCache.get(key);
+    if (!cached) {
+      const tile = document.createElement('canvas');
+      tile.width = 64;
+      tile.height = 64;
+      const tctx = tile.getContext('2d');
+      if (tctx) {
+        tctx.strokeStyle = 'rgba(62, 34, 18, 0.24)';
+        tctx.lineWidth = 1.2;
+        for (let y = 0; y < 64; y += 16) {
+          for (let x = 0; x < 64; x += 32) {
+            tctx.fillStyle = (x + y) % 32 === 0 ? 'rgba(255,245,228,0.10)' : 'rgba(62,34,18,0.10)';
+            tctx.fillRect(x, y, 24, 16);
+            tctx.strokeRect(x, y, 24, 16);
+            tctx.fillStyle = 'rgba(62,34,18,0.06)';
+            tctx.fillRect(x + 24, y, 8, 24);
+            tctx.strokeRect(x + 24, y, 8, 24);
+          }
+        }
+        const pattern = ctx.createPattern(tile, 'repeat');
+        if (pattern) {
+          cached = { source: tile, pattern };
+          this.patternCache.set(key, cached);
+        }
+      }
+    }
+    if (!cached) {
+      this.overlayIsoFloorTexture(ctx, cols, rows, 'tex_wood_floor', 0.72);
+      return;
+    }
+    const top = this.projector.gridToScreen(0, 0);
+    const right = this.projector.gridToScreen(cols, 0);
+    const bottom = this.projector.gridToScreen(cols, rows);
+    const left = this.projector.gridToScreen(0, rows);
+    const u = this.projector.gridToScreen(1, 0);
+    const v = this.projector.gridToScreen(0, 1);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.lineTo(bottom.x, bottom.y);
+    ctx.lineTo(left.x, left.y);
+    ctx.closePath();
+    ctx.clip();
+    ctx.translate(top.x, top.y);
+    ctx.transform((u.x - top.x) / 64, (u.y - top.y) / 64, (v.x - top.x) / 64, (v.y - top.y) / 64, 0, 0);
+    ctx.fillStyle = cached.pattern;
+    ctx.fillRect(0, 0, cols * 64, rows * 64);
+    ctx.restore();
   }
 
   private overlayIsoFloorTexture(
@@ -1226,21 +1291,97 @@ export class IsoTileRenderer {
     center: { x: number; y: number },
     tile: GridPoint,
   ): void {
-    if (this.buildService.isBuildMode && (this.buildService.selectedCatalogId || this.buildService.movingInstanceId)) {
+    const isPlacingOrMoving = Boolean(
+      this.buildService.selectedCatalogId ||
+        this.buildService.movingInstanceId ||
+        this.buildService.isCopyingGroup,
+    );
+    if (this.buildService.isBuildMode && isPlacingOrMoving) {
       const check = this.buildService.canPlaceAt(tile);
-      const fill = check.valid ? 'rgba(34, 197, 94, 0.44)' : 'rgba(239, 68, 68, 0.46)';
+      const fill = check.valid ? 'rgba(34, 197, 94, 0.40)' : 'rgba(239, 68, 68, 0.44)';
       const stroke = check.valid ? '#16a34a' : '#dc2626';
-      IsoDrawHelpers.drawDiamond(ctx, center, this.projector.tileWidth - 4, this.projector.tileHeight - 2, fill, stroke, 2.5);
+
+      if (this.buildService.isCopyingGroup) {
+        const preview = this.buildService.getCopyingGroupPreview(tile);
+        for (const entry of preview) {
+          const pCenter = this.projector.gridToScreen(entry.position.col + 0.5, entry.position.row + 0.5);
+          IsoDrawHelpers.drawDiamond(
+            ctx,
+            pCenter,
+            this.projector.tileWidth - 4,
+            this.projector.tileHeight - 2,
+            fill,
+            stroke,
+            2.4,
+          );
+        }
+        return;
+      }
+
+      const activeId = this.buildService.selectedCatalogId
+        ? this.buildService.selectedCatalogId
+        : this.buildService.movingInstanceId
+          ? this.gridMap.getFurnitureById(this.buildService.movingInstanceId)?.definitionId
+          : undefined;
+      const span = activeId
+        ? this.gridMap.getItemFootprint(activeId, this.buildService.previewFacing)
+        : { cols: 1, rows: 1 };
+
+      if (span.cols > 1 || span.rows > 1) {
+        const p00 = this.projector.gridToScreen(tile.col, tile.row);
+        const pC0 = this.projector.gridToScreen(tile.col + span.cols, tile.row);
+        const pCR = this.projector.gridToScreen(tile.col + span.cols, tile.row + span.rows);
+        const p0R = this.projector.gridToScreen(tile.col, tile.row + span.rows);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(p00.x, p00.y);
+        ctx.lineTo(pC0.x, pC0.y);
+        ctx.lineTo(pCR.x, pCR.y);
+        ctx.lineTo(p0R.x, p0R.y);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      IsoDrawHelpers.drawDiamond(
+        ctx,
+        center,
+        this.projector.tileWidth - 4,
+        this.projector.tileHeight - 2,
+        fill,
+        stroke,
+        2.5,
+      );
       return;
     }
 
+    if (this.buildService.isBuildMode) {
+      IsoDrawHelpers.drawDiamond(
+        ctx,
+        center,
+        this.projector.tileWidth - 4,
+        this.projector.tileHeight - 2,
+        'rgba(255, 255, 255, 0.16)',
+        'rgba(255, 255, 255, 0.5)',
+        1.2,
+      );
+      return;
+    }
+
+    // Gameplay ground target reticle: compact & unobtrusive on open walkable floor only
+    if (!this.gridMap.isWalkable(tile)) return;
     IsoDrawHelpers.drawDiamond(
       ctx,
       center,
-      this.projector.tileWidth - 4,
-      this.projector.tileHeight - 2,
-      'rgba(255, 255, 255, 0.18)',
-      'rgba(255, 255, 255, 0.55)',
+      this.projector.tileWidth * 0.42,
+      this.projector.tileHeight * 0.42,
+      'rgba(255, 248, 225, 0.12)',
+      'rgba(251, 191, 36, 0.55)',
       1.3,
     );
   }

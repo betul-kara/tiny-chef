@@ -3,6 +3,7 @@ import { ILocalizationService } from '../core/interfaces/IServices';
 import { LocaleCode } from '../core/types/GameEnums';
 
 export type TranslationDictionary = Record<string, string>;
+const LOCALE_STORAGE_KEY = 'tiny_chef_locale_v1';
 
 export class LocalizationService implements ILocalizationService {
   private locale: LocaleCode;
@@ -19,6 +20,15 @@ export class LocalizationService implements ILocalizationService {
     this.locale = initialLocale;
   }
 
+  public static readSavedLocale(fallback: LocaleCode = 'en'): LocaleCode {
+    try {
+      const saved = window?.localStorage?.getItem?.(LOCALE_STORAGE_KEY);
+      return saved === 'tr' || saved === 'en' ? saved : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
   public getLocale(): LocaleCode {
     return this.locale;
   }
@@ -26,6 +36,11 @@ export class LocalizationService implements ILocalizationService {
   public setLocale(locale: LocaleCode): void {
     if (this.locale === locale) return;
     this.locale = locale;
+    try {
+      window?.localStorage?.setItem?.(LOCALE_STORAGE_KEY, locale);
+    } catch {
+      // Ignore storage failures in restricted headless environments
+    }
     this.eventBus.emit('locale:changed', { locale });
   }
 

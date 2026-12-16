@@ -88,16 +88,6 @@ export class StaffModalPresenter {
   private buildRowSpecs(): UpgradeRowSpec[] {
     const lvl = this.economy.level;
 
-    const speedMax = this.staff.chefSpeedLevel >= this.staff.maxChefSpeedLevel;
-    const speedCost = this.staff.getChefSpeedUpgradeCost();
-    const speedReq = this.staff.getChefSpeedReqLevel();
-    const speedLocked = !speedMax && lvl < speedReq;
-
-    const trayMax = this.staff.chefTrayLevel >= this.staff.maxChefTrayLevel;
-    const trayCost = this.staff.getChefTrayUpgradeCost();
-    const trayReq = this.staff.getChefTrayReqLevel();
-    const trayLocked = !trayMax && lvl < trayReq;
-
     const waiterMax = !this.staff.canHireMore('waiter');
     const hireCost = this.staff.getHireCost('waiter');
     const hireReq = this.staff.getHireReqLevel('waiter');
@@ -116,30 +106,6 @@ export class StaffModalPresenter {
     const sousLocked = !sousMax && lvl < sousReq;
 
     return [
-      {
-        icon: '👟',
-        title: `${this.i18n.t('staff.chefSpeedTitle')} (Lv.${this.staff.chefSpeedLevel}/${this.staff.maxChefSpeedLevel})`,
-        desc: this.i18n.t('staff.chefSpeedDesc'),
-        btnText: speedMax
-          ? this.i18n.t('staff.maxed')
-          : speedLocked
-            ? `🔒 Lv.${speedReq} · $${speedCost}`
-            : this.i18n.t('staff.upgradeBtn', { cost: speedCost }),
-        disabled: speedMax || speedLocked || !this.economy.canAfford(speedCost),
-        onClick: () => this.staff.upgradeChefSpeed(),
-      },
-      {
-        icon: '🍽️',
-        title: `${this.i18n.t('staff.chefTrayTitle')} (${this.staff.chefTrayLevel}/${this.staff.maxChefTrayLevel})`,
-        desc: this.i18n.t('staff.chefTrayDesc'),
-        btnText: trayMax
-          ? this.i18n.t('staff.maxed')
-          : trayLocked
-            ? `🔒 Lv.${trayReq} · $${trayCost}`
-            : this.i18n.t('staff.upgradeBtn', { cost: trayCost }),
-        disabled: trayMax || trayLocked || !this.economy.canAfford(trayCost),
-        onClick: () => this.staff.upgradeChefTray(),
-      },
       {
         icon: '🤵',
         title: `${this.i18n.t('staff.waiterTitle')} (${waiterCount}/3)`,
@@ -167,7 +133,7 @@ export class StaffModalPresenter {
         onClick: () => this.staff.upgradeStaff(),
       },
       {
-        icon: '👨‍🍳',
+        icon: '🧑‍🍳',
         title: `${this.i18n.t('staff.sousChefTitle')} (Lv.${sousLvl}/${this.staff.maxSousChefLevel})`,
         desc: this.i18n.t('staff.sousChefDesc'),
         btnText: sousMax

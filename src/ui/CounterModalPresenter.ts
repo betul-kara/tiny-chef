@@ -70,6 +70,9 @@ export class CounterModalPresenter {
       this.render();
       DialogHelpers.openModal(this.dialog, this.platform);
     });
+    this.eventBus.on('assets:loaded', () => {
+      if (this.dialog.open) this.render();
+    });
     this.eventBus.on('locale:changed', () => {
       if (this.dialog.open) this.render();
     });

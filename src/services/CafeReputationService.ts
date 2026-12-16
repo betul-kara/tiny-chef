@@ -1,5 +1,5 @@
 import { ECONOMY_CONFIG } from '../data/EconomyConfig';
-import { CafeReputationSaveData, ICafeReputationService } from '../core/interfaces/ICafeSoulServices';
+import { CafeReputationSaveData, ICafeReputationService, StarRatingBreakdown } from '../core/interfaces/ICafeSoulServices';
 import { IEventBus } from '../core/interfaces/IEventBus';
 import { IGridMap } from '../core/interfaces/IGridMap';
 import { IFurnitureRepository } from '../core/interfaces/IRepositories';
@@ -9,10 +9,12 @@ import { IWallDecorService } from '../core/interfaces/IWallDecor';
 
 const MIN_POPULARITY = 15;
 const MAX_POPULARITY = 100;
-const DEFAULT_POPULARITY = 50;
+const DEFAULT_POPULARITY = 34;
 const COMBO_WINDOW_SECONDS = 22;
 const MAX_PATIENCE_BONUS_SEC = 22;
 const MAX_TIP_BONUS_PCT = 30;
+const STAR_MENU_TARGET = 6;
+const STAR_DECOR_TARGET = 10;
 
 /**
  * Manages Goodgame-Cafe-style Popularity Rating (👍), fast-service combos,
@@ -50,8 +52,23 @@ export class CafeReputationService implements ICafeReputationService {
   }
 
   public get starRating(): number {
-    const raw = 1 + ((this._popularity - MIN_POPULARITY) / 80) * 4;
+    const satNorm = Math.max(0, Math.min(1, (this._popularity - MIN_POPULARITY) / (MAX_POPULARITY - MIN_POPULARITY)));
+    const menuCount = this.cooking.getOrderableAssignedRecipeIds().length;
+    const menuNorm = Math.min(1, menuCount / STAR_MENU_TARGET);
+    const decorNorm = Math.min(1, this.distinctDecorCount / STAR_DECOR_TARGET);
+    const raw = 1.0 + satNorm * 2.2 + menuNorm * 0.9 + decorNorm * 0.9;
     return Number(Math.max(1.0, Math.min(5.0, raw)).toFixed(1));
+  }
+
+  public getStarBreakdown(): StarRatingBreakdown {
+    const satNorm = Math.max(0, Math.min(1, (this._popularity - MIN_POPULARITY) / (MAX_POPULARITY - MIN_POPULARITY)));
+    return {
+      satisfactionPct: Math.round(satNorm * 100),
+      menuCount: this.cooking.getOrderableAssignedRecipeIds().length,
+      menuTarget: STAR_MENU_TARGET,
+      decorCount: this.distinctDecorCount,
+      decorTarget: STAR_DECOR_TARGET,
+    };
   }
 
   public get starTier(): 1 | 2 | 3 | 4 | 5 {
@@ -144,14 +161,16 @@ export class CafeReputationService implements ICafeReputationService {
       this._comboCount += 1;
       this.comboResetTimer = COMBO_WINDOW_SECONDS;
 
-      const assignedCount = this.cooking.getAssignedRecipeIds().length;
+      const assignedCount = this.cooking.getOrderableAssignedRecipeIds().length;
       const unassignedCount = this.cooking.getUnassignedUnlockedRecipes().length;
-      const varietyBonus = Math.max(0, assignedCount - 1) * 0.3;
-      const baseGain = (wasVip ? 3.5 : wasFresh ? 2.2 : 1.4) + varietyBonus;
+      const varietyBonus = Math.min(0.45, Math.max(0, assignedCount - 1) * 0.1);
+      const rawGain = (wasVip ? 2.1 : wasFresh ? 1.3 : 0.85) + varietyBonus;
+      const taper = this._popularity >= 80 ? 0.4 : this._popularity >= 60 ? 0.68 : 1.0;
+      const netGain = rawGain * taper;
 
       // Single-dish soft cap encourages expanding menu variety onto new counters
-      const softCap = unassignedCount > 0 && assignedCount <= 1 ? 58 : MAX_POPULARITY;
-      this._popularity = Math.min(softCap, Math.max(this._popularity, Math.min(MAX_POPULARITY, this._popularity + baseGain)));
+      const softCap = unassignedCount > 0 && assignedCount <= 1 ? 62 : MAX_POPULARITY;
+      this._popularity = Math.min(softCap, Math.max(this._popularity, Math.min(MAX_POPULARITY, this._popularity + netGain)));
       const currentTier = this.starTier;
       if (currentTier > this.lastAnnouncedStarTier) {
         this.lastAnnouncedStarTier = currentTier;
@@ -163,7 +182,7 @@ export class CafeReputationService implements ICafeReputationService {
     });
 
     this.eventBus.on('customer:walkedOut', () => {
-      this._popularity = Math.max(MIN_POPULARITY, this._popularity - 4.5);
+      this._popularity = Math.max(MIN_POPULARITY, this._popularity - 5.5);
       this._comboCount = 0;
       this.comboResetTimer = 0;
       this.eventBus.emit('reputation:changed', undefined);

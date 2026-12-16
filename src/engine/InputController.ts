@@ -248,7 +248,7 @@ export class InputController {
     }
 
     const tile = this.projector.screenToGrid(screenX, screenY);
-    if (this.buildService.selectedCatalogId || this.buildService.movingInstanceId) {
+    if (this.buildService.selectedCatalogId || this.buildService.movingInstanceId || this.buildService.isCopyingGroup) {
       if (this.gridMap.isInsideBounds(tile)) {
         this.buildService.tryPlaceAt(tile);
       }
